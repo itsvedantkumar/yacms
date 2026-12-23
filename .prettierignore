@@ -1,3 +1,5 @@
+# Edited by every clinic: its quotes and spacing must not stop a deploy.
+clinic.config.ts
 docs/spec.md
 docs/research
 drizzle

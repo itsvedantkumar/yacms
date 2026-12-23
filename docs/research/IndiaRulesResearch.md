@@ -69,8 +69,3 @@ The Income-tax Act 2025 and Rules 2026 have applied since 1 April 2026.
 **Confirm with the clinic's CA:** GST registration status, state, turnover, who holds the pharmacy licence, and room tariffs.
 
 **Method limits:** some official PDFs (the DPDP gazette and Notification 266210) failed to load, and the India Code copy of the 2002 Regulations timed out. Those points rest on the linked alternatives or search extracts.
-
-### Critical Files for Implementation
-The project holds no application code yet; a file listing showed only these, and I did not open either:
-- `AGENTS.md`: project instructions to check before planning.
-- `.omp/`: agent configuration directory.
