@@ -320,6 +320,8 @@ test('picking a patient shows what they still owe, with a way to pay', async ({
   await expect(dialog.getByLabel('Amount received')).toHaveValue('300');
   await dialog.getByRole('button', { name: 'Save payment' }).click();
   await expect(dialog).toBeHidden();
+  // Leaving while the updated bill still loads is reported as an error by WebKit.
+  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
   await pick();
   await expect(page.getByText('Old balance')).toBeHidden();
 });
