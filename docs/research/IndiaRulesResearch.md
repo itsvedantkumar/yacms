@@ -1,4 +1,6 @@
-**Verdict: PASS.** Build OPD, IPD and lab bills as GST-exempt by default, and tax pharmacy sales per item. Keep a room-rent exception and a separate pharmacy cash memo. "Unverified" marks anything I could not confirm. This is not tax or legal advice, and the clinic's state, turnover and GST registration status are still unknown.
+# Indian rules behind the bills
+
+Read in December 2026. Build OPD, IPD and lab bills as GST-exempt by default, and tax pharmacy sales per item. Keep a room-rent exception and a separate pharmacy cash memo. "Unverified" marks anything I could not confirm. This is not tax or legal advice, and the clinic's state, turnover and GST registration status are still unknown.
 
 ## 1. GST on healthcare
 - Health care services by a clinical establishment (diagnosis or treatment, so OPD, IPD and lab) are Nil-rated under entry 74 of [Notification 12/2017-CT(Rate)](https://cbic-gst.gov.in/hindi/pdf/central-tax-rate/Notification12-CGST.pdf). Cosmetic surgery and hair transplant are excluded unless reconstructive. Consultants' fees billed through the hospital are also exempt ([Circular 32/2018](https://cbic-gst.gov.in/pdf/circularno-32-cgst.pdf)).
