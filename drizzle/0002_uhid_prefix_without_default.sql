@@ -1,0 +1,1 @@
+ALTER TABLE "clinic_settings" ALTER COLUMN "uhid_prefix" DROP DEFAULT;

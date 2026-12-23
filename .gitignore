@@ -1,0 +1,12 @@
+node_modules
+.next
+.env*
+.vercel
+.data
+test-results
+playwright-report
+artifacts
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+.omp/plans

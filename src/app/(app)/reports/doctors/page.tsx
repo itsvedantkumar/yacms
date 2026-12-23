@@ -1,0 +1,84 @@
+import type { Metadata } from 'next';
+import { requirePermission } from '@/auth/page-access';
+import { DataTable } from '@/components/data-table';
+import { DateFilter } from '@/components/date-filter';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { getDb } from '@/db/client';
+import { formatINR } from '@/domain/money';
+import { doctorWise } from '@/services/reports';
+import { daysParam, formatDays, monthDays } from '../days';
+import { CsvLink, QuickDays } from '../report-links';
+
+export const metadata: Metadata = { title: 'Doctor collection' };
+
+type Props = {
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+};
+
+export default async function DoctorsReportPage({ searchParams }: Props) {
+  const actor = await requirePermission('report.all');
+  const days = daysParam(await searchParams);
+  const { doctors, totals } = await doctorWise(await getDb(), actor, days);
+  const addressOf = ({ from, to }: typeof days) =>
+    `/reports/doctors?from=${from}&to=${to}`;
+  return (
+    <>
+      <PageHeader title="Doctor collection" subtitle={formatDays(days)}>
+        <CsvLink href={`/reports/doctors/csv?from=${days.from}&to=${days.to}`} />
+      </PageHeader>
+      <QuickDays
+        current={addressOf(days)}
+        choices={[
+          { href: addressOf(monthDays('this')), label: 'This month' },
+          { href: addressOf(monthDays('last')), label: 'Last month' },
+        ]}
+      >
+        <DateFilter action="/reports/doctors" {...days} />
+      </QuickDays>
+      <DataTable
+        caption="Amount billed and shares by doctor"
+        rows={doctors}
+        rowKey={(row) => row.doctorId}
+        empty={
+          <EmptyState title="Nothing billed for a doctor in these days">
+            Choose other days above.
+          </EmptyState>
+        }
+        columns={[
+          { header: 'Doctor', cell: (row) => row.name, total: 'Total' },
+          {
+            header: 'Items',
+            isNumber: true,
+            cell: (row) => row.count,
+            total: totals.count,
+          },
+          {
+            header: 'Billed',
+            isNumber: true,
+            cell: (row) => formatINR(row.amountPaise),
+            total: formatINR(totals.amountPaise),
+          },
+          {
+            header: "Doctor's share",
+            isNumber: true,
+            cell: (row) => (
+              <span className="font-semibold">{formatINR(row.doctorPaise)}</span>
+            ),
+            total: formatINR(totals.doctorPaise),
+          },
+          {
+            header: "Clinic's share",
+            isNumber: true,
+            cell: (row) => formatINR(row.clinicPaise),
+            total: formatINR(totals.clinicPaise),
+          },
+        ]}
+      />
+      <p className="mt-3 text-small text-quiet">
+        Billed is after discount, whether or not it is paid yet. Cancelled bills are left
+        out. Each bill keeps the share that was set when it was made.
+      </p>
+    </>
+  );
+}

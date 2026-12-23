@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --text-small: 15px;
+  --text-small--line-height: 22px;
+
+  --color-ink: #1b2528;
+  --color-quiet: #54636a;
+  --color-line: #d9dfe1;
+  --color-edge: #7f8c91;
+  --color-page: #f5f7f7;
+  /* From clinic.config.ts, set in layout.tsx. */
+  --color-accent: var(--clinic-accent);
+  --color-accent-dark: var(--clinic-accent-dark);
+  --color-tint: color-mix(in srgb, var(--clinic-accent) 9%, white);
+  --color-danger: #b3261e;
+  --color-danger-dark: #8c1d17;
+  --color-danger-tint: #fcefee;
+  --color-warn: #5c3b00;
+  --color-warn-tint: #fdf3d9;
+  --color-warn-line: #ecdcae;
+}
+
+/* Paper always gets the wide table: A4 is narrower than a tablet. */
+@custom-variant phone {
+  @media screen and (width < 48rem) {
+    @slot;
+  }
+}
+@custom-variant wide {
+  @media print, (width >= 48rem) {
+    @slot;
+  }
+}
+/* A phone, but not a low window: a large page zoom, or a keyboard that shrinks the page. */
+@custom-variant docked {
+  @media screen and (width < 48rem) and (height >= 34rem) {
+    @slot;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: 17px;
+    line-height: 24px;
+  }
+
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+
+    @media (width >= 48rem) {
+      font-size: 28px;
+      line-height: 36px;
+    }
+  }
+
+  h2 {
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 650;
+  }
+
+  ::placeholder {
+    color: #5f6d73;
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Leaves room for the fixed main button on a phone (`<SubmitButton sticky>`), also when
+   the browser scrolls to the field that gets the focus. */
+@variant docked {
+  body:has([data-sticky-button]) {
+    padding-bottom: 84px;
+  }
+  html:has([data-sticky-button]) {
+    scroll-padding-bottom: 84px;
+  }
+}
+
+/* The same for a line that stays at the top (the lab worklist). */
+html:has([data-sticky-line]) {
+  scroll-padding-top: 48px;
+}
+
+/* A form that marks a field already says what is wrong, next to that field. */
+form:has([aria-invalid='true']) [data-form-error] {
+  display: none;
+}
+
+@media print {
+  /* No paper size, so that A4 and A5 both work. */
+  @page {
+    margin: 10mm;
+  }
+
+  body {
+    background: white;
+    padding-bottom: 0;
+  }
+}

@@ -1,0 +1,239 @@
+import type { Page } from '@playwright/test';
+import { EXPIRED_TOKEN, expect, expectNoSidewaysScroll, test } from './fixtures';
+
+test.use({ role: 'front_desk' });
+
+/** The amount next to a label in the money box, such as "Balance due". */
+const amountOf = (page: Page, label: string) =>
+  page.locator(`main p:has(> span:text-is("${label}"))`).locator('span').last();
+
+test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
+  await page.goto(`/bills/${seeded.unpaid}`);
+  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+  await expect(amountOf(page, 'Balance due')).toHaveText('₹1,000');
+
+  await page.getByRole('button', { name: 'Take payment' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Take payment' });
+  const amount = dialog.getByLabel('Amount received');
+  await expect(amount).toHaveValue('1000');
+  await amount.fill('1001');
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(amount).toHaveAccessibleDescription(
+    'Amount is more than the balance due (₹1,000).'
+  );
+  await expect(amount).toBeFocused();
+  await amount.fill('400');
+  const given = dialog.getByLabel('Cash given by patient');
+  await given.fill('300');
+  await expect(dialog.getByText('₹100 short')).toBeVisible();
+  await given.fill('500');
+  await expect(dialog.getByText('Give back ₹100')).toBeVisible();
+  await expect(dialog.getByText('Balance after this: ₹600')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Part paid', { exact: true })).toBeVisible();
+  await expect(amountOf(page, 'Balance due')).toHaveText('₹600');
+
+  await page.getByRole('button', { name: 'Take payment' }).click();
+  await dialog.getByText('UPI', { exact: true }).click();
+  await expect(given).toBeHidden();
+  await dialog.getByLabel('Reference number').fill('UPI 7781');
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
+  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
+
+  await page.getByRole('link', { name: 'Print' }).click();
+  const paper = page.getByRole('article');
+  await expect(paper).toContainText('Bill cum Receipt');
+  await expect(paper).toContainText('One Thousand Rupees Only');
+  await expect(paper).toContainText('Paid by Cash');
+  await expect(paper).toContainText('ref. UPI 7781');
+  await expectNoSidewaysScroll(page);
+});
+
+test('a link to pay opens the payment at once', async ({ page, seeded }) => {
+  await page.goto(`/bills/${seeded.partPaid}?pay=1`);
+  const dialog = page.getByRole('dialog', { name: 'Take payment' });
+  await expect(dialog.getByLabel('Amount received')).toHaveValue('600');
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toBeHidden();
+  // Nothing to pay, nothing to open.
+  await page.goto(`/bills/${seeded.paid}?pay=1`);
+  await expect(page.getByRole('link', { name: 'Print' })).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
+
+test('the owner corrects the mode of a payment taken today', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  await page.goto(`/bills/${seeded.paid}`);
+  const table = page.getByRole('table', { name: 'Payments and refunds on this bill' });
+  await expect(table).toContainText('UPI');
+  await expect(page.getByRole('button', { name: /^Correct the mode/ })).toBeHidden();
+
+  const owner = await openAs('owner');
+  await owner.goto(`/bills/${seeded.paid}`);
+  await owner.getByRole('button', { name: /^Correct the mode of RCP/ }).click();
+  const dialog = owner.getByRole('dialog', { name: 'Correct the payment mode' });
+  await expect(dialog).toContainText('₹140 is saved as UPI');
+  await expect(dialog.getByRole('radio', { name: 'UPI' })).toBeHidden();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Choose how it is paid.')).toBeVisible();
+  await expect(dialog.getByLabel('Reason')).toHaveAccessibleDescription(
+    'Write the reason.'
+  );
+  await dialog.getByText('Card', { exact: true }).click();
+  await dialog.getByLabel('Reason').fill('Paid by card');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await expect(table).toContainText('Corrected from UPI');
+  await expect(amountOf(page, 'Paid')).toHaveText('₹140');
+});
+
+test('the bill of a new visit says until when a follow-up is free', async ({
+  page,
+  seeded,
+}) => {
+  await page.goto(`/bills/${seeded.partPaid}/print`);
+  const paper = page.getByRole('article');
+  await expect(paper).toContainText(/Follow-up visit until \d+ \w{3} \d{4}: free/);
+  await page.goto(`/bills/${seeded.paid}/print`);
+  await expect(paper).toContainText('Cash Memo');
+  await expect(paper).not.toContainText('Follow-up');
+});
+
+test('payments and deposits have their own slip', async ({ page, seeded }) => {
+  await page.goto(`/bills/${seeded.partPaid}`);
+  await page.getByRole('link', { name: /^RCP\// }).click();
+  const paper = page.getByRole('article');
+  await expect(paper).toContainText('Four Hundred Rupees Only');
+  await page.goto(`/payments/${seeded.depositPayment}/print`);
+  await expect(paper).toContainText('Deposit for admission');
+});
+
+test('only the paper is printed', async ({ page, seeded }) => {
+  await page.goto(`/bills/${seeded.partPaid}/print`);
+  await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('article')).toBeVisible();
+  await expect(page.locator('header').first()).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
+  await expect(page.getByText('Demo. Do not enter')).toBeHidden();
+});
+
+test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded }) => {
+  await page.goto(`/bills/${seeded.partPaid}`);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  const url = await page.getByLabel('Link to this receipt').inputValue();
+  expect(url).toMatch(/^http:\/\/localhost:3210\/r\/[\w-]{43}$/);
+
+  const patient = await openAs(null);
+  const response = await patient.goto(url);
+  expect(response!.headers()['cache-control']).toMatch(/private.*no-store/);
+  const paper = patient.getByRole('article');
+  await expect(paper).toContainText('One Thousand Rupees Only');
+  await expect(paper).toContainText('Balance due₹600');
+  await expectNoSidewaysScroll(patient);
+});
+
+test('WhatsApp opens with the link in the message', async ({ page, seeded }) => {
+  await page
+    .context()
+    .route('https://wa.me/**', (route) => route.fulfill({ body: 'ok' }));
+  await page.goto(`/bills/${seeded.partPaid}`);
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
+  const chat = await popup;
+  await chat.waitForURL(/wa\.me/);
+  const url = new URL(chat.url());
+  expect(url.pathname).toBe('/919811111111');
+  expect(url.searchParams.get('text')).toMatch(
+    /^Example Clinic: receipt OPD\/\d\d-\d\d\/\d{6} for ₹1,000\. View: http:\/\/localhost:3210\/r\/[\w-]{43}$/
+  );
+});
+
+test('an old link has expired and a made-up one does not exist', async ({ openAs }) => {
+  const page = await openAs(null);
+  await page.goto(`/r/${EXPIRED_TOKEN}`);
+  await expect(
+    page.getByText('This link has expired. Please ask the clinic for a fresh copy.')
+  ).toBeVisible();
+  const response = await page.goto('/r/made-up');
+  expect(response!.status()).toBe(404);
+  await expect(page.getByText('This link does not work.')).toBeVisible();
+});
+
+test('a bill on an IPD account takes no payment', async ({ page, seeded }) => {
+  await page.goto(`/bills/${seeded.onIpdAccount}`);
+  await expect(page.getByText('It is paid at discharge.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
+});
+
+test('only the owner can refund and cancel, with a reason', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  await page.goto(`/bills/${seeded.toCancel}`);
+  await expect(page.getByRole('link', { name: 'Print' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel bill' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Refund money' })).toBeHidden();
+
+  const owner = await openAs('owner');
+  await owner.goto(`/bills/${seeded.toCancel}`);
+  await owner.getByRole('button', { name: 'Refund money' }).click();
+  const refund = owner.getByRole('dialog', { name: 'Refund money' });
+  await refund.getByLabel('Amount given back').fill('200');
+  await refund.getByLabel('Reason').fill('Charged too much');
+  await refund.getByRole('button', { name: 'Refund money' }).click();
+  await expect(refund).toBeHidden();
+  await expect(amountOf(owner, 'Balance due')).toHaveText('₹200');
+
+  await owner.getByRole('button', { name: 'Cancel bill' }).click();
+  const cancel = owner.getByRole('dialog', { name: /^Cancel bill/ });
+  await expect(cancel.getByText('Give back ₹300 by')).toBeVisible();
+  await cancel.getByRole('button', { name: 'Cancel this bill' }).click();
+  await expect(cancel.getByLabel('Reason')).toHaveAccessibleDescription(
+    'Write the reason.'
+  );
+  await cancel.getByLabel('Reason').fill('Patient left');
+  await cancel.getByRole('button', { name: 'Cancel this bill' }).click();
+  await expect(owner.getByText('Reason: Patient left')).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'Cancel bill' })).toBeHidden();
+
+  await owner.getByRole('link', { name: 'Print' }).click();
+  await expect(owner.getByText('This bill was cancelled on')).toBeVisible();
+});
+
+test('a form sent from another website changes nothing', async ({ page, seeded }) => {
+  const address = `/bills/${seeded.forged}`;
+  await page.goto(address);
+  await page.getByRole('button', { name: 'Take payment' }).click();
+  // Stops the real request on its way, to send it again as another site would.
+  await page.route(`**${address}`, (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue()
+  );
+  const caught = page.waitForRequest((request) => request.method() === 'POST');
+  await page.getByRole('button', { name: 'Save payment' }).click();
+  const request = await caught;
+  await expect(page.getByText('The server did not answer.')).toBeVisible();
+  await page.unroute(`**${address}`);
+  const send = (origin: string) =>
+    page.request.post(address, {
+      headers: { ...request.headers(), origin },
+      data: request.postDataBuffer()!,
+    });
+
+  expect((await send('https://evil.example')).ok()).toBe(false);
+  await page.goto(address);
+  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+
+  // The same request from this site works, so it was the origin that was refused.
+  expect((await send(new URL(page.url()).origin)).ok()).toBe(true);
+  await page.reload();
+  await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
+});

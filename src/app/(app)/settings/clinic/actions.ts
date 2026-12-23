@@ -1,0 +1,30 @@
+'use server';
+
+import { refresh } from 'next/cache';
+import { z } from 'zod';
+import { authedAction } from '@/auth/action';
+import { updateSettings } from '@/services/settings';
+import { checkboxSchema, optionalTextSchema, textSchema } from '../form-schemas';
+
+const mayBeEmpty = z.string().trim().max(300, 'Use at most 300 characters.');
+
+export const saveClinic = authedAction(
+  'settings.manage',
+  z.object({
+    clinicName: textSchema('Enter the name of the clinic.'),
+    address: mayBeEmpty,
+    phone: mayBeEmpty,
+    registrationNo: optionalTextSchema,
+    clinicGstin: optionalTextSchema,
+    pharmacyName: textSchema('Enter the name of the pharmacy.'),
+    drugLicenceNo: optionalTextSchema,
+    pharmacyGstin: optionalTextSchema,
+    ipdMedicinesExempt: checkboxSchema,
+    receiptFooter: mayBeEmpty,
+    uhidPrefix: z.string(),
+  }),
+  async ({ db, actor, input }) => {
+    await updateSettings(db, actor, input);
+    refresh();
+  }
+);

@@ -1,0 +1,554 @@
+import { sql, type SQL } from 'drizzle-orm';
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgSequence,
+  pgTable,
+  primaryKey,
+  text,
+  time,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+export const role = pgEnum('role', ['owner', 'front_desk', 'pharmacy', 'lab']);
+export const sex = pgEnum('sex', ['male', 'female', 'other']);
+export const billType = pgEnum('bill_type', ['opd', 'ipd', 'pharmacy', 'lab']);
+export const billStatus = pgEnum('bill_status', ['issued', 'cancelled']);
+export const itemKind = pgEnum('item_kind', [
+  'consultation',
+  'service',
+  'lab_test',
+  'medicine',
+  'custom',
+  'linked_bill',
+]);
+export const paymentKind = pgEnum('payment_kind', ['payment', 'refund']);
+export const paymentMode = pgEnum('payment_mode', ['cash', 'upi', 'card', 'bank']);
+export const appointmentStatus = pgEnum('appointment_status', ['booked', 'cancelled']);
+export const visitType = pgEnum('visit_type', ['new', 'follow_up']);
+export const admissionStatus = pgEnum('admission_status', ['admitted', 'discharged']);
+export const serviceDept = pgEnum('service_dept', ['opd', 'ipd', 'lab']);
+export const labStatus = pgEnum('lab_status', [
+  'sample_pending',
+  'sample_taken',
+  'report_ready',
+]);
+export const stockKind = pgEnum('stock_kind', [
+  'stock_in',
+  'sale',
+  'sale_cancel',
+  'adjust',
+]);
+
+export const patientUhidSeq = pgSequence('patient_uhid_seq');
+
+const id = () => integer('id').primaryKey().generatedAlwaysAsIdentity();
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+const paise = (name: string) => bigint(name, { mode: 'number' }).notNull();
+const isActive = () => boolean('is_active').notNull().default(true);
+const createdAt = () => timestamptz('created_at').notNull().defaultNow();
+const createdBy = () =>
+  integer('created_by')
+    .notNull()
+    .references(() => users.id);
+
+/** One `<table>_<column>_check` per money column that may not go below zero. */
+const notNegative = (table: string, columns: Record<string, AnyPgColumn>) =>
+  Object.entries(columns).map(([name, column]) =>
+    check(`${table}_${name}_check`, sql`${column} >= 0`)
+  );
+const rule = (name: string, condition: SQL) => check(`${name}_check`, condition);
+
+// Settings and staff
+
+export const clinicSettings = pgTable(
+  'clinic_settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    clinicName: text('clinic_name').notNull(),
+    address: text('address').notNull(),
+    phone: text('phone').notNull(),
+    clinicGstin: text('clinic_gstin'),
+    registrationNo: text('registration_no'),
+    pharmacyName: text('pharmacy_name').notNull(),
+    pharmacyGstin: text('pharmacy_gstin'),
+    drugLicenceNo: text('drug_licence_no'),
+    uhidPrefix: text('uhid_prefix').notNull(),
+    receiptFooter: text('receipt_footer').notNull(),
+    ipdMedicinesExempt: boolean('ipd_medicines_exempt').notNull().default(true),
+    updatedAt: timestamptz('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [check('clinic_settings_single_row', sql`${t.id} = 1`)]
+);
+
+export const users = pgTable('users', {
+  id: id(),
+  /** Stored lower-case. */
+  username: text('username').notNull().unique(),
+  fullName: text('full_name').notNull(),
+  role: role('role').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  mustChangePassword: boolean('must_change_password').notNull().default(true),
+  isActive: isActive(),
+  createdAt: createdAt(),
+  lastLoginAt: timestamptz('last_login_at'),
+});
+
+export const sessions = pgTable('sessions', {
+  /** SHA-256 hex of the cookie value; the value itself is never stored. */
+  id: text('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+  expiresAt: timestamptz('expires_at').notNull(),
+  ip: text('ip').notNull(),
+  userAgent: text('user_agent').notNull(),
+});
+
+export const loginAttempts = pgTable(
+  'login_attempts',
+  {
+    id: id(),
+    username: text('username').notNull(),
+    ip: text('ip').notNull(),
+    succeeded: boolean('succeeded').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('login_attempts_username_created_at_idx').on(t.username, t.createdAt),
+    index('login_attempts_ip_created_at_idx').on(t.ip, t.createdAt),
+  ]
+);
+
+export const auditLog = pgTable('audit_log', {
+  id: id(),
+  at: timestamptz('at').notNull().defaultNow(),
+  userId: integer('user_id').references(() => users.id),
+  action: text('action').notNull(),
+  entity: text('entity'),
+  entityId: integer('entity_id'),
+  /** Ids and amounts only, never names or passwords. */
+  detail: jsonb('detail').$type<object>().notNull(),
+});
+
+// Doctors
+
+export const doctors = pgTable(
+  'doctors',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    speciality: text('speciality').notNull(),
+    qualification: text('qualification'),
+    registrationNo: text('registration_no'),
+    newFeePaise: paise('new_fee_paise'),
+    followUpFeePaise: paise('follow_up_fee_paise').default(0),
+    followUpDays: integer('follow_up_days').notNull().default(7),
+    /** Doctor's share in basis points: 7000 is 70%. */
+    shareBp: integer('share_bp').notNull().default(0),
+    isActive: isActive(),
+    sortOrder: integer('sort_order').notNull(),
+  },
+  (t) => [
+    ...notNegative('doctors', {
+      new_fee_paise: t.newFeePaise,
+      follow_up_fee_paise: t.followUpFeePaise,
+    }),
+    rule('doctors_share_bp', sql`${t.shareBp} between 0 and 10000`),
+  ]
+);
+
+export const doctorSittings = pgTable(
+  'doctor_sittings',
+  {
+    id: id(),
+    doctorId: integer('doctor_id')
+      .notNull()
+      .references(() => doctors.id),
+    /** 0 is Sunday. */
+    weekday: integer('weekday').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+    maxPatients: integer('max_patients').notNull(),
+    isActive: isActive(),
+  },
+  (t) => [
+    rule('doctor_sittings_weekday', sql`${t.weekday} between 0 and 6`),
+    rule('doctor_sittings_time', sql`${t.endTime} > ${t.startTime}`),
+    rule('doctor_sittings_max_patients', sql`${t.maxPatients} > 0`),
+  ]
+);
+
+export const doctorLeaves = pgTable(
+  'doctor_leaves',
+  {
+    id: id(),
+    doctorId: integer('doctor_id')
+      .notNull()
+      .references(() => doctors.id),
+    date: date('date').notNull(),
+    reason: text('reason'),
+    createdBy: createdBy(),
+  },
+  (t) => [unique('doctor_leaves_doctor_date_unique').on(t.doctorId, t.date)]
+);
+
+// Patients and visits
+
+export const patients = pgTable(
+  'patients',
+  {
+    id: id(),
+    uhid: text('uhid').notNull().unique(),
+    name: text('name').notNull(),
+    sex: sex('sex').notNull(),
+    dob: date('dob').notNull(),
+    dobEstimated: boolean('dob_estimated').notNull(),
+    phone: text('phone'),
+    address: text('address'),
+    guardianName: text('guardian_name'),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    updatedAt: timestamptz('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index('patients_phone_idx').on(t.phone),
+    index('patients_name_lower_idx').on(sql`lower(${t.name})`),
+  ]
+);
+
+export const appointments = pgTable(
+  'appointments',
+  {
+    id: id(),
+    patientId: integer('patient_id')
+      .notNull()
+      .references(() => patients.id),
+    doctorId: integer('doctor_id')
+      .notNull()
+      .references(() => doctors.id),
+    sittingId: integer('sitting_id')
+      .notNull()
+      .references(() => doctorSittings.id),
+    date: date('date').notNull(),
+    tokenNo: integer('token_no').notNull(),
+    visitType: visitType('visit_type').notNull(),
+    status: appointmentStatus('status').notNull(),
+    billId: integer('bill_id').references((): AnyPgColumn => bills.id),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    cancelledBy: integer('cancelled_by').references(() => users.id),
+    cancelledAt: timestamptz('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    unique('appointments_token_unique').on(t.sittingId, t.date, t.tokenNo),
+    uniqueIndex('appointments_one_booking_per_patient')
+      .on(t.sittingId, t.date, t.patientId)
+      .where(sql`${t.status} = 'booked'`),
+    index('appointments_date_doctor_idx').on(t.date, t.doctorId),
+  ]
+);
+
+export const numberSeries = pgTable(
+  'number_series',
+  {
+    series: text('series').notNull(),
+    fy: text('fy').notNull(),
+    lastNo: integer('last_no').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.series, t.fy] })]
+);
+
+// Price list and pharmacy stock
+
+export const services = pgTable(
+  'services',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    dept: serviceDept('dept').notNull(),
+    pricePaise: paise('price_paise'),
+    gstRateBp: integer('gst_rate_bp').notNull().default(0),
+    sac: text('sac'),
+    isDoctorFee: boolean('is_doctor_fee').notNull().default(false),
+    isActive: isActive(),
+  },
+  (t) => notNegative('services', { price_paise: t.pricePaise })
+);
+
+export const medicines = pgTable('medicines', {
+  id: id(),
+  name: text('name').notNull(),
+  manufacturer: text('manufacturer'),
+  hsn: text('hsn').notNull().default('3004'),
+  gstRateBp: integer('gst_rate_bp').notNull().default(500),
+  scheduleH1: boolean('schedule_h1').notNull().default(false),
+  unit: text('unit').notNull().default('tablet'),
+  reorderLevel: integer('reorder_level').notNull().default(0),
+  isActive: isActive(),
+});
+
+export const medicineBatches = pgTable(
+  'medicine_batches',
+  {
+    id: id(),
+    medicineId: integer('medicine_id')
+      .notNull()
+      .references(() => medicines.id),
+    batchNo: text('batch_no').notNull(),
+    /** Last day of the printed expiry month. */
+    expiry: date('expiry').notNull(),
+    packSize: integer('pack_size').notNull(),
+    packMrpPaise: paise('pack_mrp_paise'),
+    /** In units (tablets), not packs. */
+    qtyOnHand: integer('qty_on_hand').notNull(),
+    supplier: text('supplier'),
+    receivedOn: date('received_on').notNull(),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('medicine_batches_medicine_batch_unique').on(t.medicineId, t.batchNo),
+    rule('medicine_batches_pack_size', sql`${t.packSize} > 0`),
+    rule('medicine_batches_pack_mrp_paise', sql`${t.packMrpPaise} > 0`),
+    rule('medicine_batches_qty_on_hand', sql`${t.qtyOnHand} >= 0`),
+  ]
+);
+
+export const stockMovements = pgTable(
+  'stock_movements',
+  {
+    id: id(),
+    batchId: integer('batch_id')
+      .notNull()
+      .references(() => medicineBatches.id),
+    kind: stockKind('kind').notNull(),
+    qtyDelta: integer('qty_delta').notNull(),
+    billId: integer('bill_id').references(() => bills.id),
+    reason: text('reason'),
+    /** Of the delivery form. All rows of one delivery share it. */
+    requestId: uuid('request_id'),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('stock_movements_request_idx').on(t.requestId)]
+);
+
+// Admissions
+
+export const admissions = pgTable(
+  'admissions',
+  {
+    id: id(),
+    ipNo: text('ip_no').notNull().unique(),
+    patientId: integer('patient_id')
+      .notNull()
+      .references(() => patients.id),
+    doctorId: integer('doctor_id')
+      .notNull()
+      .references(() => doctors.id),
+    room: text('room'),
+    attendantName: text('attendant_name'),
+    attendantPhone: text('attendant_phone'),
+    notes: text('notes'),
+    status: admissionStatus('status').notNull(),
+    admittedAt: timestamptz('admitted_at').notNull().defaultNow(),
+    dischargedAt: timestamptz('discharged_at'),
+    finalBillId: integer('final_bill_id').references((): AnyPgColumn => bills.id),
+    createdBy: createdBy(),
+  },
+  (t) => [
+    uniqueIndex('admissions_one_open_per_patient')
+      .on(t.patientId)
+      .where(sql`${t.status} = 'admitted'`),
+  ]
+);
+
+export const admissionCharges = pgTable(
+  'admission_charges',
+  {
+    id: id(),
+    admissionId: integer('admission_id')
+      .notNull()
+      .references(() => admissions.id),
+    serviceId: integer('service_id').references(() => services.id),
+    description: text('description').notNull(),
+    qty: integer('qty').notNull(),
+    unitPricePaise: paise('unit_price_paise'),
+    gstRateBp: integer('gst_rate_bp').notNull(),
+    doctorId: integer('doctor_id').references(() => doctors.id),
+    chargedOn: date('charged_on').notNull(),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    removedBy: integer('removed_by').references(() => users.id),
+    removedAt: timestamptz('removed_at'),
+    removeReason: text('remove_reason'),
+  },
+  (t) => [
+    rule('admission_charges_qty', sql`${t.qty} > 0`),
+    ...notNegative('admission_charges', { unit_price_paise: t.unitPricePaise }),
+  ]
+);
+
+// Bills and money
+
+export const bills = pgTable(
+  'bills',
+  {
+    id: id(),
+    billNo: text('bill_no').notNull().unique(),
+    /** Sent by the form; a repeat returns the first bill instead of a second one. */
+    requestId: uuid('request_id').notNull().unique(),
+    type: billType('type').notNull(),
+    status: billStatus('status').notNull(),
+    docTitle: text('doc_title').notNull(),
+    sellerGstin: text('seller_gstin'),
+    taxed: boolean('taxed').notNull(),
+    patientId: integer('patient_id')
+      .notNull()
+      .references(() => patients.id),
+    doctorId: integer('doctor_id').references(() => doctors.id),
+    prescriberName: text('prescriber_name'),
+    appointmentId: integer('appointment_id').references(() => appointments.id),
+    admissionId: integer('admission_id').references(() => admissions.id),
+    onIpdAccount: boolean('on_ipd_account').notNull().default(false),
+    settledInBillId: integer('settled_in_bill_id').references(
+      (): AnyPgColumn => bills.id
+    ),
+    labStatus: labStatus('lab_status'),
+    subtotalPaise: paise('subtotal_paise'),
+    discountPaise: paise('discount_paise'),
+    discountReason: text('discount_reason'),
+    taxablePaise: paise('taxable_paise'),
+    taxPaise: paise('tax_paise'),
+    /** Signed. */
+    roundOffPaise: paise('round_off_paise'),
+    totalPaise: paise('total_paise'),
+    /** Payments minus refunds, updated in the same transaction as each payment. */
+    paidPaise: paise('paid_paise').default(0),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    cancelledBy: integer('cancelled_by').references(() => users.id),
+    cancelledAt: timestamptz('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    index('bills_patient_created_at_idx').on(t.patientId, t.createdAt),
+    index('bills_type_created_at_idx').on(t.type, t.createdAt),
+    index('bills_admission_idx').on(t.admissionId),
+    ...notNegative('bills', {
+      subtotal_paise: t.subtotalPaise,
+      discount_paise: t.discountPaise,
+      taxable_paise: t.taxablePaise,
+      tax_paise: t.taxPaise,
+      total_paise: t.totalPaise,
+      paid_paise: t.paidPaise,
+    }),
+  ]
+);
+
+export const billItems = pgTable(
+  'bill_items',
+  {
+    id: id(),
+    billId: integer('bill_id')
+      .notNull()
+      .references(() => bills.id, { onDelete: 'cascade' }),
+    lineNo: integer('line_no').notNull(),
+    kind: itemKind('kind').notNull(),
+    description: text('description').notNull(),
+    qty: integer('qty').notNull(),
+    unitPricePaise: paise('unit_price_paise'),
+    grossPaise: paise('gross_paise'),
+    discountPaise: paise('discount_paise'),
+    amountPaise: paise('amount_paise'),
+    gstRateBp: integer('gst_rate_bp').notNull(),
+    taxablePaise: paise('taxable_paise'),
+    taxPaise: paise('tax_paise'),
+    hsnSac: text('hsn_sac'),
+    serviceId: integer('service_id').references(() => services.id),
+    medicineId: integer('medicine_id').references(() => medicines.id),
+    batchId: integer('batch_id').references(() => medicineBatches.id),
+    batchNo: text('batch_no'),
+    expiry: date('expiry'),
+    manufacturer: text('manufacturer'),
+    /** Whether the medicine was Schedule H1 when it was sold. */
+    scheduleH1: boolean('schedule_h1').notNull().default(false),
+    doctorId: integer('doctor_id').references(() => doctors.id),
+    /** The doctor's share when the bill was made. */
+    shareBp: integer('share_bp'),
+    linkedBillId: integer('linked_bill_id').references(() => bills.id),
+  },
+  (t) => [
+    index('bill_items_bill_idx').on(t.billId),
+    ...notNegative('bill_items', {
+      unit_price_paise: t.unitPricePaise,
+      gross_paise: t.grossPaise,
+      discount_paise: t.discountPaise,
+      amount_paise: t.amountPaise,
+      taxable_paise: t.taxablePaise,
+      tax_paise: t.taxPaise,
+    }),
+  ]
+);
+
+/** A deposit is a payment with `admission_id` set and `bill_id` null. */
+export const payments = pgTable(
+  'payments',
+  {
+    id: id(),
+    receiptNo: text('receipt_no').notNull().unique(),
+    requestId: uuid('request_id').notNull().unique(),
+    kind: paymentKind('kind').notNull(),
+    mode: paymentMode('mode').notNull(),
+    amountPaise: paise('amount_paise'),
+    reference: text('reference'),
+    patientId: integer('patient_id')
+      .notNull()
+      .references(() => patients.id),
+    billId: integer('bill_id').references(() => bills.id),
+    admissionId: integer('admission_id').references(() => admissions.id),
+    reason: text('reason'),
+    receivedBy: integer('received_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    rule('payments_amount_paise', sql`${t.amountPaise} > 0`),
+    rule('payments_target', sql`${t.billId} is not null or ${t.admissionId} is not null`),
+    index('payments_bill_idx').on(t.billId),
+    index('payments_admission_idx').on(t.admissionId),
+    index('payments_created_at_idx').on(t.createdAt),
+  ]
+);
+
+export const shareLinks = pgTable('share_links', {
+  id: id(),
+  billId: integer('bill_id')
+    .notNull()
+    .references(() => bills.id),
+  /** SHA-256 of the token in the link; the token itself is never stored. */
+  tokenHash: text('token_hash').notNull().unique(),
+  createdBy: createdBy(),
+  createdAt: createdAt(),
+  expiresAt: timestamptz('expires_at').notNull(),
+});

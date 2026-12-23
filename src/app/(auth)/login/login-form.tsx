@@ -1,0 +1,38 @@
+'use client';
+
+import { useActionState, useState } from 'react';
+import { TextField } from '@/components/field';
+import { FormError } from '@/components/form-error';
+import { PasswordField } from '@/components/password-field';
+import { SubmitButton } from '@/components/submit-button';
+import { login } from './actions';
+
+export function LoginForm({ next }: { next: string }) {
+  const [state, submit] = useActionState(login, { ok: false });
+  const [username, setUsername] = useState('');
+  return (
+    <form action={submit} className="space-y-5">
+      <FormError state={state} />
+      <input type="hidden" name="next" value={next} />
+      <TextField
+        name="username"
+        label="Username"
+        required
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        autoFocus
+        value={username}
+        onChange={(event) => setUsername(event.target.value)}
+      />
+      <PasswordField
+        name="password"
+        label="Password"
+        required
+        autoComplete="current-password"
+      />
+      <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
+      <p className="text-small text-quiet">Forgot your password? Ask the owner.</p>
+    </form>
+  );
+}

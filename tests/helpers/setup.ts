@@ -1,0 +1,18 @@
+// The suite also runs inside the Vercel build, where these are set: the database
+// ones point at the real database, the others change URLs, cookies and checks.
+for (const name of [
+  'DATABASE_URL',
+  'DATABASE_URL_UNPOOLED',
+  'PGLITE_DIR',
+  'APP_URL',
+  'VERCEL_URL',
+  'VERCEL_ENV',
+  'HEALTH_KEY',
+  'DEMO_BANNER',
+  'DEMO_PW_OWNER',
+  'DEMO_PW_FRONTDESK',
+  'DEMO_PW_PHARMACY',
+  'DEMO_PW_LAB',
+]) {
+  delete process.env[name];
+}

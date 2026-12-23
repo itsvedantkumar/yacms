@@ -1,0 +1,203 @@
+import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
+import { expect, expectNoSidewaysScroll, test, USERS } from './fixtures';
+
+/** The row of a `DataTable` that starts with this name. */
+const rowOf = (page: Page, table: string, name: string) =>
+  page
+    .getByRole('table', { name: table })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name, exact: true }) });
+
+/** Clicks "Download CSV" and reads the file. */
+async function downloadCsv(page: Page) {
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download CSV' }).click();
+  const file = await download;
+  return {
+    name: file.suggestedFilename(),
+    text: await readFile(await file.path(), 'utf8'),
+  };
+}
+
+/** Opens the statement of the patient of a seeded bill. */
+async function openStatement(page: Page, billId: number, days = '') {
+  await page.goto(`/bills/${billId}`);
+  const link = page.locator('main a[href^="/patients/"]');
+  const patientId = (await link.getAttribute('href'))!.split('/').pop();
+  await page.goto(`/statement/${patientId}${days}`);
+  await expect(page.getByRole('heading', { name: 'Patient Statement' })).toBeVisible();
+}
+
+test.describe('the owner', () => {
+  test.use({ role: 'owner' });
+
+  test('sees the money of every staff member for a day', async ({ page }) => {
+    await page.goto('/reports');
+    await page.getByRole('link', { name: /^Day-end collection/ }).click();
+    await expect(page.getByRole('heading', { name: 'Day-end collection' })).toBeVisible();
+    const staff = 'Money taken by each staff member';
+    await expect(rowOf(page, staff, USERS.front_desk.name)).toContainText('₹');
+    await expect(rowOf(page, staff, USERS.pharmacy.name)).toContainText('₹');
+    await expectNoSidewaysScroll(page);
+
+    const { name, text } = await downloadCsv(page);
+    expect(name).toMatch(/^day-end-\d{4}-\d\d-\d\d\.csv$/);
+    expect(text).toContain('Date,Staff,Cash,UPI,Card,Bank,Total\r\n');
+    expect(text).toContain(`,${USERS.front_desk.name},`);
+
+    await page.getByRole('link', { name: 'Yesterday' }).click();
+    await expect(page.getByText('No money taken on this day')).toBeVisible();
+    await page.getByLabel('Date').fill('2026-01-15');
+    await expect(page.getByText('15 Jan 2026')).toBeVisible();
+  });
+
+  test('counts the cash and corrects a wrong payment mode', async ({ page, openAs }) => {
+    // The deposit of the admitted patient is only read elsewhere, so take a new one.
+    const desk = await openAs('front_desk');
+    const project = test.info().project.name;
+    await desk.goto('/ipd');
+    await desk.getByRole('link', { name: `Ward Sample ${project}` }).click();
+    await desk.getByRole('button', { name: 'Take deposit' }).click();
+    const deposit = desk.getByRole('dialog', { name: 'Take deposit' });
+    await deposit.getByLabel('Amount received').fill('731');
+    await deposit.getByRole('button', { name: 'Save payment' }).click();
+    await expect(deposit).toBeHidden();
+
+    await page.goto('/reports/day-end');
+    const row = page
+      .getByRole('table', { name: 'All payments and refunds of this day' })
+      .getByRole('row')
+      .filter({ hasText: `Ward Sample ${project}` })
+      .filter({ hasText: '₹731' })
+      .last();
+    await expect(page.getByText(/^All payments and refunds \(\d+\)$/)).toBeVisible();
+    await expect(row).toBeHidden();
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('cell', { name: '₹731' }).first()).toBeVisible();
+    await page.emulateMedia({ media: null });
+
+    const counted = page.getByLabel('Cash counted');
+    await counted.fill('1');
+    await expect(page.getByText(/^₹[\d,.]+ short$/)).toBeVisible();
+    await counted.fill('99,99,999');
+    await expect(page.getByText(/^₹[\d,.]+ over$/)).toBeVisible();
+    await page.getByRole('link', { name: 'list of payments' }).click();
+    await expect(row).toContainText('Cash');
+    await expect(row).toContainText(USERS.front_desk.name);
+    await expect(row).toBeVisible();
+
+    await row.getByRole('button', { name: /^Correct the mode/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Correct the payment mode' });
+    await dialog.getByText('UPI', { exact: true }).click();
+    await dialog.getByLabel('Reason').fill('Pressed the wrong one');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(row).toContainText('Corrected from Cash');
+    await expectNoSidewaysScroll(page);
+
+    await page.goto('/reports/audit');
+    const said = page
+      .getByRole('row')
+      .filter({ hasText: /Corrected ₹731 on receipt RCP\S+ from Cash to UPI/ });
+    await expect(said.first()).toContainText('Reason: Pressed the wrong one');
+  });
+
+  test('sees what each doctor billed and the shares', async ({ page }) => {
+    await page.goto('/reports/doctors');
+    const row = rowOf(page, 'Amount billed and shares by doctor', 'Dr Test Two');
+    await expect(row).toBeVisible();
+    const cells = await row.getByRole('cell').allTextContents();
+    const [billed, doctor, clinic] = cells
+      .slice(2)
+      .map((cell) => Number(cell.replace(/[₹,]/g, '')));
+    expect(billed).toBeGreaterThan(0);
+    // Rounded per bill line, so many discounted lines can be some paise off 70%.
+    expect(Math.abs(doctor! - billed! * 0.7)).toBeLessThan(1);
+    expect(doctor! + clinic!).toBeCloseTo(billed!);
+    await expectNoSidewaysScroll(page);
+    expect((await downloadCsv(page)).text).toContain(',Dr Test Two,');
+
+    await page.getByRole('link', { name: 'Last month' }).click();
+    await expect(page.getByText('Nothing billed for a doctor')).toBeVisible();
+  });
+
+  test('reads in the audit log who did what', async ({ page, openAs, seeded }) => {
+    const desk = await openAs('front_desk');
+    await desk.goto(`/bills/${seeded.refundDue}`);
+    const title = await desk.getByRole('heading', { level: 1 }).textContent();
+    await desk.getByRole('button', { name: 'Copy link' }).click();
+    await expect(desk.getByLabel('Link to this receipt')).toBeVisible();
+
+    await page.goto('/reports/audit');
+    const said = `Made a link to share ${title!.replace('Bill', 'bill')}`;
+    const row = page
+      .getByRole('row')
+      .filter({ has: page.getByRole('link', { name: said }) })
+      .first();
+    await expect(row).toContainText(USERS.front_desk.name);
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('the front desk', () => {
+  test.use({ role: 'front_desk' });
+
+  test('sees only its own collection and no other report', async ({ page }) => {
+    await page.goto('/reports/day-end');
+    await expect(page.getByRole('heading', { name: 'My collection' })).toBeVisible();
+    await expect(page.getByText('Total collected')).toBeVisible();
+    await expect(page.getByText(USERS.pharmacy.name)).toBeHidden();
+    const { text } = await downloadCsv(page);
+    expect(text).not.toContain(USERS.pharmacy.name);
+
+    for (const path of ['/reports', '/reports/doctors', '/reports/audit']) {
+      await page.goto(path);
+      await expect(page).toHaveURL('/not-allowed');
+    }
+    const refused = await page.request.get('/reports/doctors/csv');
+    expect(refused.status()).toBe(403);
+    expect((await page.request.get('/reports/dues/csv')).status()).toBe(200);
+  });
+
+  test('prints a statement with one total', async ({ page, seeded }) => {
+    await openStatement(page, seeded.refundDue);
+    const paper = page.getByRole('article');
+    await expect(paper).toContainText('IPD₹3,000');
+    await expect(paper).toContainText('Paid-₹5,000');
+    await expect(paper).toContainText('Refund due₹2,000');
+    await expectNoSidewaysScroll(page);
+    await page.emulateMedia({ media: 'print' });
+    await expect(paper).toBeVisible();
+    await expect(page.getByLabel('From')).toBeHidden();
+  });
+
+  test('sees a current admission apart from the bills', async ({ page, seeded }) => {
+    await openStatement(page, seeded.onIpdAccount);
+    const paper = page.getByRole('article');
+    await expect(paper).toContainText('Now admitted');
+    await expect(paper).toContainText('Pharmacy and lab on account₹550');
+    await expect(paper).toContainText('Deposits-₹2,000');
+    await expect(paper).toContainText('Total due₹0');
+  });
+
+  test('chooses the days of a statement', async ({ page, seeded }) => {
+    await openStatement(page, seeded.refundDue, '?from=2026-01-01&to=2026-01-31');
+    const paper = page.getByRole('article');
+    await expect(paper).toContainText('1 Jan 2026 to 31 Jan 2026');
+    await expect(paper).toContainText('No bills in this period.');
+    await expect(paper).toContainText('With the bills of other days');
+  });
+});
+
+test('other desks and strangers get no statement and no file', async ({ openAs }) => {
+  const pharmacy = await openAs('pharmacy');
+  await pharmacy.goto('/statement/1');
+  await expect(pharmacy).toHaveURL('/not-allowed');
+  expect((await pharmacy.request.get('/reports/dues/csv')).status()).toBe(403);
+
+  const stranger = await openAs(null);
+  for (const report of ['day-end', 'doctors', 'dues']) {
+    await stranger.goto(`/reports/${report}/csv`);
+    await expect(stranger).toHaveURL(/\/login/);
+  }
+});

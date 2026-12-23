@@ -1,0 +1,125 @@
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { type Actor, assertCan, can } from '@/auth/permissions';
+import type { Db } from '@/db/client';
+import {
+  admissions,
+  appointments,
+  bills,
+  billType,
+  doctors,
+  doctorSittings,
+  patients,
+} from '@/db/schema';
+import type { Patient } from './patients';
+
+/*
+ * What a patient did here and still owes. The bills themselves come from `listBills`.
+ */
+
+const RECENT_LIMIT = 20;
+
+/** Bills that can be paid now: not cancelled, not waiting for an IPD final bill. */
+const isOpen = and(eq(bills.status, 'issued'), eq(bills.onIpdAccount, false));
+const balancePaise = sql<number>`${bills.totalPaise} - ${bills.paidPaise}`.mapWith(
+  Number
+);
+
+/** The last 20 registered, newest first. */
+export async function recentPatients(db: Db, actor: Actor): Promise<Patient[]> {
+  assertCan(actor, 'patient.read');
+  return db.select().from(patients).orderBy(desc(patients.id)).limit(RECENT_LIMIT);
+}
+
+/** Every bill with money still to come, oldest first. */
+export async function dues(db: Db, actor: Actor) {
+  assertCan(actor, 'dues.read');
+  return db
+    .select({
+      id: bills.id,
+      billNo: bills.billNo,
+      type: bills.type,
+      createdAt: bills.createdAt,
+      totalPaise: bills.totalPaise,
+      paidPaise: bills.paidPaise,
+      balancePaise,
+      patientId: patients.id,
+      patientName: patients.name,
+      uhid: patients.uhid,
+      phone: patients.phone,
+    })
+    .from(bills)
+    .innerJoin(patients, eq(patients.id, bills.patientId))
+    .where(and(isOpen, gt(bills.totalPaise, bills.paidPaise)))
+    .orderBy(asc(bills.createdAt), asc(bills.id));
+}
+export type DueRow = Awaited<ReturnType<typeof dues>>[number];
+
+/**
+ * What the patient owes on the bills this person may read. Below zero is money to give
+ * back. The running charges of a current admission are not in it.
+ */
+export async function patientBalance(
+  db: Db,
+  actor: Actor,
+  patientId: number
+): Promise<number> {
+  assertCan(actor, 'patient.read');
+  const types = billType.enumValues.filter((type) => can(actor, `bill.read.${type}`));
+  const [row] = await db
+    .select({ total: sql<number>`coalesce(sum(${balancePaise}), 0)`.mapWith(Number) })
+    .from(bills)
+    .where(and(isOpen, eq(bills.patientId, patientId), inArray(bills.type, types)));
+  return row!.total;
+}
+
+/** OPD visits, booked and cancelled, latest day first. */
+export async function patientVisits(
+  db: Db,
+  actor: Actor,
+  { patientId, limit }: { patientId: number; limit: number }
+) {
+  assertCan(actor, 'appointment.manage');
+  return db
+    .select({
+      id: appointments.id,
+      date: appointments.date,
+      startTime: doctorSittings.startTime,
+      tokenNo: appointments.tokenNo,
+      visitType: appointments.visitType,
+      status: appointments.status,
+      doctorName: doctors.name,
+      billId: appointments.billId,
+      billNo: bills.billNo,
+    })
+    .from(appointments)
+    .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
+    .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .leftJoin(bills, eq(bills.id, appointments.billId))
+    .where(eq(appointments.patientId, patientId))
+    .orderBy(desc(appointments.date), desc(appointments.id))
+    .limit(limit);
+}
+export type VisitRow = Awaited<ReturnType<typeof patientVisits>>[number];
+
+/** Every IPD stay, latest first; a current one is always the first. */
+export async function patientAdmissions(db: Db, actor: Actor, patientId: number) {
+  assertCan(actor, 'admission.list');
+  return db
+    .select({
+      id: admissions.id,
+      ipNo: admissions.ipNo,
+      status: admissions.status,
+      room: admissions.room,
+      admittedAt: admissions.admittedAt,
+      dischargedAt: admissions.dischargedAt,
+      doctorName: doctors.name,
+      finalBillId: admissions.finalBillId,
+      finalBillNo: bills.billNo,
+    })
+    .from(admissions)
+    .innerJoin(doctors, eq(doctors.id, admissions.doctorId))
+    .leftJoin(bills, eq(bills.id, admissions.finalBillId))
+    .where(eq(admissions.patientId, patientId))
+    .orderBy(asc(admissions.status), desc(admissions.admittedAt), desc(admissions.id));
+}
+export type AdmissionRow = Awaited<ReturnType<typeof patientAdmissions>>[number];

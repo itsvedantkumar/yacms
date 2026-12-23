@@ -1,0 +1,519 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { auditSentence } from '@/app/(app)/reports/audit/sentence';
+import type { Actor } from '@/auth/permissions';
+import type { Db } from '@/db/client';
+import {
+  admissionCharges,
+  admissions,
+  bills,
+  doctors,
+  stockMovements,
+} from '@/db/schema';
+import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { logAudit } from '@/services/audit';
+import {
+  cancelBill,
+  correctPaymentMode,
+  createBill,
+  type CreateBillInput,
+  insertBill,
+  type PreparedLine,
+  recordPayment,
+  refundPayment,
+} from '@/services/bills';
+import { auditTrail, dayEnd, doctorWise, statement } from '@/services/reports';
+import { createTestDb, type TestDb } from '../helpers/db';
+import {
+  makeActor,
+  makeAdmission,
+  makeBatch,
+  makeDoctor,
+  makeMedicine,
+  makePatient,
+  makeService,
+  makeSitting,
+} from '../helpers/fixtures';
+
+let testDb: TestDb;
+let db: Db;
+let owner: Actor;
+let front: Actor;
+let pharm: Actor;
+let lab: Actor;
+let patientId: number;
+let doctorId: number;
+let medicineId: number;
+let batchId: number;
+let labTestId: number;
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  db = testDb.db;
+  owner = await makeActor(db, 'owner');
+  front = await makeActor(db, 'front_desk');
+  pharm = await makeActor(db, 'pharmacy');
+  lab = await makeActor(db, 'lab');
+  // Rs 10 a unit.
+  medicineId = (await makeMedicine(db, { name: 'Paracetamol' })).id;
+  const stock = { createdBy: owner.id, medicineId, qtyOnHand: 1000 };
+  batchId = (await makeBatch(db, stock)).id;
+  labTestId = (await makeService(db, { dept: 'lab', pricePaise: 30_000 })).id;
+});
+afterAll(() => testDb.close());
+beforeEach(async () => {
+  patientId = (await makePatient(db, { createdBy: front.id })).id;
+  // A new visit costs Rs 1,000, of which the doctor gets 70%.
+  doctorId = (await makeDoctor(db, { newFeePaise: 100_000 })).id;
+});
+afterEach(() => void vi.useRealTimers());
+
+/** Every test has days of its own, because the reports cover the whole clinic. */
+const at = (indiaTime: string) =>
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${indiaTime}+05:30`) });
+
+const make = (actor: Actor, input: Partial<CreateBillInput>) =>
+  createBill(db, actor, {
+    requestId: randomUUID(),
+    type: 'opd',
+    patientId,
+    lines: [{ kind: 'consultation', doctorId, visitType: 'new' }],
+    discountPaise: 0,
+    payments: [],
+    ...input,
+  });
+const visit = (input: Partial<CreateBillInput> = {}) => make(front, input);
+const sale = (qty: number, input: Partial<CreateBillInput> = {}) =>
+  make(pharm, {
+    type: 'pharmacy',
+    lines: [{ kind: 'medicine', medicineId, qty }],
+    ...input,
+  });
+const deposit = (admissionId: number, amountPaise: number) =>
+  recordPayment(db, front, {
+    requestId: randomUUID(),
+    admissionId,
+    mode: 'cash',
+    amountPaise,
+  });
+const admit = async () =>
+  (await makeAdmission(db, { createdBy: front.id, patientId, doctorId })).id;
+
+/** Makes the final bill: two room days of Rs 1,500 and the bill on account. */
+async function discharge(admissionId: number, linkedBillId: number) {
+  const line = (paise: number, values: Partial<PreparedLine>): PreparedLine => ({
+    kind: 'service',
+    description: 'Room',
+    qty: 1,
+    unitPricePaise: paise,
+    grossPaise: paise,
+    gstRateBp: 0,
+    ...values,
+  });
+  const [linked] = await db.select().from(bills).where(eq(bills.id, linkedBillId));
+  await db.transaction(async (tx) => {
+    const { billId } = await insertBill(tx, front, {
+      requestId: randomUUID(),
+      type: 'ipd',
+      patientId,
+      admissionId,
+      lines: [
+        line(150_000, { qty: 2, grossPaise: 300_000 }),
+        line(linked!.totalPaise, { kind: 'linked_bill', linkedBillId }),
+      ],
+      discountPaise: 0,
+      payments: [],
+    });
+    await tx
+      .update(admissions)
+      .set({ status: 'discharged', finalBillId: billId })
+      .where(eq(admissions.id, admissionId));
+  });
+}
+
+// Day-end collection
+
+test('a day shows payments minus refunds, by mode and by person', async () => {
+  at('2026-05-04T10:00:00');
+  const { billId } = await visit({ payments: [{ mode: 'cash', amountPaise: 50_000 }] });
+  await sale(30, { payments: [{ mode: 'upi', amountPaise: 30_000 }] });
+  await refundPayment(db, owner, {
+    requestId: randomUUID(),
+    billId,
+    mode: 'cash',
+    amountPaise: 10_000,
+    reason: 'Charged too much',
+  });
+
+  const all = await dayEnd(db, owner, { date: '2026-05-04' });
+  expect(all.totals).toEqual({
+    cashPaise: 40_000,
+    upiPaise: 30_000,
+    cardPaise: 0,
+    bankPaise: 0,
+    totalPaise: 70_000,
+    refundedPaise: 10_000,
+  });
+  expect(all.staff.map((row) => [row.userId, row.totalPaise])).toEqual([
+    [owner.id, -10_000],
+    [front.id, 50_000],
+    [pharm.id, 30_000],
+  ]);
+});
+
+test('a day lists every payment, deposit and refund that it adds up', async () => {
+  at('2026-05-20T10:00:00');
+  const { billId, billNo } = await visit({
+    payments: [
+      { mode: 'cash', amountPaise: 60_000 },
+      { mode: 'upi', amountPaise: 40_000, reference: 'UTR 9' },
+    ],
+  });
+  const admissionId = await admit();
+  await deposit(admissionId, 200_000);
+  await sale(10, { payments: [{ mode: 'cash', amountPaise: 10_000 }] });
+  await refundPayment(db, owner, {
+    requestId: randomUUID(),
+    billId,
+    mode: 'cash',
+    amountPaise: 5_000,
+    reason: 'Charged too much',
+  });
+  at('2026-05-21T00:00:00');
+  await visit({ payments: [{ mode: 'cash', amountPaise: 1_000 }] });
+
+  const day = await dayEnd(db, owner, { date: '2026-05-20' });
+  expect(day.payments.map((p) => [p.kind, p.mode, p.amountPaise, p.byName])).toEqual([
+    ['payment', 'cash', 60_000, front.name],
+    ['payment', 'upi', 40_000, front.name],
+    ['payment', 'cash', 200_000, front.name],
+    ['payment', 'cash', 10_000, pharm.name],
+    ['refund', 'cash', -5_000, owner.name],
+  ]);
+  const listed = day.payments.reduce((sum, p) => sum + p.amountPaise, 0);
+  expect(listed).toBe(day.totals.totalPaise);
+  expect(day.payments[1]).toMatchObject({ billId, billNo, reference: 'UTR 9' });
+  expect(day.payments[2]).toMatchObject({ billId: null, admissionId });
+
+  const own = await dayEnd(db, pharm, { date: '2026-05-20' });
+  expect(own.payments.map((p) => p.amountPaise)).toEqual([10_000]);
+});
+
+test('a corrected payment moves to its right mode', async () => {
+  at('2026-05-22T10:00:00');
+  await visit({ payments: [{ mode: 'cash', amountPaise: 50_000 }] });
+  const report = () => dayEnd(db, owner, { date: '2026-05-22' });
+  const paymentId = (await report()).payments[0]!.id;
+  await correctPaymentMode(db, owner, {
+    paymentId,
+    mode: 'upi',
+    reason: 'Paid by phone',
+  });
+
+  const after = await report();
+  expect(after.totals).toMatchObject({ cashPaise: 0, upiPaise: 50_000 });
+  expect(after.payments).toMatchObject([{ id: paymentId, correctedFrom: 'cash' }]);
+  const [entry] = (await auditTrail(db, owner, { page: 1 })).entries;
+  expect(auditSentence(entry!)).toMatch(
+    /^Corrected ₹500 on receipt RCP\/\S+ from Cash to UPI$/
+  );
+  expect(entry).toMatchObject({ paymentId, reason: 'Paid by phone' });
+});
+
+test('someone who is not the owner sees only their own money and bills', async () => {
+  at('2026-05-05T10:00:00');
+  await visit({ payments: [{ mode: 'cash', amountPaise: 50_000 }] });
+  await sale(10, { discountPaise: 1_000, discountReason: 'Staff family' });
+  const { billId } = await sale(30, { payments: [{ mode: 'upi', amountPaise: 30_000 }] });
+  await cancelBill(db, owner, { billId, reason: 'Wrong strip', refundMode: 'upi' });
+
+  const own = await dayEnd(db, front, { date: '2026-05-05' });
+  expect(own.staff.map((row) => row.userId)).toEqual([front.id]);
+  expect(own.totals.totalPaise).toBe(50_000);
+  expect(own.departments.map((row) => row.type)).toEqual(['opd']);
+  expect(own.discounts).toEqual([]);
+  expect(own.cancelled).toEqual([]);
+});
+
+test('money just before and after midnight in India falls on its own day', async () => {
+  const pay = (paise: number) =>
+    visit({ payments: [{ mode: 'cash', amountPaise: paise }] });
+  at('2026-05-06T23:59:59');
+  await pay(10_000);
+  at('2026-05-07T00:00:00');
+  await pay(20_000);
+
+  const cashOn = async (date: string) =>
+    (await dayEnd(db, owner, { date })).totals.cashPaise;
+  expect(await cashOn('2026-05-06')).toBe(10_000);
+  expect(await cashOn('2026-05-07')).toBe(20_000);
+});
+
+test('a deposit counts on the day it is taken and not again when it is billed', async () => {
+  at('2026-05-08T10:00:00');
+  const admissionId = await admit();
+  await deposit(admissionId, 200_000);
+  const { billId: onAccount } = await sale(50, { onIpdAccount: true });
+  at('2026-05-09T10:00:00');
+  await discharge(admissionId, onAccount);
+
+  const first = await dayEnd(db, owner, { date: '2026-05-08' });
+  expect(first.totals.cashPaise).toBe(200_000);
+  expect(first.departments).toMatchObject([{ type: 'pharmacy', totalPaise: 50_000 }]);
+  const second = await dayEnd(db, owner, { date: '2026-05-09' });
+  expect(second.staff).toEqual([]);
+  // Without the pharmacy bill, which counted the day before.
+  expect(second.departments).toMatchObject([{ type: 'ipd', totalPaise: 300_000 }]);
+});
+
+test('a day with only a refund is below zero', async () => {
+  at('2026-05-10T10:00:00');
+  const { billId, billNo } = await visit({
+    payments: [{ mode: 'upi', amountPaise: 100_000 }],
+  });
+  at('2026-05-11T10:00:00');
+  await cancelBill(db, owner, { billId, reason: 'Doctor left', refundMode: 'cash' });
+
+  const day = await dayEnd(db, owner, { date: '2026-05-11' });
+  expect(day.totals).toMatchObject({
+    cashPaise: -100_000,
+    upiPaise: 0,
+    totalPaise: -100_000,
+    refundedPaise: 100_000,
+  });
+  expect(day.departments).toEqual([]);
+  expect(day.cancelled).toMatchObject([
+    { billNo, reason: 'Doctor left', totalPaise: 100_000, byName: owner.name },
+  ]);
+  const before = await dayEnd(db, owner, { date: '2026-05-10' });
+  expect(before.totals.upiPaise).toBe(100_000);
+});
+
+test('bills and discounts of the day, without cancelled bills', async () => {
+  at('2026-05-12T10:00:00');
+  const discount = { discountPaise: 10_000, discountReason: 'Senior citizen' };
+  const { billNo } = await visit(discount);
+  await visit();
+  const wrong = await visit(discount);
+  await cancelBill(db, owner, { billId: wrong.billId, reason: 'Entered twice' });
+
+  const day = await dayEnd(db, owner, { date: '2026-05-12' });
+  expect(day.departments).toEqual([
+    { type: 'opd', count: 2, discountPaise: 10_000, totalPaise: 190_000 },
+  ]);
+  expect(day.discounts).toMatchObject([
+    { billNo, discountPaise: 10_000, reason: 'Senior citizen', byName: front.name },
+  ]);
+  expect(day.cancelled).toMatchObject([{ billNo: wrong.billNo }]);
+});
+
+// Doctor collection
+
+const june = { from: '2026-06-01', to: '2026-06-30' };
+const doctorIn = async (days = june) =>
+  (await doctorWise(db, owner, days)).doctors.find((row) => row.doctorId === doctorId);
+
+test('70% of Rs 1,000 billed is Rs 700, and nothing once it is cancelled', async () => {
+  at('2026-06-30T23:59:59');
+  const { billId } = await visit();
+  expect(await doctorIn()).toMatchObject({
+    count: 1,
+    amountPaise: 100_000,
+    doctorPaise: 70_000,
+    clinicPaise: 30_000,
+  });
+  expect(await doctorIn({ from: '2026-07-01', to: '2026-07-31' })).toBeUndefined();
+
+  await cancelBill(db, owner, { billId, reason: 'Wrong doctor' });
+  expect(await doctorIn()).toBeUndefined();
+});
+
+test('the share is taken after discount, at the rate the bill was made with', async () => {
+  at('2026-06-15T10:00:00');
+  await visit({ discountPaise: 20_000, discountReason: 'Senior citizen' });
+  await db.update(doctors).set({ shareBp: 5000 }).where(eq(doctors.id, doctorId));
+  await visit();
+  expect(await doctorIn()).toMatchObject({
+    count: 2,
+    amountPaise: 180_000,
+    doctorPaise: 56_000 + 50_000,
+    clinicPaise: 24_000 + 50_000,
+  });
+});
+
+test('half a paisa of share is rounded up on each line', async () => {
+  at('2026-06-16T10:00:00');
+  const odd = { shareBp: 5000, newFeePaise: 101 };
+  await db.update(doctors).set(odd).where(eq(doctors.id, doctorId));
+  await visit();
+  await visit();
+  expect(await doctorIn()).toMatchObject({ doctorPaise: 102, clinicPaise: 100 });
+});
+
+// Statement
+
+test('a statement counts a pharmacy bill inside the final bill once', async () => {
+  at('2026-07-01T10:00:00');
+  await visit({ payments: [{ mode: 'cash', amountPaise: 40_000 }] });
+  await make(lab, { type: 'lab', lines: [{ kind: 'lab_test', serviceId: labTestId }] });
+  const admissionId = await admit();
+  await deposit(admissionId, 200_000);
+  const { billId: onAccount } = await sale(50, { onIpdAccount: true });
+  at('2026-07-03T10:00:00');
+  await discharge(admissionId, onAccount);
+
+  const view = await statement(db, front, { patientId });
+  expect(view.departments).toEqual([
+    { type: 'opd', totalPaise: 100_000 },
+    { type: 'ipd', totalPaise: 300_000 },
+    { type: 'pharmacy', totalPaise: 50_000 },
+    { type: 'lab', totalPaise: 30_000 },
+  ]);
+  expect(view).toMatchObject({
+    billedPaise: 480_000,
+    paidPaise: 240_000,
+    balancePaise: 240_000,
+    totalDuePaise: 240_000,
+    admission: null,
+  });
+  expect(view.bills.map((bill) => bill.type)).toEqual(['opd', 'lab', 'pharmacy', 'ipd']);
+  expect(view.payments.map((payment) => payment.amountPaise)).toEqual([40_000, 200_000]);
+
+  // The pharmacy bill is of an earlier day, but the final bill still charges it.
+  const lastDay = await statement(db, front, { patientId, from: '2026-07-03' });
+  expect(lastDay.departments).toEqual([
+    { type: 'ipd', totalPaise: 300_000 },
+    { type: 'pharmacy', totalPaise: 50_000 },
+  ]);
+  expect(lastDay).toMatchObject({ balancePaise: 150_000, totalDuePaise: 240_000 });
+  const firstDay = await statement(db, front, { patientId, to: '2026-07-01' });
+  expect(firstDay).toMatchObject({ billedPaise: 130_000, balancePaise: 90_000 });
+});
+
+test('a cancelled bill is on the statement but not in its totals', async () => {
+  at('2026-07-05T10:00:00');
+  const { billId } = await visit({ payments: [{ mode: 'upi', amountPaise: 100_000 }] });
+  await cancelBill(db, owner, { billId, reason: 'Wrong patient', refundMode: 'upi' });
+
+  const view = await statement(db, front, { patientId });
+  expect(view.bills).toMatchObject([{ status: 'cancelled' }]);
+  expect(view.departments).toEqual([]);
+  expect(view).toMatchObject({ billedPaise: 0, paidPaise: 0, balancePaise: 0 });
+  expect(view.payments.map((payment) => payment.amountPaise)).toEqual([
+    100_000, -100_000,
+  ]);
+});
+
+test('a current admission is apart from what is billed', async () => {
+  at('2026-07-06T10:00:00');
+  const admissionId = await admit();
+  await deposit(admissionId, 200_000);
+  await sale(50, { onIpdAccount: true });
+  const charge = {
+    admissionId,
+    description: 'Nursing',
+    qty: 2,
+    unitPricePaise: 50_000,
+    gstRateBp: 0,
+    chargedOn: '2026-07-06',
+    createdBy: front.id,
+  };
+  const removed = { ...charge, removedAt: new Date(), removedBy: front.id };
+  await db.insert(admissionCharges).values([charge, removed]);
+
+  const view = await statement(db, front, { patientId });
+  expect(view).toMatchObject({ billedPaise: 0, balancePaise: 0, departments: [] });
+  expect(view.admission).toMatchObject({
+    chargesPaise: 100_000,
+    onAccountPaise: 50_000,
+    depositsPaise: 200_000,
+    balancePaise: -50_000,
+  });
+  const lastWeek = await statement(db, front, { patientId, to: '2026-07-01' });
+  expect(lastWeek.admission).toBeNull();
+});
+
+// Audit log
+
+test('the log says what was changed and why, newest first', async () => {
+  const { billId, billNo } = await visit({
+    payments: [{ mode: 'cash', amountPaise: 100_000 }],
+  });
+  await cancelBill(db, owner, { billId, reason: 'Entered twice', refundMode: 'cash' });
+
+  const [refund, cancel] = (await auditTrail(db, owner, { page: 1 })).entries;
+  expect(auditSentence(refund!)).toMatch(/^Gave back ₹1,000 \(Cash\), voucher RCP\//);
+  expect(refund).toMatchObject({ byName: owner.name, reason: 'Entered twice' });
+  expect(auditSentence(cancel!)).toBe(`Cancelled bill ${billNo} of ₹1,000`);
+  expect(cancel).toMatchObject({ billId, reason: 'Entered twice' });
+});
+
+test('the log finds the name behind every kind of record', async () => {
+  const said = async (...entry: [string, string, number, object?]) => {
+    await logAudit(db, owner, ...entry);
+    const [latest] = (await auditTrail(db, owner, { page: 1 })).entries;
+    return [auditSentence(latest!), latest!.reason];
+  };
+  const doctor = await makeDoctor(db, { name: 'Dr Rao' });
+  const sitting = await makeSitting(db, { doctorId: doctor.id });
+  expect(await said('sitting.add', 'sitting', sitting.id)).toEqual([
+    'Added a sitting for Dr Rao',
+    null,
+  ]);
+  const admissionId = await admit();
+  const [stay] = await db.select().from(admissions).where(eq(admissions.id, admissionId));
+  expect(await said('admission.update', 'admission', admissionId)).toEqual([
+    `Changed the stay details of admission ${stay!.ipNo}`,
+    null,
+  ]);
+  expect(await said('user.set_role', 'user', lab.id, { role: 'pharmacy' })).toEqual([
+    `Changed the role of ${lab.name} to pharmacy`,
+    null,
+  ]);
+
+  const movement = {
+    batchId,
+    kind: 'adjust' as const,
+    qtyDelta: -4,
+    createdBy: pharm.id,
+  };
+  const [broken] = await db
+    .insert(stockMovements)
+    .values([
+      { ...movement, reason: 'Broken strip' },
+      { ...movement, reason: 'Counted again' },
+    ])
+    .returning();
+  const detail = { movementId: broken!.id, qtyDelta: -4 };
+  expect(await said('stock.adjust', 'batch', batchId, detail)).toEqual([
+    'Took 4 tablets of Paracetamol out of stock',
+    'Broken strip',
+  ]);
+});
+
+test('a long log comes in pages of 50 that do not overlap', async () => {
+  for (let i = 0; i < 60; i++) await logAudit(db, owner, 'login', 'user', owner.id);
+  const first = await auditTrail(db, owner, { page: 1 });
+  const second = await auditTrail(db, owner, { page: 2 });
+  expect(first.entries).toHaveLength(50);
+  expect(first.hasMore).toBe(true);
+  expect(second.entries.length).toBeGreaterThanOrEqual(10);
+  expect(second.hasMore).toBe(false);
+  expect(second.entries[0]!.id).toBeLessThan(first.entries.at(-1)!.id);
+});
+
+// Who may see what
+
+test('reports are refused to those who may not see them', async () => {
+  for (const actor of [front, pharm, lab]) {
+    await expect(doctorWise(db, actor, june)).rejects.toThrow(ForbiddenError);
+    await expect(auditTrail(db, actor, { page: 1 })).rejects.toThrow(ForbiddenError);
+  }
+  for (const actor of [pharm, lab]) {
+    await expect(statement(db, actor, { patientId })).rejects.toThrow(ForbiddenError);
+  }
+  await expect(statement(db, front, { patientId: 999_999 })).rejects.toThrow(
+    NotFoundError
+  );
+});

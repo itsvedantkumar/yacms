@@ -1,0 +1,146 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import {
+  createSession,
+  destroySession,
+  requireUser,
+  setSessionCookie,
+} from '@/auth/session';
+import type { Db } from '@/db/client';
+import { sessions, users } from '@/db/schema';
+import { insertUser } from '@/services/users';
+import { createTestDb, type TestDb } from '../helpers/db';
+
+const request = vi.hoisted(() => ({
+  db: undefined as unknown,
+  headers: new Headers(),
+  jar: new Map<string, string>(),
+  set: vi.fn(),
+}));
+vi.mock('@/db/client', () => ({ getDb: async () => request.db }));
+vi.mock('next/headers', () => ({
+  headers: async () => request.headers,
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = request.jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: request.set,
+  }),
+}));
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+}));
+
+const HOUR = 60 * 60_000;
+const client = { ip: 'local', userAgent: 'test' };
+let testDb: TestDb;
+let db: Db;
+let userId: number;
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  db = testDb.db;
+  request.db = db;
+});
+afterAll(() => testDb.close());
+
+let userNo = 0;
+beforeEach(async () => {
+  userNo += 1;
+  request.jar.clear();
+  request.set.mockReset();
+  request.set.mockImplementation((name: string, value: string) =>
+    request.jar.set(name, value)
+  );
+  userId = await insertUser(db, null, {
+    username: `desk${userNo}`,
+    fullName: 'Front Desk',
+    role: 'front_desk',
+    password: 'correct horse 1',
+    mustChangePassword: false,
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+async function signedIn() {
+  const token = await createSession(db, userId, client);
+  await setSessionCookie(token);
+  return token;
+}
+
+test('a signed-in user is returned as the actor', async () => {
+  await signedIn();
+  expect(await requireUser()).toEqual({
+    id: userId,
+    role: 'front_desk',
+    name: 'Front Desk',
+  });
+});
+
+test('no cookie or a made-up cookie goes to the login page', async () => {
+  await expect(requireUser()).rejects.toThrow('redirect /login');
+  request.jar.set('clinic_session', 'made-up');
+  await expect(requireUser()).rejects.toThrow('redirect /login');
+});
+
+test('the token itself is not in the database', async () => {
+  const token = await signedIn();
+  const rows = await db.select().from(sessions).where(eq(sessions.userId, userId));
+  expect(rows).toHaveLength(1);
+  expect(JSON.stringify(rows)).not.toContain(token);
+});
+
+test('a session ends 12 hours after login', async () => {
+  const start = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'], now: start });
+  await signedIn();
+  vi.setSystemTime(start + 12 * HOUR - 1000);
+  await expect(requireUser()).resolves.toMatchObject({ id: userId });
+  vi.setSystemTime(start + 12 * HOUR);
+  await expect(requireUser()).rejects.toThrow('redirect /login');
+});
+
+test('after sign-out the old cookie value is useless', async () => {
+  const token = await signedIn();
+  await destroySession(db);
+  expect(request.jar.get('clinic_session')).toBe('');
+  request.jar.set('clinic_session', token);
+  await expect(requireUser()).rejects.toThrow('redirect /login');
+});
+
+test('an inactive user is sent to the login page', async () => {
+  await signedIn();
+  await db.update(users).set({ isActive: false }).where(eq(users.id, userId));
+  await expect(requireUser()).rejects.toThrow('redirect /login');
+});
+
+test('a user with a temporary password reaches only the change-password page', async () => {
+  await signedIn();
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, userId));
+  await expect(requireUser()).rejects.toThrow('redirect /change-password');
+  await expect(requireUser({ allowTemporaryPassword: true })).resolves.toMatchObject({
+    id: userId,
+  });
+});
+
+test.each([
+  { url: 'http://localhost:3000', name: 'clinic_session', secure: false },
+  { url: 'https://clinic.example', name: '__Host-clinic_session', secure: true },
+])('cookie for $url', async ({ url, name, secure }) => {
+  vi.stubEnv('APP_URL', url);
+  await signedIn();
+  const flags = { httpOnly: true, sameSite: 'lax', path: '/', secure };
+  expect(request.set).toHaveBeenLastCalledWith(name, expect.any(String), {
+    ...flags,
+    maxAge: 12 * 60 * 60,
+  });
+  // A browser ignores a __Host- cookie without the same flags, even when clearing it.
+  await destroySession(db);
+  expect(request.set).toHaveBeenLastCalledWith(name, '', { ...flags, maxAge: 0 });
+});

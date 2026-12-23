@@ -1,0 +1,233 @@
+import type { Page } from '@playwright/test';
+import { expect, expectNoSidewaysScroll, test } from './fixtures';
+
+test.use({ role: 'front_desk' });
+
+/** A phone number no other test uses. */
+const randomPhone = () => `9${String(Math.random()).slice(2, 11).padEnd(9, '0')}`;
+
+type Typed = { name: string; phone?: string; years?: string };
+
+/** The focus comes with the scripts: what is typed before them is lost. */
+async function openForm(page: Page) {
+  await page.goto('/patients/new');
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+}
+
+async function fill(page: Page, { name, phone = '', years = '34' }: Typed) {
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByText('Female', { exact: true }).click();
+  await page.getByLabel('Age in years').fill(years);
+  await page.getByLabel('Phone number').fill(phone);
+}
+
+/** Ends on the new patient's page and gives the patient ID. */
+async function register(page: Page, typed: Typed): Promise<string> {
+  await openForm(page);
+  await fill(page, typed);
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: typed.name })).toBeVisible();
+  return (await page.getByText(/^[A-Z]+-\d{6}, /).innerText()).split(',')[0]!;
+}
+
+async function search(page: Page, text: string) {
+  await page.goto('/');
+  await page.getByLabel('Find a patient').fill(text);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page).toHaveURL(/\/patients\?q=/);
+}
+
+test('registering by keyboard gives a patient ID and the next jobs', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Asha');
+  await openForm(page);
+  await fill(page, { name });
+  await page.getByLabel('Age in years').press('Enter');
+
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await expect(page.getByText(/^[A-Z]+-\d{6}, 34 y, Female$/)).toBeVisible();
+  await expect(page.getByText('Nothing here yet')).toBeVisible();
+  const id = page.url().split('/').pop();
+  const hrefOf = (label: string) => page.getByRole('link', { name: label, exact: true });
+  await expect(hrefOf('New OPD visit')).toHaveAttribute('href', `/opd/new?patient=${id}`);
+  await expect(hrefOf('Admit')).toHaveAttribute('href', `/ipd/new?patient=${id}`);
+  await expect(hrefOf('Statement')).toHaveAttribute('href', `/statement/${id}`);
+  await expect(hrefOf('New sale')).toBeHidden();
+  await expectNoSidewaysScroll(page);
+});
+
+test('a missing name is shown at the field and nothing is saved', async ({ page }) => {
+  const phone = randomPhone();
+  await openForm(page);
+  await fill(page, { name: ' ', phone });
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  const name = page.getByLabel('Name', { exact: true });
+  await expect(name).toHaveAccessibleDescription("Enter the patient's name.");
+  await expect(name).toBeFocused();
+  await expect(page.getByLabel('Phone number')).toHaveValue(phone);
+
+  await search(page, phone);
+  await expect(page.getByText(`No patient found for “${phone}”`)).toBeVisible();
+});
+
+test('a phone number on file offers the patient who has it', async ({ page, unique }) => {
+  const phone = randomPhone();
+  const first = unique('Sunita');
+  await register(page, { name: first, phone });
+
+  await openForm(page);
+  await fill(page, { name: unique('Sunita again'), phone });
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  await expect(page.getByText('Already registered? Pick one')).toBeVisible();
+  await page.getByRole('button', { name: first }).click();
+  await expect(page.getByRole('heading', { level: 1, name: first })).toBeVisible();
+});
+
+test('the same name, sex and age asks too, also with a phone number nobody has', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Usha');
+  const patientId = await register(page, { name });
+
+  await openForm(page);
+  await fill(page, { name: name.toUpperCase(), phone: randomPhone(), years: '35' });
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  await expect(page.getByText('Already registered? Pick one')).toBeVisible();
+  await expect(page.getByRole('button', { name: patientId })).toBeFocused();
+  await expectNoSidewaysScroll(page);
+  // What was typed is still there.
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByLabel('Age in years')).toHaveValue('35');
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  await page.getByRole('button', { name: 'No, register as new' }).click();
+  await expect(page.getByText(/^[A-Z]+-\d{6}, 35 y, Female$/)).toBeVisible();
+  await expect(page.getByText(patientId)).toHaveCount(0);
+});
+
+test('a patient is found by phone, by ID and by part of the name', async ({
+  page,
+  unique,
+}) => {
+  const phone = randomPhone();
+  const name = unique('Zarina');
+  const patientId = await register(page, { name, phone });
+  const partOfName = name.slice(-12);
+  for (const text of [phone, patientId, partOfName]) {
+    await search(page, text);
+    await expect(page.getByLabel('Find a patient')).toHaveValue(text);
+    await expect(page.getByRole('link', { name })).toBeVisible();
+  }
+  await expectNoSidewaysScroll(page);
+  await page.getByRole('link', { name }).click();
+  await expect(page.getByText(phone)).toBeVisible();
+});
+
+test('someone who is not found is registered with the name searched for', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Nobody');
+  await search(page, name);
+  await expect(page.getByText(`No patient found for “${name}”`)).toBeVisible();
+  await page.getByRole('link', { name: 'Register new patient' }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
+  await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
+});
+
+test('only the age of a small child is asked in months', async ({ page, unique }) => {
+  await openForm(page);
+  const months = page.getByLabel('Months');
+  await fill(page, { name: unique('Baby'), years: '34' });
+  await expect(months).toBeHidden();
+  await page.getByLabel('Age in years').fill('0');
+  await page.getByLabel('Age in years').press('Tab');
+  await expect(months).toBeFocused();
+  await months.fill('7');
+  await months.press('Enter');
+  await expect(page.getByText(/^[A-Z]+-\d{6}, 7 m, Female$/)).toBeVisible();
+});
+
+test('without a search the newest patients are listed', async ({ page, unique }) => {
+  const name = unique('Newest');
+  await register(page, { name });
+  await page.goto('/patients');
+  await expect(page.getByRole('heading', { name: 'Recently registered' })).toBeVisible();
+  await expect(page.getByRole('link', { name })).toBeVisible();
+});
+
+test('details can be corrected', async ({ page, unique }) => {
+  await register(page, { name: unique('Wrong') });
+  await page.getByRole('link', { name: 'Edit details' }).click();
+  await expect(page.getByLabel('Age in years')).toHaveValue('34');
+  const phone = page.getByLabel('Phone number');
+  await phone.fill('12345');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(phone).toHaveAccessibleDescription(/10-digit mobile number/);
+  await phone.fill('9812345678');
+  await page.getByLabel('Address').fill('4 Lake Road');
+  const name = unique('Right');
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await expect(page.getByText(/, 34 y, Female$/)).toBeVisible();
+  await expect(page.getByText('4 Lake Road')).toBeVisible();
+  await expect(page.getByText('9812345678')).toBeVisible();
+});
+
+test('pharmacy and lab see their own bills and their own job', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  const patientOf = async (billId: number) => {
+    await page.goto(`/bills/${billId}`);
+    const link = page.getByRole('main').locator('a[href^="/patients/"]');
+    return (await link.getAttribute('href'))!;
+  };
+  const address = await patientOf(seeded.paid);
+  await page.goto(address);
+  await expect(page.getByRole('link', { name: /^OPD\// }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /^PH\// })).toBeVisible();
+
+  const pharmacy = await openAs('pharmacy');
+  await pharmacy.goto(address);
+  await expect(pharmacy.getByRole('link', { name: /^PH\// })).toBeVisible();
+  await expect(pharmacy.getByRole('link', { name: /^OPD\// })).toHaveCount(0);
+  await expect(pharmacy.getByRole('heading', { name: 'Visits' })).toHaveCount(0);
+  await expect(pharmacy.getByText('On pharmacy bills only.')).toBeVisible();
+  await expect(pharmacy.getByRole('link', { name: 'New sale' })).toBeVisible();
+  for (const label of ['New OPD visit', 'Admit', 'Statement', 'Edit details']) {
+    await expect(pharmacy.getByRole('link', { name: label })).toHaveCount(0);
+  }
+
+  const lab = await openAs('lab');
+  await lab.goto(await patientOf(seeded.onIpdAccount));
+  await expect(lab.getByText('Admitted now').first()).toBeVisible();
+  await expect(lab.getByText('On IPD account')).toBeVisible();
+  await expect(lab.getByRole('link', { name: 'New lab bill' })).toBeVisible();
+  await expect(lab.getByRole('link', { name: 'New sale' })).toHaveCount(0);
+});
+
+test('a bill with a balance is pending, and opens to be paid', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  await page.goto(`/bills/${seeded.partPaid}`);
+  const billNo = (await page.getByRole('heading', { level: 1 }).innerText()).slice(5);
+  await page.goto('/dues');
+  const row = page.getByRole('row').filter({ hasText: billNo });
+  await expect(row).toContainText('₹600');
+  await expect(row).toContainText('9811111111');
+  await expectNoSidewaysScroll(page);
+  await row.getByRole('link', { name: `Take payment, bill ${billNo}` }).click();
+  await expect(page.getByRole('dialog', { name: 'Take payment' })).toBeVisible();
+
+  const pharmacy = await openAs('pharmacy');
+  await pharmacy.goto('/dues');
+  await expect(pharmacy).toHaveURL(/\/not-allowed/);
+});

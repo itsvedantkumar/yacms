@@ -1,0 +1,155 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { SelectField, TextField } from '@/components/field';
+import { FormError } from '@/components/form-error';
+import { MoneyInput } from '@/components/money-input';
+import { SubmitButton } from '@/components/submit-button';
+import { useForm } from '@/components/use-form';
+import { formatINR } from '@/domain/money';
+import { saveCharge } from './actions';
+
+type Props = {
+  admissionId: number;
+  /** The doctor of the stay, suggested for a doctor's fee. */
+  doctorId: number;
+  services: { id: number; name: string; pricePaise: number; isDoctorFee: boolean }[];
+  doctors: { id: number; name: string }[];
+};
+
+const OTHER = 'other';
+/** On a line of its own, or all in one line where that fits. */
+const LONG_FIELD = 'min-w-0 flex-[1_1_100%] @2xl:flex-[1_1_180px]';
+
+/** One charge after the other: service, quantity, Enter, and the box is ready again. */
+export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) {
+  const usualDoctor = doctors.some(({ id }) => id === doctorId) ? String(doctorId) : '';
+  const empty = {
+    service: '',
+    qty: '1',
+    doctorId: usualDoctor,
+    description: '',
+    amount: '',
+  };
+  const [draft, setDraft] = useState(empty);
+  const change = (part: Partial<typeof empty>) => setDraft({ ...draft, ...part });
+  const serviceRef = useRef<HTMLSelectElement>(null);
+
+  const service = services.find(({ id }) => String(id) === draft.service);
+  const isOther = draft.service === OTHER;
+  const form = useForm(saveCharge, {
+    getInput: () =>
+      isOther
+        ? {
+            kind: 'other' as const,
+            admissionId,
+            description: draft.description,
+            amount: draft.amount,
+          }
+        : {
+            kind: 'service' as const,
+            admissionId,
+            serviceId: draft.service,
+            qty: draft.qty,
+            doctorId: service?.isDoctorFee ? draft.doctorId || undefined : undefined,
+          },
+    onDone: () => {
+      setDraft(empty);
+      serviceRef.current?.focus();
+    },
+  });
+
+  return (
+    <form onSubmit={form.onSubmit} className="@container space-y-3">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className={LONG_FIELD}>
+          <SelectField
+            ref={serviceRef}
+            label="Service"
+            autoFocus
+            value={draft.service}
+            onChange={(event) => change({ service: event.target.value })}
+            error={form.errors.serviceId}
+          >
+            <option value="" disabled>
+              Choose
+            </option>
+            {services.map(({ id, name, pricePaise }) => (
+              <option key={id} value={id}>
+                {name}, {formatINR(pricePaise)}
+              </option>
+            ))}
+            <option value={OTHER}>Other item</option>
+          </SelectField>
+        </div>
+        {service?.isDoctorFee && (
+          <div className={LONG_FIELD}>
+            <SelectField
+              label="Doctor"
+              value={draft.doctorId}
+              onChange={(event) => change({ doctorId: event.target.value })}
+              error={form.errors.doctorId}
+            >
+              <option value="" disabled>
+                Choose
+              </option>
+              {doctors.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        )}
+        {isOther ? (
+          <>
+            <div className={LONG_FIELD}>
+              <TextField
+                label="What it is for"
+                maxLength={200}
+                value={draft.description}
+                onChange={(event) => change({ description: event.target.value })}
+                error={form.errors.description}
+              />
+            </div>
+            <div className="min-w-0 flex-[1_1_120px]">
+              <MoneyInput
+                label="Amount"
+                value={draft.amount}
+                onChange={(amount) => change({ amount })}
+                error={form.errors.amount}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="min-w-0 flex-[0_1_104px]">
+            <TextField
+              label="Quantity"
+              inputMode="numeric"
+              maxLength={4}
+              className="tabular-nums"
+              value={draft.qty}
+              onChange={(event) => change({ qty: event.target.value })}
+              // So that typing replaces the 1.
+              onFocus={(event) => event.target.select()}
+              error={form.errors.qty}
+            />
+          </div>
+        )}
+        {/* As far down as the label of the boxes next to it. */}
+        <div className="flex-[1_1_96px] pt-8">
+          <SubmitButton isPending={form.isPending} pendingLabel="Adding…">
+            Add
+          </SubmitButton>
+        </div>
+      </div>
+      <FormError state={form.state} />
+      {/* Always a line tall, so that nothing below it moves. */}
+      <p role="status" className="min-h-[22px] text-small text-quiet tabular-nums">
+        {service && Number(draft.qty) > 1
+          ? `${draft.qty} × ${formatINR(service.pricePaise)} = ${formatINR(Number(draft.qty) * service.pricePaise)}`
+          : !draft.service && form.state.ok && form.state.message}
+      </p>
+    </form>
+  );
+}

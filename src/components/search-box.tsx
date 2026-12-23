@@ -1,0 +1,191 @@
+'use client';
+
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { Field } from './field';
+import { inputClass } from './input-class';
+
+type Props<Item> = {
+  label: string;
+  placeholder?: string;
+  /** A route made with `searchRoute`, such as `/api/patients/search`. */
+  url: string;
+  itemKey: (item: Item) => number;
+  /** One result: a `<div>` with a main and a quiet line. */
+  renderItem: (item: Item) => ReactNode;
+  onPick: (item: Item) => void;
+  /** Told of every change, for example to fill in a new record with it. */
+  onType?: (text: string) => void;
+  /** Said when nothing matches, such as "No patient found." */
+  emptyText: string;
+  error?: string;
+  autoFocus?: boolean;
+};
+
+type Found<Item> = { text: string; items: Item[] | 'failed' };
+
+const MIN_LENGTH = 2;
+const PAUSE_MS = 200;
+const FAILED = 'The search did not work. Check the internet connection and try again.';
+
+/**
+ * Finds a record while typing. Arrow keys move, Enter picks, Escape closes the list.
+ * Enter may come before the answer: a single result is then picked when it arrives.
+ */
+export function SearchBox<Item>({
+  label,
+  placeholder,
+  url,
+  itemKey,
+  renderItem,
+  onPick,
+  onType,
+  emptyText,
+  error,
+  autoFocus,
+}: Props<Item>) {
+  const listId = useId();
+  const [typed, setTyped] = useState('');
+  const [found, setFound] = useState<Found<Item> | null>(null);
+  const [marked, setMarked] = useState(-1);
+  const [isOpen, setIsOpen] = useState(false);
+  /** The text for which Enter came before the results. */
+  const enteredText = useRef<string>(null);
+
+  const text = typed.trim();
+  const pickIfEntered = useEffectEvent((items: Item[]) => {
+    if (enteredText.current === text && items.length === 1) onPick(items[0]!);
+  });
+  useEffect(() => {
+    if (text.length < MIN_LENGTH) return;
+    const request = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ q: text }),
+          signal: request.signal,
+        });
+        const items: Item[] = await response.json();
+        setFound({ text, items: response.ok ? items : 'failed' });
+        // Enter takes a single result at once; with several, the user must choose.
+        setMarked(items.length === 1 ? 0 : -1);
+        if (response.ok) pickIfEntered(items);
+      } catch {
+        if (!request.signal.aborted) setFound({ text, items: 'failed' });
+      }
+    }, PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [text, url]);
+
+  // Results of an earlier text are never offered: Enter could pick the wrong one.
+  const current = found?.text === text ? found.items : null;
+  const items = Array.isArray(current) ? current : [];
+  const isListOpen = isOpen && items.length > 0;
+  const optionId = (index: number) => `${listId}-${index}`;
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter') {
+      // Never sends the form around the box.
+      event.preventDefault();
+      if (isListOpen && items[marked]) onPick(items[marked]);
+      else if (!current) enteredText.current = text;
+    } else if (event.key === 'Escape' && isListOpen) {
+      event.preventDefault();
+      setIsOpen(false);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (items.length === 0) return;
+      setIsOpen(true);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next =
+        marked < 0 && step < 0
+          ? items.length - 1
+          : (marked + step + items.length) % items.length;
+      setMarked(next);
+      document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  return (
+    <div>
+      <div
+        className="relative"
+        onBlur={() => {
+          setIsOpen(false);
+          enteredText.current = null;
+        }}
+      >
+        <Field label={label} error={error}>
+          {(props) => (
+            <input
+              {...props}
+              type="text"
+              role="combobox"
+              aria-expanded={isListOpen}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={
+                isListOpen && marked >= 0 ? optionId(marked) : undefined
+              }
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus={autoFocus}
+              maxLength={60}
+              placeholder={placeholder}
+              className={inputClass}
+              value={typed}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setIsOpen(true);
+                setMarked(-1);
+                onType?.(event.target.value);
+              }}
+              onFocus={() => setIsOpen(true)}
+              onKeyDown={onKeyDown}
+            />
+          )}
+        </Field>
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          hidden={!isListOpen}
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-edge bg-white py-1 shadow-lg"
+        >
+          {items.map((item, i) => (
+            <li
+              key={itemKey(item)}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === marked}
+              className="cursor-pointer px-3.5 py-2 hover:bg-tint aria-selected:bg-tint"
+              // Keeps the focus in the box, so that the list is still there for the click.
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onPick(item)}
+            >
+              {renderItem(item)}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {/* Always one line tall: a button below that moved would miss the click. */}
+      <p role="status" className="mt-1 min-h-[22px] text-small text-quiet">
+        {current === 'failed' ? FAILED : current?.length === 0 ? emptyText : null}
+      </p>
+    </div>
+  );
+}

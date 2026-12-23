@@ -1,0 +1,142 @@
+import type { ReactNode } from 'react';
+import {
+  Facts,
+  PaperFooter,
+  PaperSheet,
+  patientFacts,
+  SellerHeader,
+} from '@/components/document';
+import {
+  BILL_TYPE_LABELS,
+  formatDateTime,
+  formatDay,
+  MODE_LABELS,
+} from '@/components/format';
+import { istDate } from '@/domain/dates';
+import { formatINR } from '@/domain/money';
+import type { AdmissionView } from '@/services/admissions';
+
+/** Where the money of a stay stands today. It has no number and is not a bill. */
+export function InterimBill({
+  view,
+  printedBy,
+}: {
+  view: AdmissionView;
+  printedBy: string;
+}) {
+  const { admission, patient, seller, running, depositsPaise, balancePaise } = view;
+  const charges = view.charges.filter((charge) => charge.removedAt === null);
+  return (
+    <PaperSheet>
+      <SellerHeader seller={seller} title="Interim bill" />
+      <Facts
+        facts={[
+          { label: 'Admission no.', value: admission.ipNo },
+          { label: 'Printed on', value: formatDateTime(new Date()) },
+          ...patientFacts(patient),
+          { label: 'Doctor', value: view.doctorName },
+          admission.room !== null && { label: 'Room or bed', value: admission.room },
+          { label: 'Admitted on', value: formatDateTime(admission.admittedAt) },
+          { label: 'Days admitted', value: admission.days },
+        ]}
+      />
+      <table className="mt-1 w-full border-collapse">
+        <thead>
+          <tr className="border-b border-black text-left">
+            <th className="py-1.5 font-semibold">Service</th>
+            <th className={`font-semibold ${NUMBER}`}>Qty</th>
+            <th className={`font-semibold ${NUMBER}`}>Rate</th>
+            <th className={`font-semibold ${NUMBER}`}>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {charges.map((charge) => (
+            <Item
+              key={charge.id}
+              name={charge.description}
+              date={formatDay(charge.chargedOn)}
+              qty={charge.qty}
+              ratePaise={charge.unitPricePaise}
+              paise={charge.amountPaise}
+            />
+          ))}
+          {view.accountBills.map((bill) => (
+            <Item
+              key={bill.billNo}
+              name={`${BILL_TYPE_LABELS[bill.type]} bill ${bill.billNo}`}
+              date={formatDay(istDate(bill.createdAt))}
+              qty={1}
+              ratePaise={bill.totalPaise}
+              paise={bill.totalPaise}
+            />
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
+        {running.roundOffPaise !== 0 && (
+          <Line paise={running.roundOffPaise}>Round off</Line>
+        )}
+        <Line paise={running.totalPaise} className="text-[17px]/6 font-bold">
+          Total so far
+        </Line>
+      </div>
+      <div className="mt-3 break-inside-avoid border-t border-black pt-3">
+        {view.payments.map(({ id, kind, mode, createdAt, receiptNo, amountPaise }) => (
+          <Line key={id} paise={kind === 'refund' ? -amountPaise : amountPaise}>
+            {kind === 'refund' ? 'Refund' : 'Deposit'} by {MODE_LABELS[mode]},{' '}
+            {formatDateTime(createdAt)}, {receiptNo}
+          </Line>
+        ))}
+        {depositsPaise > 0 && (
+          <Line paise={depositsPaise} className="mt-1 font-semibold">
+            Total deposits
+          </Line>
+        )}
+        <Line paise={Math.abs(balancePaise)} className="mt-1 text-[15px]/6 font-bold">
+          {balancePaise < 0 ? 'Deposit left' : 'Balance due'}
+        </Line>
+      </div>
+      <p className="mt-3">This is not the final bill. More charges may be added.</p>
+      <PaperFooter by={`Printed by ${printedBy}`} seller={seller} />
+    </PaperSheet>
+  );
+}
+
+const NUMBER = 'py-1.5 pl-3 text-right whitespace-nowrap tabular-nums';
+
+function Item(props: {
+  name: string;
+  date: string;
+  qty: number;
+  ratePaise: number;
+  paise: number;
+}) {
+  return (
+    <tr className="break-inside-avoid border-b border-neutral-300 align-top">
+      <td className="py-1.5 wrap-anywhere">
+        {props.name}
+        <div className="text-[12px]/4 text-neutral-700">{props.date}</div>
+      </td>
+      <td className={NUMBER}>{props.qty}</td>
+      <td className={NUMBER}>{formatINR(props.ratePaise)}</td>
+      <td className={NUMBER}>{formatINR(props.paise)}</td>
+    </tr>
+  );
+}
+
+function Line({
+  paise,
+  className = '',
+  children,
+}: {
+  paise: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p className={`flex justify-between gap-4 ${className}`}>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      <span className="tabular-nums">{formatINR(paise)}</span>
+    </p>
+  );
+}

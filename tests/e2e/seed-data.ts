@@ -1,0 +1,44 @@
+/** What `scripts/seed-e2e.ts` puts in the database and the specs rely on. */
+
+export const USERS = {
+  owner: { username: 'owner1', password: 'e2e-password-owner', name: 'Omkar Example' },
+  front_desk: {
+    username: 'front1',
+    password: 'e2e-password-desk',
+    name: 'Meera Example',
+  },
+  pharmacy: { username: 'pharm1', password: 'e2e-password-meds', name: 'Farah Example' },
+  lab: { username: 'lab1', password: 'e2e-password-tests', name: 'Lalit Example' },
+} as const;
+
+/** The Playwright projects. Each has its own bills, because the specs change them. */
+export const PROJECTS = ['chromium', 'webkit'] as const;
+export type Project = (typeof PROJECTS)[number];
+
+export const EXPIRED_TOKEN = 'e2e-expired-link';
+
+/** Ids of the seeded bills, written by the seed for the specs to read. */
+export type SeededBills = {
+  /** OPD, Rs 1,000, nothing paid, with a phone number. Two, each changed by one test. */
+  unpaid: number;
+  forged: number;
+  /** OPD, Rs 1,000, Rs 400 paid in cash. */
+  partPaid: number;
+  /** Pharmacy, paid by UPI. */
+  paid: number;
+  /** OPD, Rs 500 paid in cash, for the owner to cancel. */
+  toCancel: number;
+  cancelled: number;
+  /** Lab bill of an admitted patient. */
+  onIpdAccount: number;
+  /** IPD final bill of Rs 3,000 with Rs 5,000 of deposits. */
+  refundDue: number;
+  /** The deposit of the admitted patient. */
+  depositPayment: number;
+  /**
+   * An admission of "Round Sample <browser>", since three days ago, with the charges of
+   * yesterday: room, nursing at Rs 400 (Rs 500 today) and a doctor visit.
+   */
+  roundStay: number;
+};
+export const SEEDED_BILLS_FILE = '.data/e2e-bills.json';
