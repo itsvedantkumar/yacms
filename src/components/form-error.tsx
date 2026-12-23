@@ -1,4 +1,5 @@
 import type { ActionState } from '@/auth/action';
+import { TextButton } from './button';
 
 /**
  * Why the form was not saved, for problems that belong to no field. Put it just above
@@ -7,12 +8,19 @@ import type { ActionState } from '@/auth/action';
 export function FormError({ state }: { state: ActionState }) {
   if (state.ok || !state.message) return null;
   return (
-    <p
+    <div
       role="alert"
       data-form-error
       className="rounded-lg border border-danger bg-danger-tint px-3.5 py-2.5 text-danger"
     >
       {state.message}
-    </p>
+      {state.isOutdated && (
+        <div>
+          <TextButton onClick={() => window.location.reload()}>
+            Reload the page
+          </TextButton>
+        </div>
+      )}
+    </div>
   );
 }

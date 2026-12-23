@@ -4,10 +4,15 @@ import { useActionState } from 'react';
 import { FormError } from '@/components/form-error';
 import { PasswordField } from '@/components/password-field';
 import { SubmitButton } from '@/components/submit-button';
+import { sendAction } from '@/components/use-form';
+import type { ActionState } from '@/auth/action';
 import { changePassword } from './actions';
 
+const send = (previous: ActionState, form: FormData) =>
+  sendAction(changePassword, form, previous);
+
 export function ChangePasswordForm() {
-  const [state, submit] = useActionState(changePassword, { ok: false });
+  const [state, submit] = useActionState(send, { ok: false });
   const errors = state.fieldErrors;
   return (
     <form action={submit} className="space-y-5">

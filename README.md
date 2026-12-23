@@ -76,14 +76,15 @@ To run the tests on a real Postgres (the only way to check what happens when two
 
 Vercel runs `npm run vercel-build` (see `vercel.json`): checks, then database migrations, then demo data (only when the demo settings are on), then the build. If a step fails, that build is not released.
 
-| Environment variable                                                    | What it does                                                             |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `DATABASE_URL`                                                          | The Postgres database. A production build fails without it               |
-| `DATABASE_URL_UNPOOLED`                                                 | Direct connection used for migrations, if your database provider has one |
-| `APP_URL`                                                               | Public address, used in receipt links                                    |
-| `HEALTH_KEY`                                                            | Lets `/api/health` also check the database                               |
-| `DEMO_BANNER`                                                           | `1` shows the demo warning and allows demo data                          |
-| `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY`, `DEMO_PW_LAB` | Passwords of the demo logins                                             |
+| Environment variable                                                    | What it does                                                                        |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                          | The Postgres database. A production build fails without it                          |
+| `DATABASE_URL_UNPOOLED`                                                 | Direct connection used for migrations, if your database provider has one            |
+| `APP_URL`                                                               | Public address, used in receipt links                                               |
+| `HEALTH_KEY`                                                            | Lets `/api/health` also check the database                                          |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                    | Keeps pages that are open during an update working: `openssl rand -base64 32`, once |
+| `DEMO_BANNER`                                                           | `1` shows the demo warning and allows demo data                                     |
+| `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY`, `DEMO_PW_LAB` | Passwords of the demo logins                                                        |
 
 `APP_URL` must start with `https://`, or the sign-in cookie loses its protection. A database on another computer is always reached encrypted, with its certificate checked; add `sslmode=disable` to its address only on a private network.
 

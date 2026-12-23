@@ -17,6 +17,8 @@ export type ActionState<Data = unknown> = {
   ok: boolean;
   message?: string;
   fieldErrors?: Record<string, string>;
+  /** The app was updated while the page was open: only a reload helps. */
+  isOutdated?: boolean;
   data?: Data;
 };
 

@@ -13,7 +13,8 @@ export function normalizeUsername(typed: string): string {
 }
 
 export function assertPasswordRules(password: string, username: string, field: string) {
-  if (password.length < 10 || password.length > 128) {
+  const { length } = password.trim();
+  if (length < 10 || length > 128) {
     throw new ValidationError('Password must be 10 to 128 characters long.', field);
   }
   if (password.toLowerCase().includes(username)) {
@@ -42,10 +43,11 @@ export async function verifyPassword(
   return crypto.timingSafeEqual(given, Buffer.from(key, 'base64'));
 }
 
+/** Spaces around it do not count: copying a password easily brings one along. */
 function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
   const options = { ...COST, maxmem: 64 * 1024 * 1024 };
   return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, KEY_BYTES, options, (error, key) =>
+    crypto.scrypt(password.trim(), salt, KEY_BYTES, options, (error, key) =>
       error ? reject(error) : resolve(key)
     );
   });

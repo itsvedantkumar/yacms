@@ -11,5 +11,6 @@ export default defineConfig({
     setupFiles: ['tests/helpers/setup.ts'],
     // Hashing passwords is slow on purpose; a busy build machine needs more than 5 s.
     testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

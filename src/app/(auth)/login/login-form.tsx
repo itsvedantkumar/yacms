@@ -5,10 +5,14 @@ import { TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { PasswordField } from '@/components/password-field';
 import { SubmitButton } from '@/components/submit-button';
+import { sendAction } from '@/components/use-form';
+import type { ActionState } from '@/auth/action';
 import { login } from './actions';
 
+const send = (previous: ActionState, form: FormData) => sendAction(login, form, previous);
+
 export function LoginForm({ next }: { next: string }) {
-  const [state, submit] = useActionState(login, { ok: false });
+  const [state, submit] = useActionState(send, { ok: false });
   const [username, setUsername] = useState('');
   return (
     <form action={submit} className="space-y-5">

@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { unstable_rethrow } from 'next/navigation';
+import { unstable_isUnrecognizedActionError, unstable_rethrow } from 'next/navigation';
 import type { ActionState } from '@/auth/action';
 
 type Action<Input, Data> = (
@@ -27,6 +27,14 @@ export async function sendAction<Input, Data>(
   } catch (error) {
     // Moving to another page also arrives here.
     unstable_rethrow(error);
+    if (unstable_isUnrecognizedActionError(error)) {
+      return {
+        ok: false,
+        isOutdated: true,
+        message:
+          'The app was updated while this page was open. Nothing was saved. Reload the page and try again.',
+      };
+    }
     return {
       ok: false,
       message: 'The server did not answer. Check the internet connection and try again.',

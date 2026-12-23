@@ -20,6 +20,40 @@ test('signed out, a screen or a search leads to the login page', async ({ page }
   expect(search.headers().location).toContain('/login');
 });
 
+test('a password copied with a space around it still signs in', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(` ${USERS.lab.username} `);
+  await page.getByLabel('Password', { exact: true }).fill(` ${USERS.lab.password} `);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Find a patient' })).toBeVisible();
+});
+
+test('a login page left open during an update says so and works after a reload', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  // What the browser sends when the page came from an older version of the app.
+  await page.route('**/login', (route) =>
+    route.request().method() === 'POST'
+      ? route.continue({
+          headers: { ...route.request().headers(), 'next-action': `60${'0'.repeat(40)}` },
+        })
+      : route.continue()
+  );
+  await page.getByLabel('Username').fill(USERS.lab.username);
+  await page.getByLabel('Password', { exact: true }).fill(USERS.lab.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('The app was updated')).toBeVisible();
+
+  await page.unroute('**/login');
+  await page.getByRole('button', { name: 'Reload the page' }).click();
+  await expect(page.getByText('The app was updated')).toBeHidden();
+  await page.getByLabel('Username').fill(USERS.lab.username);
+  await page.getByLabel('Password', { exact: true }).fill(USERS.lab.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Find a patient' })).toBeVisible();
+});
+
 test('a user signs in and out again', async ({ page }) => {
   await signIn(page, 'front_desk');
   const jobs = page.getByRole('navigation', { name: 'Jobs' });
