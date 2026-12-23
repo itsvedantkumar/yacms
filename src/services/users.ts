@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { attemptSucceeded, startAttempt } from '@/auth/login';
 import {
   assertPasswordRules,
@@ -13,6 +13,13 @@ import type { Db } from '@/db/client';
 import { loginAttempts, sessions, users } from '@/db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
+
+/**
+ * Wrong tries in the change-password form are counted apart from those at sign-in, which
+ * anyone can make: a stranger must not keep someone from replacing a stolen password. No
+ * username has a colon.
+ */
+const changeFormKey = (username: string) => `change:${username}`;
 
 type NewUser = { username: string; fullName: string; role: Role; password: string };
 
@@ -98,7 +105,10 @@ export async function resetPassword(
     await tx
       .delete(loginAttempts)
       .where(
-        and(eq(loginAttempts.username, username), eq(loginAttempts.succeeded, false))
+        and(
+          inArray(loginAttempts.username, [username, changeFormKey(username)]),
+          eq(loginAttempts.succeeded, false)
+        )
       );
     await logAudit(tx, actor, 'user.reset_password', 'user', userId);
   });
@@ -136,7 +146,7 @@ export async function setRole(
 
 /**
  * For any signed-in user, so there is no permission to check. Ends all of the user's
- * sessions and returns the token of a new one. Wrong tries count like those at sign-in:
+ * sessions and returns the token of a new one. Wrong tries are limited as at sign-in:
  * whoever finds a computer signed in must not be able to guess the password there.
  */
 export async function changeOwnPassword(
@@ -146,7 +156,7 @@ export async function changeOwnPassword(
   client: Client
 ): Promise<string> {
   const { username, passwordHash: oldHash } = await findUser(db, actor.id);
-  const attemptId = await startAttempt(db, username, client.ip);
+  const attemptId = await startAttempt(db, changeFormKey(username), client.ip);
   const wrongPassword = () =>
     new ValidationError('The current password is wrong.', 'currentPassword');
   if (!(await verifyPassword(currentPassword, oldHash))) throw wrongPassword();

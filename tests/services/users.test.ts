@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { signIn } from '@/auth/login';
 import { hashPassword, verifyPassword } from '@/auth/password';
 import type { Actor, Role } from '@/auth/permissions';
 import { createSession } from '@/auth/session';
@@ -178,6 +179,31 @@ test('the current password cannot be guessed at a computer left signed in', asyn
   await expect(changePassword(PASSWORD, 'a better secret')).rejects.toThrow(
     'Too many wrong tries.'
   );
+});
+
+test('guesses at once in the change form get no more than five tries', async () => {
+  const guesses = Array.from({ length: 9 }, () =>
+    changePassword('wrong', 'new secret 1')
+  );
+  const results = await Promise.allSettled(guesses);
+  const messages = results.map((r) => r.status === 'rejected' && r.reason.message);
+  const wrong = messages.filter((m) => m === 'The current password is wrong.');
+  expect(wrong).toHaveLength(5);
+});
+
+test('a reset by the owner ends the lock of the change form too', async () => {
+  for (let i = 0; i < 5; i++) {
+    await expect(changePassword('wrong', 'a better secret')).rejects.toThrow();
+  }
+  await resetPassword(db, owner, { userId: staff.id, password: 'temporary pass' });
+  await expect(changePassword('temporary pass', 'a better secret')).resolves.toBeTruthy();
+});
+
+test('strangers failing at sign-in cannot stop someone changing their password', async () => {
+  const stranger = { username: 'meera', password: 'nope', ip: '6.6.6.6', userAgent: '' };
+  for (let i = 0; i < 5; i++) await expect(signIn(db, stranger)).rejects.toThrow();
+  await expect(signIn(db, stranger)).rejects.toThrow('Too many wrong tries.');
+  await expect(changePassword(PASSWORD, 'a better secret')).resolves.toBeTruthy();
 });
 
 test.each([PASSWORD, 'short', 'meera meera'])(

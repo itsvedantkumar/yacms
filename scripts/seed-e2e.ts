@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import type { Actor, Role } from '@/auth/permissions';
 import { type Db, getDb } from '@/db/client';
+import { isLocalDatabase } from '@/db/connection-string';
 import {
   admissionCharges,
   admissions,
@@ -43,10 +44,7 @@ import {
 
 const { DATABASE_URL } = process.env;
 // The passwords are in the repo, so these users must never exist anywhere else.
-if (
-  DATABASE_URL &&
-  !['localhost', '127.0.0.1'].includes(new URL(DATABASE_URL).hostname)
-) {
+if (DATABASE_URL && !isLocalDatabase(DATABASE_URL)) {
   throw new Error('seed-e2e: refused, DATABASE_URL is not on this computer');
 }
 
