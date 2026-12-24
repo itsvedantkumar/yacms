@@ -265,10 +265,9 @@ test('a Schedule H1 medicine asks who prescribed it and is in the register', asy
   await expectNoSidewaysScroll(page);
 });
 
-test('a bill for an admitted patient can go on the IPD account', async ({
-  page,
-  unique,
-}, { project }) => {
+test('a bill for an admitted patient goes on the IPD account', async ({ page, unique }, {
+  project,
+}) => {
   await page.goto('/pharmacy/sale/new');
   await registerPatient(page, unique('Outdoor'));
   await addLine(page, 'Azithromycin 500', '10');
@@ -279,10 +278,61 @@ test('a bill for an admitted patient can go on the IPD account', async ({
   const inPatient = `Ward Sample ${project.name}`;
   await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
-  await page.getByLabel('Put on IPD account').check();
+  // By itself, as in the lab. It can also be paid at once.
+  const onAccount = page.getByLabel('Put on IPD account');
+  await expect(onAccount).toBeChecked();
   await expect(page.getByLabel('Amount received')).toBeHidden();
+  await onAccount.uncheck();
+  await expect(page.getByLabel('Amount received')).toHaveValue('100');
+  await expect(page.getByRole('button', { name: 'Make bill for ₹100' })).toBeVisible();
+  await onAccount.check();
   await page.getByRole('button', { name: 'Put ₹100 on IPD account' }).click();
   await expect(page.getByText('It is paid at discharge.')).toBeVisible();
+});
+
+test('a sale waits until it is known whether the patient is admitted', async ({ page }, {
+  project,
+}) => {
+  const inPatient = `Ward Sample ${project.name}`;
+  const pick = async () => {
+    await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+    await page.getByRole('option', { name: inPatient }).click();
+  };
+  const onAccount = page.getByLabel('Put on IPD account');
+  const amount = page.getByLabel('Amount received');
+  await page.goto('/pharmacy/sale/new');
+  await addLine(page, 'Paracetamol 500', '10');
+  await expect(amount).toHaveValue('100');
+
+  const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
+  await page.route('**/pharmacy/sale/new', async (route) => {
+    if (route.request().method() === 'POST') await mayAnswer;
+    await route.continue();
+  });
+  await pick();
+  await expect(page.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+  await expect(amount).toBeHidden();
+  letAnswer();
+  await expect(onAccount).toBeChecked();
+  await onAccount.uncheck();
+  await expect(amount).toHaveValue('100');
+
+  // What was chosen for one patient is not chosen for the next.
+  await page.getByRole('button', { name: 'Change' }).click();
+  await pick();
+  await expect(onAccount).toBeChecked();
+
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.route('**/pharmacy/sale/new', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue()
+  );
+  await page.getByRole('button', { name: 'Change' }).click();
+  await pick();
+  await expect(
+    page.getByText('Could not check whether this patient is admitted.')
+  ).toBeVisible();
+  await expect(onAccount).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Make bill for ₹100' })).toBeEnabled();
 });
 
 test('a price that changed meanwhile is shown before the bill is made', async ({

@@ -36,9 +36,13 @@ const inr = (fractionDigits: number) =>
 const wholeRupees = inr(0);
 const rupeesAndPaise = inr(2);
 
-/** `₹1,250`, or `₹1,250.50` when there are paise. */
+/** The word joiner keeps the line from breaking between the minus and the rupee sign. */
+const MINUS = '\u2212\u2060';
+
+/** `₹1,250`, or `₹1,250.50` when there are paise; below zero with a minus in front. */
 export function formatINR(paise: number): string {
-  return (paise % 100 === 0 ? wholeRupees : rupeesAndPaise).format(paise / 100);
+  const format = paise % 100 === 0 ? wholeRupees : rupeesAndPaise;
+  return `${paise < 0 ? MINUS : ''}${format.format(Math.abs(paise) / 100)}`;
 }
 
 const words = new ToWords();

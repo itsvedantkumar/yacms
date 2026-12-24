@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { formatINR } from '../../src/domain/money';
 import { expect, test } from './fixtures';
 
 /** On the sale screen: finds the medicine, enters the tablets, makes the bill. */
@@ -77,7 +78,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
 
   // Pharmacy: medicines for the ward go on the account.
   await sell(pharmacy, id, 'Paracetamol 500', '10');
-  await pharmacy.getByLabel('Put on IPD account').check();
+  await expect(pharmacy.getByLabel('Put on IPD account')).toBeChecked();
   await pharmacy.getByRole('button', { name: /₹100/ }).click();
   await expect(billHeading(pharmacy, 'PH')).toBeVisible();
   await expect(pharmacy.getByText('On IPD account', { exact: true })).toBeVisible();
@@ -119,7 +120,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
     .getByRole('table', { name: /^All payments/ })
     .getByRole('row')
     .filter({ hasText: opdNo })
-    .filter({ hasText: '-₹500' });
+    .filter({ hasText: formatINR(-500_00) });
   await expect(refund).toBeVisible();
 
   await desk.goto(`/statement/${id}`);

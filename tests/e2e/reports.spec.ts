@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
+import { formatINR } from '../../src/domain/money';
 import { expect, expectNoSidewaysScroll, main, test, USERS } from './fixtures';
 import { openPath } from './screens';
 
@@ -267,7 +268,7 @@ test.describe('the front desk', () => {
     await openStatement(page, seeded.refundDue);
     const paper = page.getByRole('article');
     await expect(paper).toContainText('IPD₹3,000');
-    await expect(paper).toContainText('Paid-₹5,000');
+    await expect(paper).toContainText(`Paid${formatINR(-5000_00)}`);
     await expect(paper).toContainText('Refund due₹2,000');
     await expectNoSidewaysScroll(page);
     await page.emulateMedia({ media: 'print' });
@@ -280,7 +281,7 @@ test.describe('the front desk', () => {
     const paper = page.getByRole('article');
     await expect(paper).toContainText('Now admitted');
     await expect(paper).toContainText('Pharmacy and lab on account₹550');
-    await expect(paper).toContainText('Deposits-₹2,000');
+    await expect(paper).toContainText(`Deposits${formatINR(-2000_00)}`);
     await expect(paper).toContainText('Total due₹0');
   });
 

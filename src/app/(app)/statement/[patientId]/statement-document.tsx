@@ -207,8 +207,7 @@ function Totals({ view }: { view: Statement }) {
             ...(departments.length > 1
               ? [{ label: 'All bills', paise: billedPaise }]
               : []),
-            // Not `-paidPaise`, which prints nothing paid as "-₹0".
-            { label: 'Paid', paise: 0 - paidPaise },
+            { label: 'Paid', paise: -paidPaise },
           ]}
           result={dueLine(balancePaise, 'Total due', 'Refund due')}
         />
@@ -236,7 +235,7 @@ function CurrentAdmission({
             ...(admission.roundOffPaise === 0
               ? []
               : [{ label: 'Round off', paise: admission.roundOffPaise }]),
-            { label: 'Deposits', paise: 0 - admission.depositsPaise },
+            { label: 'Deposits', paise: -admission.depositsPaise },
           ]}
           result={dueLine(admission.balancePaise, 'To pay so far', 'Deposit left')}
         />

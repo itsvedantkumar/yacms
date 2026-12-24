@@ -198,11 +198,20 @@ test('tests of an admitted patient go on the IPD account', async ({ page }, {
   project,
 }) => {
   const inPatient = `Ward Sample ${project.name}`;
+  const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
+  await page.route('**/lab/bill/new', async (route) => {
+    if (route.request().method() === 'POST') await mayAnswer;
+    await route.continue();
+  });
   await page.goto('/lab/bill/new');
   await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
-  await expect(page.getByText(/^This patient is admitted/)).toBeVisible();
   await page.getByRole('checkbox', { name: 'Blood sugar, fasting' }).check();
+  // Nobody can take the money before it is known where the bill goes.
+  await expect(page.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+  await expect(page.getByLabel('Amount received')).toBeHidden();
+  letAnswer();
+  await expect(page.getByText(/^This patient is admitted/)).toBeVisible();
   await expect(page.getByLabel('Amount received')).toBeHidden();
   await page.getByText('Pay now', { exact: true }).click();
   await expect(page.getByLabel('Amount received')).toHaveValue('80');

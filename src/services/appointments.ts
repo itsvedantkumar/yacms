@@ -573,11 +573,14 @@ export type OpdDoctor = {
   }[];
 };
 
-/** The doctors who sit on this day, and those who no longer do but have visits on it. */
+/**
+ * The doctors who sit on this day, and those who no longer do but have visits booked on
+ * it. `visitId`, which is open on screen, stays in the list even when it is cancelled.
+ */
 export async function listOpd(
   db: Db,
   actor: Actor,
-  { date }: { date: string }
+  { date, visitId }: { date: string; visitId?: number }
 ): Promise<OpdDoctor[]> {
   assertCan(actor, 'appointment.manage');
   const visits = await selectVisits(db, eq(appointments.date, date));
@@ -595,7 +598,8 @@ export async function listOpd(
   const byDoctor = new Map<number, OpdDoctor>();
   for (const { sitting, doctor } of rows) {
     const own = visits.filter((visit) => visit.sittingId === sitting.id);
-    if (own.length === 0 && !(sitting.isActive && doctor.isActive)) continue;
+    const isNeeded = own.some(({ id, status }) => status === 'booked' || id === visitId);
+    if (!isNeeded && !(sitting.isActive && doctor.isActive)) continue;
     const { id, name, speciality } = doctor;
     const isAway = leaves.some((leave) => leave.doctorId === id);
     const entry = byDoctor.get(id) ?? { id, name, speciality, isAway, sittings: [] };

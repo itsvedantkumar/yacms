@@ -11,6 +11,7 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 - `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (393 px), against `next start` on port 3210 with a fresh, seeded database in `.data/e2e`. The test projects `setup` (`setup.spec.ts`, port 3211, a clinic nobody has set up, with `SETUP_CODE`) and `demo` (`demo-public.spec.ts`, port 3212, a public demo) have servers of their own. Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
 - `SHOTS=1 npx playwright test screens`: a picture of every screen at every width, in `artifacts/screens`. Normal runs leave it out. The list of screens is `tests/e2e/screens.ts`, which the accessibility, frame and size checks use too: add every new screen there.
 - `LIVE_BASE_URL=https://... npx playwright test live-smoke`: the smoke test against a deployed clinic, with the logins in `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`. It registers a patient and makes a bill there, so never run it on a clinic in use.
+- `LIVE_BASE_URL=https://... npm run live-product`: every job of every role on a deployed demo, with the same logins, on a laptop and a phone. One run at a time; `-- --project webkit -g pharmacy` runs one role on one device. All jobs are done even if one fails, and each failed one leaves a picture and a trace in `test-results`. `SHOTS=1` keeps the last screen of every job in `artifacts/live`. Its records have "Smoke" in their name; doctors, prices, medicines and logins are taken off the lists again. Words of the screens that may change stand at the top of `tests/e2e/live-product-steps.ts`.
 - On macOS, clicks in WebKit fail while the screen is locked. Unlock it, or run the tests in Playwright's Linux container.
 - `npm run format`: Prettier.
 - `npm run db:generate -- --name <what>`: writes a migration to `drizzle/` after a change to `src/db/schema.ts`.
@@ -25,7 +26,7 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 ## Conventions
 
 - `src/domain` is pure: no database, no network. `src/services` holds every database write. `@/` is `src/`.
-- Money is integer paise, in `*_paise` columns and `*Paise` names. Use `src/domain/money.ts` and `computeBill`; never do rupee arithmetic by hand.
+- Money is integer paise, in `*_paise` columns and `*Paise` names. Use `src/domain/money.ts` and `computeBill`; never do rupee arithmetic by hand. `formatINR` writes a minus that no line can break after; tests write `formatINR(-120_00)`, not `-₹120`.
 - "Today", bill dates and report days are India time: `istDate()` and `istDayRange()`, never `toISOString()` or the server's clock zone.
 - Errors staff may see are the classes in `src/domain/errors.ts`, in plain words.
 - `logAudit` takes the transaction of the change it records. Detail holds ids and amounts only.
@@ -102,7 +103,7 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 1. Add it with its permission to `ROUTES` in `nav.ts` (and to `MENU` there only for a new menu line).
 2. Add a screen to `SCREENS` in `tests/e2e/screens.ts`; a page outside `ROUTES` also goes in `OTHER_ROUTES`.
 
-Then `tests/unit/pages-guarded.test.ts` opens it as every role and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
+Then `tests/unit/pages-guarded.test.ts` opens it as every role and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes, no amount over two lines) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
 
 ### End-to-end spec
 

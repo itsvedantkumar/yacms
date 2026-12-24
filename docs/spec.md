@@ -69,7 +69,7 @@ Who owns what, and how each part fails:
 - Stock comes in as a batch: batch number, expiry (month and year, stored as the last day of that month), units per pack, pack MRP, packs received, supplier. Stock is counted in units.
 - A sale line is a medicine and a quantity in units. The server picks batches earliest-expiry-first among non-expired batches with stock, splitting across batches into several bill lines when needed. Not enough stock: `Only N <unit> of <name> in stock.` Expired batches are never sold.
 - Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor or typed name).
-- Pay at the counter, or tick "Put on IPD account" (offered only when the patient is currently admitted).
+- Pay at the counter, or put it on the IPD account (offered only when the patient is currently admitted, and then ticked already).
 - Stock adjustment (damage, count correction, expiry write-off) needs a reason and is logged. Cancelling a pharmacy bill returns its stock.
 - Pharmacy home shows "Running low" (total on hand at or below reorder level) and "Expired or expiring soon" (batches expired or expiring within 90 days, with stock).
 - Schedule H1 register: date range; columns date, bill number, patient, prescriber, medicine, batch, quantity.

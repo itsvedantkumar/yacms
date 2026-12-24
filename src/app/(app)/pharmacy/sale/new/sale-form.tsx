@@ -37,13 +37,16 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
   const requestId = useRequestId();
   const [patient, setPatient] = useState(initialPatient);
   const [admission, setAdmission] = useState(initialAdmission);
-  const [isOnAccount, setIsOnAccount] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const [admissionError, setAdmissionError] = useState<string>();
+  const [wantsAccount, setWantsAccount] = useState(true);
   const [lines, setLines] = useState<SaleLine[]>([]);
   const [prescriber, setPrescriber] = useState(NO_PRESCRIBER);
   const [discount, setDiscount] = useState(NO_DISCOUNT);
   const [payments, setPayments] = useState(ONE_PAYMENT);
   const [hasChanged, setHasChanged] = useState(false);
   const patientIdRef = useRef(initialPatient?.id);
+  const isOnAccount = admission !== null && wantsAccount;
 
   // The same split and sums as on the server, so the total is the one on the bill.
   const parts = lines.flatMap(({ medicine, qty }) =>
@@ -85,10 +88,15 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
     patientIdRef.current = next?.id;
     setPatient(next);
     setAdmission(null);
-    setIsOnAccount(false);
+    setAdmissionError(undefined);
+    setWantsAccount(true);
+    setIsChecking(next !== null);
     if (!next) return;
-    const { data } = await sendAction(findAdmission, { patientId: next.id });
-    if (patientIdRef.current === next.id) setAdmission(data ?? null);
+    const found = await sendAction(findAdmission, { patientId: next.id });
+    if (patientIdRef.current !== next.id) return;
+    setIsChecking(false);
+    setAdmission(found.data ?? null);
+    if (!found.ok) setAdmissionError(found.message);
   }
 
   const total = formatINR(bill.totalPaise);
@@ -103,6 +111,11 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
           reasonError={form.errors.discountReason}
         />
       )}
+      {admissionError && (
+        <p role="alert" className="text-small text-danger">
+          Could not check whether this patient is admitted. {admissionError}
+        </p>
+      )}
       {admission && (
         <TickBox
           label="Put on IPD account"
@@ -110,10 +123,10 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
             .filter(Boolean)
             .join('. ')}
           checked={isOnAccount}
-          onChange={(event) => setIsOnAccount(event.target.checked)}
+          onChange={(event) => setWantsAccount(event.target.checked)}
         />
       )}
-      {bill.totalPaise > 0 && !isOnAccount && (
+      {bill.totalPaise > 0 && !isOnAccount && !isChecking && (
         <PaymentFields
           duePaise={bill.totalPaise}
           value={payments}
@@ -128,7 +141,11 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
         </Notice>
       )}
       <FormError state={form.state} />
-      <SubmitButton isPending={form.isPending} sticky>
+      <SubmitButton
+        sticky
+        isPending={form.isPending || isChecking}
+        pendingLabel={isChecking ? 'One moment…' : 'Saving…'}
+      >
         {bill.totalPaise === 0
           ? 'Make bill'
           : isOnAccount

@@ -557,6 +557,30 @@ test('the list of a day has every sitting, its visits and their fees', async () 
   expect(await listed(inDays(7))).toBeUndefined();
 });
 
+test('a doctor who has left stands in the day only while someone is booked', async () => {
+  const { appointmentId } = await book();
+  await cancelAppointment(db, front, { appointmentId, reason: 'Went home' });
+  const listed = async (visitId?: number) =>
+    (await listOpd(db, front, { date: istDate(), visitId })).find(
+      ({ id }) => id === doctorId
+    );
+  // While the doctor sits here, the cancelled visit stays in the list.
+  expect((await listed())!.sittings[0]!.visits).toHaveLength(1);
+
+  const left = db.update(doctors).set({ isActive: false });
+  await left.where(eq(doctors.id, doctorId));
+  expect(await listed()).toBeUndefined();
+  // The one that is open on screen does not vanish from under the user.
+  expect((await listed(appointmentId))!.sittings).toHaveLength(1);
+
+  const next = await makePatient(db, { createdBy: front.id });
+  await db.insert(appointments).values({
+    ...{ patientId: next.id, doctorId, sittingId, date: istDate(), tokenNo: 2 },
+    ...{ visitType: 'new', status: 'booked', createdBy: front.id },
+  });
+  expect((await listed())!.sittings[0]!.visits).toHaveLength(2);
+});
+
 test('only the front desk and the owner run the OPD', async () => {
   const { appointmentId } = await book();
   for (const role of ['pharmacy', 'lab'] as const) {

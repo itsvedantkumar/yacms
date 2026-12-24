@@ -43,7 +43,9 @@ test('formatINR groups the Indian way and shows paise only when there are any', 
   expect(formatINR(125050)).toBe('₹1,250.50');
   expect(formatINR(5)).toBe('₹0.05');
   expect(formatINR(0)).toBe('₹0');
-  expect(formatINR(-45)).toBe('-₹0.45');
+  // A minus sign and a word joiner: a hyphen lets the line break before the amount.
+  expect(formatINR(-45)).toBe('\u2212\u2060₹0.45');
+  expect(formatINR(-0)).toBe('₹0');
 });
 
 test('amountInWords spells rupees and paise in the Indian system', () => {

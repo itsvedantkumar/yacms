@@ -10,6 +10,7 @@ type Found = { patientId: number; state: ActionState<{ ipNo: string | null }> };
 /** Looks up whether the chosen patient is admitted now. */
 export function useIpNo(patientId: number | undefined): {
   ipNo: string | null;
+  isChecking: boolean;
   error?: string;
 } {
   const [found, setFound] = useState<Found | null>(null);
@@ -24,7 +25,13 @@ export function useIpNo(patientId: number | undefined): {
     };
   }, [patientId]);
 
-  if (!found || found.patientId !== patientId) return { ipNo: null };
+  if (!found || found.patientId !== patientId) {
+    return { ipNo: null, isChecking: patientId !== undefined };
+  }
   const { ok, data, message } = found.state;
-  return { ipNo: data?.ipNo ?? null, error: ok ? undefined : message };
+  return {
+    ipNo: data?.ipNo ?? null,
+    isChecking: false,
+    error: ok ? undefined : message,
+  };
 }

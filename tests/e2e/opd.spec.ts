@@ -140,6 +140,53 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
   await expect(page.getByText('₹0', { exact: true })).toBeVisible();
 });
 
+test('a visit type chosen before the earlier visits are known stays chosen', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Seen');
+  await bookOnly(page, name);
+  const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
+  await page.route('**/opd/new', async (route) => {
+    if (route.request().method() === 'POST') await mayAnswer;
+    await route.continue();
+  });
+  const newVisit = page.getByRole('radio', { name: 'New visit ₹500' });
+  const followUp = page.getByRole('radio', { name: 'Follow-up ₹0' });
+  const fee = main(page).getByText('Fee', { exact: true });
+
+  await page.goto('/opd/new');
+  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('option', { name }).click();
+  await chooseDoctor(page, 'Dr Test Two');
+  await page.getByLabel('Date').selectOption(inDays(4));
+  // The answer decides on the price, so there is none yet.
+  await expect(page.getByText('Looking up earlier visits…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+  await expect(newVisit).not.toBeChecked();
+  await expect(followUp).not.toBeChecked();
+  await expect(fee).toBeHidden();
+
+  await newVisit.click();
+  await expect(newVisit).toBeChecked();
+  await expect(fee).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Book only' })).toBeEnabled();
+  letAnswer();
+  await expect(page.getByText(/^Seen on/)).toBeVisible();
+  await expect(newVisit).toBeChecked();
+
+  // It was meant for this doctor and this patient only.
+  await chooseDoctor(page, 'Dr Test One');
+  await chooseDoctor(page, 'Dr Test Two');
+  await expect(followUp).toBeChecked();
+  await newVisit.click();
+  await followUp.click();
+  await page.getByRole('button', { name: 'Change' }).click();
+  await registerPatient(page, unique('Unseen'));
+  await expect(newVisit).toBeChecked();
+  await expect(page.getByText(/^Seen on/)).toBeHidden();
+});
+
 test('"New visit" in the header leaves nothing of the patient before', async ({
   page,
   unique,
