@@ -67,11 +67,11 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     for (const context of contexts) await context.close();
   },
 
-  unique: async ({}, provide, { project }) => {
+  unique: async ({ }, provide, { project }) => {
     await provide((name) => `${name} ${project.name} ${randomLetters()}`);
   },
 
-  seeded: async ({}, provide, { project }) => {
+  seeded: async ({ }, provide, { project }) => {
     const bills = JSON.parse(readFileSync(SEEDED_BILLS_FILE, 'utf8'));
     await provide(bills[project.name as Project]);
   },
@@ -141,6 +141,8 @@ export async function startAgain(page: Page, name: string): Promise<void> {
 
 /** Opens a patient's page and there this job, such as "Admit". */
 export async function startFor(page: Page, patient: string, job: string): Promise<void> {
+  // WebKit reports "Load failed" for a page that is left while its parts still load.
+  await page.waitForLoadState('networkidle');
   await page.goto(`/patients?q=${encodeURIComponent(patient)}`);
   await main(page).getByRole('link', { name: patient }).click();
   await expect(page.getByRole('heading', { level: 1, name: patient })).toBeVisible();
