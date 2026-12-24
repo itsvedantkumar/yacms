@@ -95,9 +95,9 @@ export function ChoiceCards<Value extends string>({
               disabled={choice.disabled}
               {...(onChange
                 ? {
-                  checked: value === choice.value,
-                  onChange: () => onChange(choice.value),
-                }
+                    checked: value === choice.value,
+                    onChange: () => onChange(choice.value),
+                  }
                 : { defaultChecked: defaultValue === choice.value })}
               className="size-5 shrink-0 appearance-none rounded-full border-2 border-edge bg-surface checked:border-6 checked:border-accent focus-visible:outline-none disabled:border-line-strong disabled:bg-page"
             />

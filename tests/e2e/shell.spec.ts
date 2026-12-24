@@ -116,7 +116,8 @@ test.describe('on a phone', () => {
 
     await button.click();
     await expect(menu).toBeVisible();
-    await page.mouse.click(380, 700);
+    // Beside the drawer, and not on the scroll bar that a browser on Linux has.
+    await page.mouse.click(330, 700);
     await expect(menu).toBeHidden();
 
     await button.click();

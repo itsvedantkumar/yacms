@@ -6,14 +6,14 @@ import { labWorklist } from '@/services/lab';
 import { LabLinks, labBillButton } from './lab-links';
 import { Worklist } from './worklist';
 
-export const metadata: Metadata = { title: 'Samples and reports' };
+export const metadata: Metadata = { title: 'Lab' };
 
 export default async function LabPage() {
   const actor = await requirePermission('lab.status');
   const jobs = await labWorklist(await getDb(), actor);
   return (
     <Page
-      title="Samples and reports"
+      title="Lab"
       tabs={<LabLinks actor={actor} />}
       actions={labBillButton(actor)}
       flush

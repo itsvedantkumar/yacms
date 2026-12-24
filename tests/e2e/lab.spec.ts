@@ -91,7 +91,7 @@ test('the lab moves between its two lists', async ({ page, openAs }) => {
   await main(owner).getByRole('link', { name: 'New lab bill' }).click();
   await expect(owner.getByRole('heading', { name: 'New lab bill' })).toBeVisible();
   await main(owner).getByRole('link', { name: 'Back to Lab' }).click();
-  await expect(owner.getByRole('heading', { name: 'Samples and reports' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Lab', level: 1 })).toBeVisible();
 
   // The front desk may only read the bills.
   const desk = await openAs('front_desk');
