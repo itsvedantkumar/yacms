@@ -61,6 +61,7 @@ const NO_ITEM = {
   doctorId: null,
   shareBp: null,
   linkedBillId: null,
+  date: null,
 };
 function item(
   lineNo: number,
@@ -148,6 +149,7 @@ export const BILL: BillView = {
   tokenNo: 4,
   followUp: { feePaise: 0, lastDay: '2026-12-30' },
   ipNo: null,
+  stay: null,
   seller: SELLER,
   createdByName: 'Demo Front Desk',
 };

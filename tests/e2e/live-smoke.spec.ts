@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, main, test } from './fixtures';
 
 /*
  * The main job from end to end, and the locks on the doors. It relies on no particular
@@ -44,7 +44,7 @@ test('register, book, collect the fee, print and share', async ({
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await expect(page.getByText(/^[A-Z]+-\d{6}, 34 y, Female$/)).toBeVisible();
 
-  await page.getByRole('link', { name: 'New OPD visit' }).click();
+  await main(page).getByRole('link', { name: 'New visit' }).click();
   await expect(page.getByRole('group', { name: 'Patient' })).toContainText(name);
   await chooseFreeDoctor(page);
   await expect(page.getByRole('radio', { name: 'Cash' })).toBeChecked();

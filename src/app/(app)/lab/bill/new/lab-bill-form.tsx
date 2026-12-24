@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { BillSummary, previewBill } from '@/components/bill-summary';
 import { TextButton } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
@@ -12,7 +12,6 @@ import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
 import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
-import { isTypingElsewhere } from '@/components/use-early-input';
 import { useForm, useRequestId } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import { saveLabBill } from './actions';
@@ -53,6 +52,8 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
     })),
     discount.amount
   );
+  const paid =
+    onIpdAccount || admission.isChecking ? [] : paymentsInput(payments, bill.totalPaise);
   const form = useForm(saveLabBill, {
     getInput: () => ({
       requestId,
@@ -62,17 +63,9 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
       onIpdAccount,
       discount: discount.amount,
       discountReason: discount.reason,
-      payments: onIpdAccount ? [] : paymentsInput(payments, bill.totalPaise),
+      payments: paid,
     }),
   });
-
-  // The tests come next once the patient is known.
-  const testBoxRef = useRef<HTMLInputElement>(null);
-  const patientId = patient?.id;
-  useEffect(() => {
-    const box = testBoxRef.current;
-    if (patientId !== undefined && !isTypingElsewhere(box)) box?.focus();
-  }, [patientId]);
 
   function toggle(id: number) {
     setChosenIds((ids) =>
@@ -126,6 +119,7 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
         sticky
         isPending={form.isPending || admission.isChecking}
         pendingLabel={admission.isChecking ? 'One moment…' : 'Saving…'}
+        payments={paid}
       >
         {bill.totalPaise === 0
           ? 'Make bill'
@@ -153,7 +147,6 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
             chosenIds={chosenIds}
             onToggle={toggle}
             error={chosenIds.length === 0 ? form.errors.testIds : undefined}
-            boxRef={testBoxRef}
             autoFocus={initialPatient !== null}
           />
           <ReferrerFields

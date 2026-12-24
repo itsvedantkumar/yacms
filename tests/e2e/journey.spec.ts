@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { formatINR } from '../../src/domain/money';
-import { expect, test } from './fixtures';
+import { expect, main, test } from './fixtures';
 
 /** On the sale screen: finds the medicine, enters the tablets, makes the bill. */
 async function sell(page: Page, patientId: string, medicine: string, qty: string) {
@@ -33,7 +33,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
   await expect(desk.getByRole('heading', { level: 1, name })).toBeVisible();
   const patientPage = desk.url();
   const id = patientPage.split('/').pop()!;
-  await desk.getByRole('link', { name: 'New OPD visit' }).click();
+  await main(desk).getByRole('link', { name: 'New visit' }).click();
   await expect(desk.getByRole('group', { name: 'Patient' })).toContainText(name);
   const doctors = desk.getByRole('combobox', { name: 'Doctor' });
   if (await doctors.isVisible()) {

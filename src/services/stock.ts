@@ -690,7 +690,9 @@ export type H1Sale = {
   isCancelled: boolean;
   patientName: string;
   uhid: string;
+  /** A doctor of the clinic, or the name and address that was typed. */
   prescriber: string | null;
+  isClinicDoctor: boolean;
   medicine: string;
   unit: string;
   batchNo: string | null;
@@ -714,6 +716,7 @@ export async function h1Register(
       patientName: patients.name,
       uhid: patients.uhid,
       prescriber: sql<string | null>`coalesce(${bills.prescriberName}, ${doctors.name})`,
+      isClinicDoctor: sql<boolean>`${bills.prescriberName} is null and ${bills.doctorId} is not null`,
       medicine: billItems.description,
       unit: medicines.unit,
       batchNo: billItems.batchNo,

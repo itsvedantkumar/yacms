@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { PatientLines } from '@/components/patients/patient-hit';
+import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { type AdmissionView, getAdmission } from '@/services/admissions';
@@ -83,7 +84,7 @@ function BillLines({ view }: { view: AdmissionView }) {
       {/* The title of the page cuts off a long name. */}
       <PatientLines patient={patient} />
       <p>
-        Admission {admission.ipNo}.{' '}
+        Admission <WholeNumbers>{admission.ipNo}</WholeNumbers>.{' '}
         <span className="font-semibold">Days admitted: {admission.days}.</span>{' '}
         {admission.days > 1 && (
           <span className="text-quiet">
@@ -101,7 +102,7 @@ function BillLines({ view }: { view: AdmissionView }) {
             header: 'Item',
             cell: ({ name, detail }) => (
               <>
-                {name}
+                <WholeNumbers>{name}</WholeNumbers>
                 <div className="text-small font-normal text-quiet">{detail}</div>
               </>
             ),

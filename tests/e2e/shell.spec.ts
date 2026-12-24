@@ -199,6 +199,34 @@ test.describe('on a phone', () => {
     await expect(menu).toBeHidden();
   });
 
+  test('the name of the clinic takes two lines, and is cut only after them', async ({
+    openAs,
+  }) => {
+    for (const role of ['owner', 'pharmacy', 'lab'] as const) {
+      const page = await openAs(role);
+      await openPath(page, '/');
+      const header = (await page.evaluate(frame)).header!.height;
+      const name = page.locator('[data-shell=menu-button] span');
+      await expect(name).toHaveText('Example Clinic');
+      const isWhole = async (text: string) => {
+        await name.evaluate((span, words) => (span.textContent = words), text);
+        expect((await page.evaluate(frame)).header!.height).toBe(header);
+        const { height, isCut } = await name.evaluate((span) => ({
+          height: span.getBoundingClientRect().height,
+          isCut:
+            span.scrollHeight > span.clientHeight || span.scrollWidth > span.clientWidth,
+        }));
+        expect(height).toBeLessThanOrEqual(header);
+        return !isCut;
+      };
+      for (const width of [393, 360]) {
+        await page.setViewportSize({ width, height: 852 });
+        expect(await isWhole('Sharda Medical Centre'), `${role}, ${width} px`).toBe(true);
+        expect(await isWhole('Sharda Medical Centre '.repeat(3))).toBe(false);
+      }
+    }
+  });
+
   test('a long title is shown in full, below the header', async ({ page, unique }) => {
     await openPath(page, '/');
     const home = await page.evaluate(frame);

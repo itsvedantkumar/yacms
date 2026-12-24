@@ -78,7 +78,7 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await expectNoSidewaysScroll(page);
   await expect(row).toContainText('Report ready');
   await expect(row).toContainText('₹850');
-  await row.getByRole('link', { name }).click();
+  await row.getByRole('link', { name: /^LAB\// }).click();
   await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
 });
 

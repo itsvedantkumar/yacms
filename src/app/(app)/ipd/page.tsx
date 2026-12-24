@@ -45,7 +45,11 @@ export default async function AdmittedPage() {
         rows={admitted}
         rowKey={(row) => row.id}
         rowHref={isDesk ? (row) => `/ipd/${row.id}` : undefined}
-        columns={isDesk ? [...STAY_COLUMNS, ...MONEY_COLUMNS] : STAY_COLUMNS}
+        columns={[
+          ...STAY_COLUMNS,
+          // An empty column looks like a mistake, so it is there only for an amount.
+          ...MONEY_COLUMNS.filter(({ cell }) => admitted.some((row) => cell(row))),
+        ]}
         empty={
           <EmptyState title="Nobody is admitted now">
             {isDesk && 'Use “Admit patient” when someone comes in.'}

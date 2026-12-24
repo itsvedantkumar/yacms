@@ -73,29 +73,29 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Patients
 
-| Route                 | Who may open it | Its one job                                                                                                  |
-| --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `/patients`           | all roles       | Newest patients, or what the header search found                                                             |
-| `/patients/new`       | all roles       | Register a patient                                                                                           |
-| `/patients/[id]`      | all roles       | Balance, history, details; New OPD visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role |
-| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                      |
+| Route                 | Who may open it | Its one job                                                                                              |
+| --------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
+| `/patients`           | all roles       | Newest patients, or what the header search found                                                         |
+| `/patients/new`       | all roles       | Register a patient                                                                                       |
+| `/patients/[id]`      | all roles       | Balance, history, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role |
+| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                  |
 
 ## Front desk
 
-| Route                      | Who may open it           | Its one job                                                                                                |
-| -------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                                                     |
-| `/opd/new`                 | front desk                | Book a visit and collect the fee                                                                           |
-| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                                          |
-| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                                         |
-| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                                          |
-| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees "To pay" and "Deposit left", recent discharges and "Admit patient" |
-| `/ipd/new`                 | front desk                | Admit a patient                                                                                            |
-| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; "To pay so far" or "Deposit left", and "Discharge" beside      |
-| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                                                     |
-| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                                          |
-| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                                                  |
-| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                                                 |
+| Route                      | Who may open it           | Its one job                                                                                                                                          |
+| -------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                                                                                               |
+| `/opd/new`                 | front desk                | Book a visit and collect the fee                                                                                                                     |
+| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                                                                                    |
+| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                                                                                   |
+| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                                                                                    |
+| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees "To pay" and "Deposit left", each only if someone has an amount there, recent discharges and "Admit patient" |
+| `/ipd/new`                 | front desk                | Admit a patient                                                                                                                                      |
+| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; "To pay so far" or "Deposit left", and "Discharge" beside                                                |
+| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                                                                                               |
+| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                                                                                    |
+| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                                                                                            |
+| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                                                                                           |
 
 ## Pharmacy
 

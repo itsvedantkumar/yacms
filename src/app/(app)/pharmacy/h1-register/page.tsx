@@ -6,9 +6,12 @@ import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { PrintButton } from '@/components/print-button';
+import { PrintHead } from '@/components/print-page';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { countUnits } from '@/domain/stock';
+import { loadSeller } from '@/services/bills';
+import { getPublicClinicName } from '@/services/clinic-name';
 import { h1Register } from '@/services/stock';
 import { PharmacyLinks } from '../pharmacy-links';
 
@@ -21,7 +24,10 @@ export default async function H1RegisterPage({ searchParams }: Props) {
   const params = await searchParams;
   const from = dayParam(params.from, `${istDate().slice(0, 7)}-01`);
   const to = dayParam(params.to);
-  const sales = await h1Register(await getDb(), actor, { fromDate: from, toDate: to });
+  const db = await getDb();
+  const sales = await h1Register(db, actor, { fromDate: from, toDate: to });
+  const pharmacy = await loadSeller(db, { type: 'pharmacy', sellerGstin: null });
+  const clinicName = await getPublicClinicName();
   return (
     <Page
       title="Schedule H1 register"
@@ -30,6 +36,16 @@ export default async function H1RegisterPage({ searchParams }: Props) {
       filters={<DateFilter action="/pharmacy/h1-register" from={from} to={to} />}
       actions={sales.length > 0 && <PrintButton />}
     >
+      <PrintHead
+        name={pharmacy.name}
+        details={[
+          // Where the doctors "at this clinic" are.
+          [clinicName !== pharmacy.name && clinicName, pharmacy.address]
+            .filter(Boolean)
+            .join(', '),
+          pharmacy.drugLicenceNo && `Drug licence no. ${pharmacy.drugLicenceNo}`,
+        ]}
+      />
       <DataTable
         caption="Schedule H1 medicines sold, oldest first"
         rows={sales}
@@ -63,7 +79,19 @@ export default async function H1RegisterPage({ searchParams }: Props) {
               </>
             ),
           },
-          { header: 'Prescribed by', cell: (sale) => sale.prescriber },
+          {
+            header: 'Prescribed by',
+            cell: (sale) => (
+              <>
+                {sale.prescriber}
+                {sale.isClinicDoctor && (
+                  <div className="text-small whitespace-nowrap text-quiet">
+                    at this clinic
+                  </div>
+                )}
+              </>
+            ),
+          },
           {
             header: 'Medicine',
             cell: (sale) => (

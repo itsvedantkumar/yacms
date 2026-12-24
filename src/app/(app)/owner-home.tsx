@@ -55,9 +55,11 @@ export const OwnerHome: Home = async ({ db, actor }) => {
             value: visits.booked,
             label: 'OPD visits today',
             detail:
-              visits.unpaid.length > 0
-                ? `${visits.unpaid.length} waiting for the fee`
-                : undefined,
+              visits.unpaid.length === 0
+                ? undefined
+                : visits.unpaid.length === 1
+                  ? '1 fee not collected'
+                  : `${visits.unpaid.length} fees not collected`,
           },
           { href: '/ipd', value: admitted, label: 'Admitted now' },
         ]}

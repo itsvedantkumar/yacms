@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   Facts,
+  PaperDay,
   PaperFooter,
   PaperSheet,
   patientFacts,
@@ -12,6 +13,7 @@ import {
   formatDay,
   MODE_LABELS,
 } from '@/components/format';
+import { WholeNumbers } from '@/components/whole-numbers';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { AdmissionView } from '@/services/admissions';
@@ -26,8 +28,9 @@ export function InterimBill({
 }) {
   const { admission, patient, seller, running, depositsPaise, balancePaise } = view;
   const charges = view.charges.filter((charge) => charge.removedAt === null);
+  const about = { patient, paper: `Interim bill, ${admission.ipNo}` };
   return (
-    <PaperSheet>
+    <PaperSheet about={about}>
       <SellerHeader seller={seller} title="Interim bill" />
       <Facts
         facts={[
@@ -72,32 +75,38 @@ export function InterimBill({
           ))}
         </tbody>
       </table>
-      <div className="mt-3 grid gap-1 break-inside-avoid">
-        {running.roundOffPaise !== 0 && (
-          <Line paise={running.roundOffPaise}>Round off</Line>
-        )}
-        <Line paise={running.totalPaise} className="text-paper-strong font-bold">
-          Total so far
-        </Line>
-      </div>
-      <div className="mt-3 break-inside-avoid border-t border-black pt-3">
-        {view.payments.map(({ id, kind, mode, createdAt, receiptNo, amountPaise }) => (
-          <Line key={id} paise={kind === 'refund' ? -amountPaise : amountPaise}>
-            {kind === 'refund' ? 'Refund' : 'Deposit'} by {MODE_LABELS[mode]},{' '}
-            {formatDateTime(createdAt)}, {receiptNo}
+      {/* On one sheet, so that no line of it stands alone on the next. */}
+      <div className="break-inside-avoid">
+        <div className="mt-3 grid gap-1">
+          {running.roundOffPaise !== 0 && (
+            <Line paise={running.roundOffPaise}>Round off</Line>
+          )}
+          <Line paise={running.totalPaise} className="text-paper-strong font-bold">
+            Total so far
           </Line>
-        ))}
-        {depositsPaise > 0 && (
-          <Line paise={depositsPaise} className="mt-1 font-semibold">
-            Total deposits
+        </div>
+        <div className="mt-3 border-t border-black pt-3">
+          {view.payments.map(({ id, kind, mode, createdAt, receiptNo, amountPaise }) => (
+            <Line key={id} paise={kind === 'refund' ? -amountPaise : amountPaise}>
+              {kind === 'refund' ? 'Refund' : 'Deposit'} by {MODE_LABELS[mode]},{' '}
+              {formatDateTime(createdAt)}, <WholeNumbers>{receiptNo}</WholeNumbers>
+            </Line>
+          ))}
+          {depositsPaise > 0 && (
+            <Line paise={depositsPaise} className="mt-1 font-semibold">
+              Total deposits
+            </Line>
+          )}
+          <Line
+            paise={Math.abs(balancePaise)}
+            className="mt-1 text-paper-strong font-bold"
+          >
+            {balancePaise < 0 ? 'Deposit left' : 'To pay so far'}
           </Line>
-        )}
-        <Line paise={Math.abs(balancePaise)} className="mt-1 text-paper-strong font-bold">
-          {balancePaise < 0 ? 'Deposit left' : 'To pay so far'}
-        </Line>
+        </div>
+        <p className="mt-3">This is not the final bill. More charges may be added.</p>
+        <PaperFooter by={`Printed by ${printedBy}`} seller={seller} about={about} />
       </div>
-      <p className="mt-3">This is not the final bill. More charges may be added.</p>
-      <PaperFooter by={`Printed by ${printedBy}`} seller={seller} />
     </PaperSheet>
   );
 }
@@ -114,8 +123,8 @@ function Item(props: {
   return (
     <tr className="break-inside-avoid border-b border-paper-line align-top">
       <td className="py-1.5 wrap-anywhere">
-        {props.name}
-        <div className="text-paper-small text-paper-quiet">{props.date}</div>
+        <WholeNumbers>{props.name}</WholeNumbers>
+        <PaperDay>{props.date}</PaperDay>
       </td>
       <td className={NUMBER}>{props.qty}</td>
       <td className={NUMBER}>{formatINR(props.ratePaise)}</td>

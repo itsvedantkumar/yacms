@@ -50,6 +50,8 @@ export type DayEnd = {
     discountPaise: number;
     totalPaise: number;
   }[];
+  /** Of the pharmacy and lab bills in the final bills of the day: not in the value of IPD. */
+  linkedPaise: number;
   discounts: (ListedBill & { discountPaise: number })[];
   /** Cancelled on the day, whenever they were made. */
   cancelled: (ListedBill & { totalPaise: number })[];
@@ -180,6 +182,7 @@ export async function dayEnd(
     departments: billed.map((row) =>
       row.type === 'ipd' ? { ...row, totalPaise: row.totalPaise - linked!.paise } : row
     ),
+    linkedPaise: linked!.paise,
     discounts,
     cancelled,
   };

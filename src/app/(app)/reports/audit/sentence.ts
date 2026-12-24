@@ -60,7 +60,7 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
   'bill.cancel': ({ subject, detail }) =>
     `Cancelled bill ${subject} of ${amount(detail.totalPaise)}`,
   'payment.refund': ({ subject, detail }) =>
-    `Gave back ${amount(detail.amountPaise)} (${modeOf(detail.mode)}), voucher ${subject}`,
+    `Refunded ${amount(detail.amountPaise)} (${modeOf(detail.mode)}), voucher ${subject}`,
   'payment.correct_mode': ({ subject, detail }) =>
     `Corrected ${amount(detail.amountPaise)} on receipt ${subject} from ${modeOf(detail.fromMode)} to ${modeOf(detail.mode)}`,
   'share_link.create': ({ subject }) => `Made a link to share bill ${subject}`,

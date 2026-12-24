@@ -1,0 +1,420 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import PrintBillPage from '@/app/(app)/bills/[id]/print/page';
+import InterimPage from '@/app/(app)/ipd/[id]/interim/page';
+import AdmittedPage from '@/app/(app)/ipd/page';
+import LabBillsPage from '@/app/(app)/lab/bills/page';
+import PharmacyBillsPage from '@/app/(app)/pharmacy/bills/page';
+import H1RegisterPage from '@/app/(app)/pharmacy/h1-register/page';
+import DayEndPage from '@/app/(app)/reports/day-end/page';
+import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
+import StatementPage from '@/app/(app)/statement/[patientId]/page';
+import type { Actor } from '@/auth/permissions';
+import { formatDateTime, formatDay } from '@/components/format';
+import type { Db } from '@/db/client';
+import { admissionCharges, admissions, bills, patients } from '@/db/schema';
+import { istDate } from '@/domain/dates';
+import {
+  addCharge,
+  admitPatient,
+  dischargeAndBill,
+  removeCharge,
+} from '@/services/admissions';
+import {
+  cancelBill,
+  createBill,
+  type CreateBillInput,
+  getBill,
+  recordPayment,
+} from '@/services/bills';
+import { createTestDb, type TestDb } from '../helpers/db';
+import {
+  makeActor,
+  makeBatch,
+  makeDoctor,
+  makeMedicine,
+  makePatient,
+  makeService,
+  updateSettings,
+} from '../helpers/fixtures';
+
+const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
+vi.mock('@/auth/session', () => session);
+const client = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock('@/db/client', () => client);
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<object>()),
+  useRouter: () => ({}),
+  usePathname: () => '/',
+}));
+
+let testDb: TestDb;
+let db: Db;
+let owner: Actor;
+let front: Actor;
+let pharm: Actor;
+let lab: Actor;
+let doctorId: number;
+let roomId: number;
+let testId: number;
+let medicineId: number;
+let patient: typeof patients.$inferSelect;
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  db = testDb.db;
+  client.getDb.mockResolvedValue(db);
+  await updateSettings(db, {
+    clinicName: 'Example Clinic',
+    pharmacyName: 'Example Pharmacy',
+    address: '12 Example Road, Pune',
+  });
+  owner = await makeActor(db, 'owner');
+  front = await makeActor(db, 'front_desk');
+  pharm = await makeActor(db, 'pharmacy');
+  lab = await makeActor(db, 'lab');
+  doctorId = (await makeDoctor(db, { name: 'Dr Stay' })).id;
+  const room = { name: 'Room, one day', dept: 'ipd', pricePaise: 150_000 } as const;
+  roomId = (await makeService(db, room)).id;
+  testId = (await makeService(db, { dept: 'lab', pricePaise: 30_000 })).id;
+  medicineId = (await makeMedicine(db, { scheduleH1: true })).id;
+  await makeBatch(db, { medicineId, createdBy: owner.id, qtyOnHand: 10_000 });
+});
+afterAll(() => testDb.close());
+beforeEach(async () => {
+  patient = await makePatient(db, { createdBy: front.id });
+});
+
+type Page = (props: {
+  params: Promise<{ id: string; patientId: string }>;
+  searchParams: Promise<Record<string, string>>;
+}) => Promise<ReactElement>;
+
+/** The page as this person gets it. */
+async function htmlOf(page: Page, actor: Actor, id: number | null = null, query = {}) {
+  session.requireUser.mockResolvedValue(actor);
+  const params = Promise.resolve({ id: String(id), patientId: String(id) });
+  const html = renderToStaticMarkup(
+    await page({ params, searchParams: Promise.resolve(query) })
+  );
+  return html.replaceAll('&#x27;', "'");
+}
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+/** The cells of each row of the table with this caption, its headings first. */
+const rowsOf = (html: string, caption: string) =>
+  (html.split(`>${caption}</caption>`)[1] ?? '')
+    .split('</table>')[0]!
+    .split('</tr>')
+    .slice(0, -1)
+    .map((row) =>
+      row
+        .split(/<\/t[hd]>/)
+        .slice(0, -1)
+        .map((cell) => textOf(cell).trim())
+    );
+
+const bill = (actor: Actor, input: Partial<CreateBillInput>) =>
+  createBill(db, actor, {
+    requestId: randomUUID(),
+    type: 'opd',
+    patientId: patient.id,
+    lines: [{ kind: 'consultation', doctorId, visitType: 'new' }],
+    discountPaise: 0,
+    payments: [],
+    ...input,
+  });
+/** At Rs 10 a unit. */
+const sale = (input: Partial<CreateBillInput> = {}) =>
+  bill(pharm, {
+    type: 'pharmacy',
+    doctorId,
+    lines: [{ kind: 'medicine', medicineId, qty: 5 }],
+    ...input,
+  });
+const admit = async () =>
+  (await admitPatient(db, front, { patientId: patient.id, doctorId })).admissionId;
+/** A room for this day. */
+async function roomOn(admissionId: number, chargedOn: string) {
+  const { chargeId } = await addCharge(db, front, {
+    admissionId,
+    serviceId: roomId,
+    qty: 1,
+  });
+  await db
+    .update(admissionCharges)
+    .set({ chargedOn })
+    .where(eq(admissionCharges.id, chargeId));
+  return chargeId;
+}
+const deposit = (admissionId: number, amountPaise: number) =>
+  recordPayment(db, front, {
+    requestId: randomUUID(),
+    admissionId,
+    mode: 'cash',
+    amountPaise,
+  });
+const discharge = (admissionId: number) =>
+  dischargeAndBill(db, front, {
+    requestId: randomUUID(),
+    admissionId,
+    discountPaise: 0,
+    payments: [],
+  });
+const datesOn = async (billId: number) =>
+  (await getBill(db, front, billId)).items.map((item) => item.date);
+
+// Papers
+
+test('a final bill says when the stay was, and the day of every line', async () => {
+  const admissionId = await admit();
+  const admittedAt = new Date('2026-12-20T03:30:00Z');
+  await db.update(admissions).set({ admittedAt }).where(eq(admissions.id, admissionId));
+  for (const day of ['2026-12-20', '2026-12-21', '2026-12-22']) {
+    await roomOn(admissionId, day);
+  }
+  const wrong = await roomOn(admissionId, '2026-12-19');
+  await removeCharge(db, front, { chargeId: wrong, reason: 'Twice' });
+  const { billId: saleId } = await sale({ onIpdAccount: true });
+  const soldAt = new Date('2026-12-21T20:00:00Z');
+  await db.update(bills).set({ createdAt: soldAt }).where(eq(bills.id, saleId));
+  const { billId } = await discharge(admissionId);
+
+  // The medicines were sold after midnight in India.
+  const days = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-22'];
+  expect(await datesOn(billId)).toEqual(days);
+  const [stay] = await db.select().from(admissions).where(eq(admissions.id, admissionId));
+  const html = await htmlOf(PrintBillPage, front, billId);
+  const text = textOf(html);
+  expect(text).toContain(`Admission no. ${stay!.ipNo}`);
+  expect(text).toContain('Admitted on 20 Dec 2026, 9:00 am');
+  expect(text).toContain(`Discharged on ${formatDateTime(stay!.dischargedAt!)}`);
+  for (const day of ['20 Dec 2026', '21 Dec 2026', '22 Dec 2026']) {
+    expect(text).toContain(`Room, one day ${day} 1 ₹1,500`);
+  }
+
+  // After it is cancelled the charges change, but not what this bill was for.
+  await cancelBill(db, owner, { billId, reason: 'Charge missing' });
+  const [first] = await db
+    .select()
+    .from(admissionCharges)
+    .where(
+      and(
+        eq(admissionCharges.admissionId, admissionId),
+        eq(admissionCharges.chargedOn, '2026-12-20')
+      )
+    );
+  await removeCharge(db, front, { chargeId: first!.id, reason: 'Came at night' });
+  await roomOn(admissionId, '2026-12-23');
+  const again = await discharge(admissionId);
+  expect(await datesOn(billId)).toEqual(days);
+  expect(textOf(await htmlOf(PrintBillPage, front, billId))).not.toContain(
+    'Discharged on'
+  );
+  expect(await datesOn(again.billId)).toEqual([
+    ...['2026-12-21', '2026-12-22', '2026-12-23'],
+    '2026-12-22',
+  ]);
+
+  // Lines that are not those of the charges get no day rather than a wrong one.
+  await db
+    .update(admissionCharges)
+    .set({ qty: 2 })
+    .where(eq(admissionCharges.admissionId, admissionId));
+  expect(await datesOn(again.billId)).toEqual([null, null, null, '2026-12-22']);
+});
+
+/** What a browser repeats on every sheet, and what it keeps together at the end. */
+function sheetsOf(html: string) {
+  const paper = html.slice(html.indexOf('data-paper'));
+  const end = paper.indexOf('</thead>');
+  const [, closing = ''] = paper.slice(end).split('class="break-inside-avoid"');
+  return { head: textOf(paper.slice(0, end)), closing: textOf(closing) };
+}
+
+test('every sheet says whose it is, and the last words stand with the total', async () => {
+  const admissionId = await admit();
+  await roomOn(admissionId, istDate());
+  await deposit(admissionId, 100_000);
+  const [stay] = await db.select().from(admissions).where(eq(admissions.id, admissionId));
+
+  const interim = sheetsOf(await htmlOf(InterimPage, front, admissionId));
+  const who = `${patient.name} ${patient.uhid}`;
+  expect(interim.head).toContain(`${who} Interim bill, ${stay!.ipNo}`);
+  expect(interim.closing).toContain('Total so far ₹1,500');
+  expect(interim.closing).toContain('This is not the final bill.');
+  // For Safari, which does not repeat the head.
+  expect(interim.closing).toContain(
+    `${patient.name}, ${patient.uhid}, Interim bill, ${stay!.ipNo}`
+  );
+
+  const { billId, billNo } = await discharge(admissionId);
+  const final = sheetsOf(await htmlOf(PrintBillPage, front, billId));
+  expect(final.head).toContain(`${who} Bill ${billNo}`);
+  expect(final.closing).toContain('Total ₹1,500');
+  expect(final.closing).toContain('Billed by');
+
+  const statement = sheetsOf(await htmlOf(StatementPage, front, patient.id));
+  expect(statement.head).toContain(`${who} Patient statement`);
+  expect(statement.closing).toContain('Total due ₹500');
+  expect(statement.closing).toContain('Prepared by');
+});
+
+test('beside a stay the total of a statement is only about finished bills', async () => {
+  const textNow = async () => textOf(await htmlOf(StatementPage, front, patient.id));
+  // Nobody owes anything, and nobody is admitted.
+  expect(await textNow()).toContain('Total due ₹0');
+
+  const admissionId = await admit();
+  await roomOn(admissionId, istDate());
+  await deposit(admissionId, 100_000);
+  const before = await textNow();
+  expect(before).not.toContain('Total due');
+  expect(before).not.toContain('Paid');
+  expect(before).toContain('Not yet billed. Charges so far');
+  expect(before).toContain('To pay so far ₹500');
+
+  await bill(front, { payments: [{ mode: 'cash', amountPaise: 20_000 }] });
+  const after = await textNow();
+  expect(after).toContain('Total of finished bills OPD ₹500');
+  expect(after).toContain('Due on finished bills ₹300');
+  expect(after).toContain('so not in the total above');
+  expect(after).not.toContain('Total due');
+});
+
+test('the Schedule H1 register names the pharmacy, and where the doctors are', async () => {
+  const typed = 'Dr A. Outside, 4 Long Lane, behind the old market, Pune 411002';
+  const own = await sale();
+  const outside = await sale({ doctorId: undefined, prescriberName: typed });
+  const caption = 'Schedule H1 medicines sold, oldest first';
+  const register = () => htmlOf(H1RegisterPage, pharm);
+  const headOf = (html: string) => textOf(html.split('hidden print:block')[1]!);
+  const without = await register();
+  expect(headOf(without)).toContain(
+    `Example Pharmacy Example Clinic, 12 Example Road, Pune ${caption}`
+  );
+  await updateSettings(db, { drugLicenceNo: 'MH-PZ-20B-1' });
+  expect(headOf(await register())).toContain('Pune Drug licence no. MH-PZ-20B-1 ');
+
+  const prescribers = new Map(
+    rowsOf(without, caption).map((cells) => [cells[0]!.split(' ')[0], cells[2]])
+  );
+  expect(prescribers.get(own.billNo)).toBe('Dr Stay at this clinic');
+  expect(prescribers.get(outside.billNo)).toBe(typed);
+});
+
+// Lists and reports
+
+test('the bills of the pharmacy and the lab are listed in the same way', async () => {
+  const sold = await sale();
+  const tested = await bill(lab, {
+    type: 'lab',
+    lines: [{ kind: 'lab_test', serviceId: testId }],
+    payments: [{ mode: 'cash', amountPaise: 10_000 }],
+  });
+  const headings = ['Bill', 'Patient', 'Status', 'Total', 'Balance'];
+  const today = formatDay(istDate());
+  for (const [page, actor, name, { billNo }, status, money] of [
+    [PharmacyBillsPage, pharm, 'Pharmacy', sold, 'Unpaid', ['₹50', '₹50']],
+    [
+      ...([LabBillsPage, lab, 'Lab', tested] as const),
+      ...(['Waiting for sample Part paid', ['₹300', '₹200']] as const),
+    ],
+  ] as const) {
+    const [head, newest] = rowsOf(
+      await htmlOf(page, actor),
+      `${name} bills, newest first`
+    );
+    expect(head).toEqual(headings);
+    expect(newest![0]).toContain(`${billNo} ${today}`);
+    expect(newest!.slice(1)).toEqual([
+      `${patient.name} ${patient.uhid}`,
+      ...[status, ...money],
+    ]);
+  }
+});
+
+test('the list of admitted patients has no column that is empty for all', async () => {
+  const headings = async () =>
+    rowsOf(await htmlOf(AdmittedPage, front), 'Admitted patients')[0]!;
+  await db.delete(admissionCharges);
+  await db.update(admissions).set({ status: 'discharged' });
+  const admissionId = await admit();
+  await roomOn(admissionId, istDate());
+  expect((await headings()).slice(-2)).toEqual(['Total', 'To pay']);
+  await deposit(admissionId, 200_000);
+  expect((await headings()).slice(-2)).toEqual(['Total', 'Deposit left']);
+  // Without the money, as before.
+  const [head] = rowsOf(await htmlOf(AdmittedPage, pharm), 'Admitted patients');
+  expect(head).toEqual(['Patient', 'Room or bed', 'Doctor', 'Admitted']);
+});
+
+test('the day-end collection says what the value of IPD leaves out', async () => {
+  const ipd = async () => {
+    const html = await htmlOf(DayEndPage, front);
+    const rows = rowsOf(html, 'Bills made on this day by department');
+    return rows.find(([name]) => name!.startsWith('IPD'))!;
+  };
+  // Earlier tests made final bills too.
+  await db.update(bills).set({ createdAt: new Date('2026-01-01') });
+  const plain = await admit();
+  await roomOn(plain, istDate());
+  await discharge(plain);
+  expect(await ipd()).toEqual(['IPD', '1', '₹0', '₹1,500']);
+
+  const admissionId = await admit();
+  await roomOn(admissionId, istDate());
+  await sale({ onIpdAccount: true });
+  await discharge(admissionId);
+  expect(await ipd()).toEqual([
+    'IPD Without ₹50 of pharmacy and lab bills, which count on the day they were made',
+    ...['2', '₹0', '₹3,000'],
+  ]);
+});
+
+test('the reports say on paper whose they are', async () => {
+  for (const [page, title] of [
+    [DayEndPage, 'Day-end collection'],
+    [DoctorsReportPage, "Doctors' share"],
+  ] as const) {
+    const html = await htmlOf(page, owner);
+    expect(html).toContain(title);
+    expect(html).toMatch(/hidden print:block"><p[^>]*>Example Clinic</);
+  }
+  expect(textOf(await htmlOf(DayEndPage, front))).toContain(`Taken by ${front.name}`);
+});
+
+test('no bill or receipt number can go over two lines', async () => {
+  const admissionId = await admit();
+  await roomOn(admissionId, istDate());
+  await deposit(admissionId, 100_000);
+  await sale({ onIpdAccount: true });
+  const interim = await htmlOf(InterimPage, front, admissionId);
+  const { billId } = await discharge(admissionId);
+  const pages = [
+    interim,
+    await htmlOf(PrintBillPage, front, billId),
+    await htmlOf(StatementPage, front, patient.id),
+    await htmlOf(DayEndPage, owner),
+  ];
+  for (const html of pages) {
+    // The numbers in the text, each with the classes of all that is around it.
+    const paper = html.slice(html.indexOf('id="content"'));
+    const open: string[] = [];
+    const loose: string[] = [];
+    let count = 0;
+    for (const [part, close, tag, text] of paper.matchAll(/<(\/?)(\w+)[^>]*>|([^<]+)/g)) {
+      if (tag) {
+        if (close) open.pop();
+        else if (!part.endsWith('/>')) open.push(part);
+      } else if (/[A-Z]+\/\d\d-\d\d\/\d+/.test(text!)) {
+        count += 1;
+        if (!open.some((outer) => outer.includes('whitespace-nowrap'))) loose.push(text!);
+      }
+    }
+    expect(count).toBeGreaterThan(1);
+    expect(loose).toEqual([]);
+  }
+});

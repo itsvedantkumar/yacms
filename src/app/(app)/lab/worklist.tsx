@@ -85,7 +85,7 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
                   {tests.join(', ')}
                   <div className="text-small text-quiet">
                     {referredBy && <div>Referred by {referredBy}</div>}
-                    <span className="inline-block">{billNo},</span>{' '}
+                    <span className="whitespace-nowrap">{billNo},</span>{' '}
                     <span className="inline-block">{formatDateTime(createdAt)}</span>
                   </div>
                 </>

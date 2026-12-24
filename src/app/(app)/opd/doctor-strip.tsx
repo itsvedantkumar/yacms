@@ -70,8 +70,8 @@ function AwayAction({ doctor, date }: { doctor: OpdDoctor; date: string }) {
     <ConfirmDialog
       key={doctorId}
       trigger="Mark doctor away"
-      triggerVariant="quiet"
-      triggerClassName="shrink-0 max-md:self-start md:-mr-3"
+      triggerVariant="secondary"
+      triggerClassName="shrink-0 max-md:self-start"
       title={`${name} is away?`}
       confirmLabel="Yes, doctor is away"
       action={changeDoctorAway}

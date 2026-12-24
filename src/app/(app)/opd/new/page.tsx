@@ -12,7 +12,7 @@ import { getPatient } from '@/services/patients';
 import { VisitBooked } from './visit-booked';
 import { VisitForm } from './visit-form';
 
-export const metadata: Metadata = { title: 'New OPD visit' };
+export const metadata: Metadata = { title: 'New visit' };
 
 /**
  * `patient` starts the form with this patient; `booked` shows a visit just made, or
@@ -38,7 +38,7 @@ export default async function NewVisitPage({ searchParams }: Props) {
   const services = await listServices(db, actor, 'opd', { activeOnly: true });
   const { today, asOf, doctors } = await openSittings(db, actor);
   return (
-    <Page title="New OPD visit" back={{ href: '/opd', label: 'Back to OPD' }} flush>
+    <Page title="New visit" back={{ href: '/opd', label: 'Back to OPD' }} flush>
       <VisitForm
         key={formKey(params)}
         today={today}

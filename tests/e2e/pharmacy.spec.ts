@@ -254,13 +254,20 @@ test('a Schedule H1 medicine asks who prescribed it and is in the register', asy
   );
   await expect(doctor).toBeFocused();
   await doctor.selectOption('Another doctor');
-  await page.getByLabel("Doctor's name").fill('Dr A. Outside');
+  await page.getByRole('button', { name: 'Make bill for ₹30' }).click();
+  // The law wants both in the register, and both have room.
+  const outside = page.getByLabel("Doctor's name and address");
+  await expect(outside).toBeFocused();
+  await expect(outside).toHaveAccessibleDescription(/type the name and address/);
+  const address =
+    'Second Floor, Shanti Shopping Complex, near the Old Railway Station, Subhash Road, Dharampeth, Nagpur 440010';
+  await outside.fill(`Dr A. Outside, ${address}`);
   await page.getByRole('button', { name: 'Make bill for ₹30' }).click();
   await expect(page.getByRole('heading', { name: /^Bill PH\// })).toBeVisible();
 
   await page.goto('/pharmacy/h1-register');
   const row = page.getByRole('row', { name: patient });
-  await expect(row).toContainText('Dr A. Outside');
+  await expect(row).toContainText(`Dr A. Outside, ${address}`);
   await expect(row).toContainText('3 tablets');
   await expectNoSidewaysScroll(page);
 });

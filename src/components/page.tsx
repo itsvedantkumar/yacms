@@ -6,7 +6,7 @@ import { MenuPlace } from './menu-place';
 
 type Props = {
   /**
-   * The screen's one job, such as "New OPD visit", or the name of its menu entry: "OPD".
+   * The screen's one job, such as "New visit", or the name of its menu entry: "OPD".
    * Cut off where the header begins, but never on a phone.
    */
   title: string;

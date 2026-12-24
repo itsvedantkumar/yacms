@@ -43,9 +43,9 @@ To confirm: accountant.
 ## Schedule H1 register (to confirm: pharmacist)
 
 - A medicine is in the register only if it is marked Schedule H1. Mark each one correctly.
-- A sale needs a prescriber (a clinic doctor or a typed name).
+- A sale needs a prescriber: a clinic doctor, or the typed name and address of another one. The app cannot tell whether the address was left out.
 - The pharmacy can change the mark itself. The register follows the mark on the day of the sale, and every change of it is in the audit log.
-- The register shows date, bill, patient and patient ID, prescriber, medicine, batch and quantity; cancelled sales stay in it. Whether it needs more (for example addresses, or a written register) and how long to keep it: to confirm.
+- The register shows date, bill, patient and patient ID, prescriber, medicine, batch and quantity; cancelled sales stay in it. A doctor of the clinic is marked "at this clinic", whose address is printed at the top. Whether it needs more (for example the patient's address, or a written register) and how long to keep it: to confirm.
 
 ## Record keeping (to confirm: accountant and clinic)
 

@@ -12,8 +12,8 @@ import { useForm } from './use-form';
 type Props<Input> = {
   /** The button that opens the dialog. */
   trigger: string;
-  /** `quiet` where it repeats down a list. */
-  triggerVariant?: 'danger' | 'quiet';
+  /** `quiet` where it repeats down a list, `secondary` where nothing is taken away. */
+  triggerVariant?: 'danger' | 'secondary' | 'quiet';
   triggerClassName?: string;
   title: string;
   confirmLabel: string;

@@ -24,3 +24,4 @@ export {
 } from './bills/insert';
 export { lockAdmission, lockPatient } from './bills/locks';
 export { depositBalance, type PaymentInput, type PaymentMode } from './bills/money';
+export { loadSeller } from './bills/views';

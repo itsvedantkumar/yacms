@@ -73,7 +73,7 @@ export default async function DoctorsPage() {
 | Form                     | `<Page width="form">`: `Panel`s, and the main button below them                                    |
 | Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                                        |
 | Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane (`paneFirst`: above it on a phone) |
-| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet` (`document.tsx`)                         |
+| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet about` (`document.tsx`)                   |
 | Message                  | `MessagePage`                                                                                      |
 
 - Other `Page` props: `subtitle`, `badge`, `tabs`, `actions` for this screen's own buttons, and `menu` for the menu entry to mark where the address does not start with it (a bill's type). Without `flush` the blocks get their margin and gap.
@@ -89,7 +89,7 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 
 - `useForm(action, { getInput })`, with `useRequestId()` for `createBill`, discharge, payment, refund and stock in. The action is an `authedAction` in `actions.ts` beside the page; schema parts are in `src/domain/form-schemas.ts`. End with `redirect()`, or `refresh()` from `next/cache`.
 - Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (`selectOnPhone` for doctors), `MoneyInput` (holds text; `typedPaise` and `moneyText` in `money-text.ts`). Mark what may stay empty with `optional`. No `required` attribute. Short boxes stand two in a row in a `FieldGrid`. A passing message goes in `status`, beside the label, where nothing moves for it.
-- `FormError` and `SubmitButton` end a form: in the pane where there is a total, else below the cards. `sticky` keeps the button in reach on a phone, except where an amount must be seen first (discharge).
+- `FormError` and `SubmitButton` end a form: in the pane where there is a total, else below the cards. `sticky` keeps the button in reach on a phone, except where an amount must be seen first (discharge). Where it takes money it gets the `payments` of the input, and shows the amount and mode above itself there.
 - `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
 - An existing bill beside something is `BillPane` (`src/app/(app)/bills/bill-pane.tsx`), so it looks the same everywhere. A label with an amount is `AmountLine`.
 - Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.

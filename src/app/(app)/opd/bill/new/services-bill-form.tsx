@@ -40,6 +40,7 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
     toBillLines(lines.map((line) => line.paise)),
     discount.amount
   );
+  const paid = paymentsInput(payments, bill.totalPaise);
   const form = useForm(makeServicesBill, {
     getInput: () => ({
       requestId,
@@ -47,7 +48,7 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
       lines: lines.map((line) => line.input),
       discount: discount.amount,
       discountReason: discount.reason,
-      payments: paymentsInput(payments, bill.totalPaise),
+      payments: paid,
     }),
   });
   // About the items as a whole: there are none, or the doctor is missing.
@@ -77,7 +78,7 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
               />
             )}
             <FormError state={form.state} />
-            <SubmitButton isPending={form.isPending} sticky>
+            <SubmitButton isPending={form.isPending} sticky payments={paid}>
               {bill.totalPaise > 0
                 ? `Make bill for ${formatINR(bill.totalPaise)}`
                 : 'Make bill'}
@@ -87,7 +88,7 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
       >
         <p className="text-quiet">
           For services only, such as a dressing or an injection. To see a doctor, make a
-          new OPD visit.
+          new visit.
         </p>
         <Panel>
           <PatientPicker

@@ -5,12 +5,13 @@ import { formatDay, formatTime } from '@/components/format';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { PatientLines } from '@/components/patients/patient-hit';
-import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
+import { BillStatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
 import { dayLabel } from '../day-label';
 import { opdHref } from '../opd-href';
+import { FeeBadge } from '../visit-facts';
 
 /** The token, to tell or hand to the patient, and what comes next. */
 export function VisitBooked({
@@ -44,12 +45,15 @@ export function VisitBooked({
             {bill ? (
               <>
                 <BillStatusBadge bill={bill} />
-                <Link href={`/bills/${bill.id}`} className={linkClass}>
+                <Link
+                  href={`/bills/${bill.id}`}
+                  className={`${linkClass} whitespace-nowrap`}
+                >
                   {bill.billNo}
                 </Link>
               </>
             ) : (
-              <StatusBadge tone="warn">Fee not collected</StatusBadge>
+              <FeeBadge feePaise={visit.feePaise} />
             )}
           </p>
         </div>
@@ -75,9 +79,10 @@ export function VisitBooked({
               <ShareButtons billId={bill.id} hasPhone={patient.phone !== null} />
             </>
           )}
-          {!bill && !movedFrom && (
+          {!bill && !movedFrom && visit.feePaise > 0 && (
             <LinkButton
               href={opdHref({ date: visit.date, doctor: doctor.id, visit: visit.id })}
+              variant="primary"
             >
               Collect fee
             </LinkButton>

@@ -14,6 +14,7 @@ import { Page } from '@/components/page';
 import { RefundButton } from '@/components/payments/money-dialogs';
 import { PaymentModeCell } from '@/components/payments/payment-mode-cell';
 import { Split } from '@/components/split';
+import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { type BillView, getBill } from '@/services/bills';
@@ -98,7 +99,11 @@ function BillNotice({ view, mayReverse }: { view: BillView; mayReverse: boolean 
     );
   }
   if (bill.onIpdAccount) {
-    return <Notice>On IPD account {ipNo}. It is paid at discharge.</Notice>;
+    return (
+      <Notice>
+        On IPD account <WholeNumbers>{ipNo!}</WholeNumbers>. It is paid at discharge.
+      </Notice>
+    );
   }
   if (bill.balancePaise < 0 && !mayReverse) {
     return <Notice>Only the owner can give the money back.</Notice>;
@@ -186,7 +191,7 @@ function Items({ items }: Pick<BillView, 'items'>) {
                 item.description
               ) : (
                 <Link href={`/bills/${item.linkedBillId}`} className={linkClass}>
-                  {item.description}
+                  <WholeNumbers>{item.description}</WholeNumbers>
                 </Link>
               )}
               <div className="text-small font-normal text-quiet">

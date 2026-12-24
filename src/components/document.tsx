@@ -1,16 +1,74 @@
 import type { ReactNode } from 'react';
 import type { PatientSummary, Seller } from '@/services/bills/views';
 import { ageAndSex } from './format';
+import { WholeNumbers } from './whole-numbers';
 
-/** One column as wide as A5 paper. Everything is black on white, for any printer. */
-export function PaperSheet({ children }: { children: ReactNode }) {
+/** Whose paper it is, and what: "Bill IPD/26-27/000001". */
+type About = { patient: PatientSummary; paper: string };
+type SheetProps = {
+  about?: About;
+  children: ReactNode;
+};
+
+/**
+ * One column as wide as A5 paper. Everything is black on white, for any printer. With
+ * `about`, every further sheet of a long paper says whose it is. Safari cannot do that:
+ * there the end of the paper says it, so give it to `PaperFooter` as well.
+ */
+export function PaperSheet({ about, children }: SheetProps) {
   return (
     <article
       data-paper
       className="relative mx-auto w-full max-w-paper border border-line bg-surface p-4 text-paper-body text-black md:p-8 print:border-0 print:p-0"
     >
-      {children}
+      {about ? <EverySheet about={about}>{children}</EverySheet> : children}
     </article>
+  );
+}
+
+/**
+ * Browsers repeat only the head of a table on every sheet, so on paper all of it stands in
+ * one. The first sheet has the full details: there the paper begins on top of that line.
+ */
+function EverySheet({ about, children }: Required<SheetProps>) {
+  const { patient, paper } = about;
+  return (
+    <table role="presentation" className="block w-full print:table print:table-fixed">
+      <thead aria-hidden="true" className="hidden print:table-header-group">
+        <tr>
+          <td>
+            <div className="h-8 text-paper-small">
+              <div className="flex gap-4 border-b border-paper-line pb-1 whitespace-nowrap">
+                <span className="truncate font-semibold">{patient.name}</span>
+                <span>{patient.uhid}</span>
+                <span className="ml-auto">{paper}</span>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </thead>
+      <tbody className="block print:table-row-group">
+        <tr className="block print:table-row">
+          <td className="block print:table-cell">
+            <div className="bg-surface print:relative print:-mt-8 print:print-exact">
+              {children}
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Beside the service and not below it, so that a stay of some days fits on one sheet. */
+export function PaperDay({ children }: { children: string }) {
+  return (
+    <>
+      {' '}
+      <span className="ml-1 inline-block text-paper-small text-paper-quiet">
+        {children}
+      </span>
+    </>
   );
 }
 
@@ -49,7 +107,13 @@ export function Facts({ facts }: { facts: (Fact | null | false)[] }) {
           fact && (
             <div key={fact.label} className="min-w-0">
               <dt className="text-paper-small text-paper-quiet">{fact.label}</dt>
-              <dd className="font-semibold wrap-break-word">{fact.value}</dd>
+              <dd className="font-semibold wrap-break-word">
+                {typeof fact.value === 'string' ? (
+                  <WholeNumbers>{fact.value}</WholeNumbers>
+                ) : (
+                  fact.value
+                )}
+              </dd>
             </div>
           )
       )}
@@ -65,11 +129,25 @@ export function patientFacts(patient: PatientSummary): Fact[] {
   ];
 }
 
-export function PaperFooter({ by, seller }: { by: string; seller: Seller }) {
+export function PaperFooter({
+  by,
+  seller,
+  about,
+}: {
+  by: string;
+  seller: Seller;
+  about?: About;
+}) {
   return (
     <footer className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-t border-black pt-3 text-paper-small">
       <p>{by}</p>
       <p className="whitespace-pre-line">{seller.footer}</p>
+      {about && (
+        <p aria-hidden="true" className="w-full wrap-anywhere safari-paper">
+          {about.patient.name}, {about.patient.uhid},{' '}
+          <WholeNumbers>{about.paper}</WholeNumbers>
+        </p>
+      )}
     </footer>
   );
 }

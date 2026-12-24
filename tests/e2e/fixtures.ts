@@ -139,10 +139,19 @@ export async function startAgain(page: Page, name: string): Promise<void> {
   await expect(question).toBeHidden();
 }
 
+/**
+ * Before leaving a form in which a patient was just chosen: it asks the server about them,
+ * and WebKit reports "Load failed" for a page that is left meanwhile. `networkidle` knows
+ * only the first load of a page.
+ */
+export async function patientIsChecked(page: Page): Promise<void> {
+  await expect(page.getByRole('button', { name: 'One moment…' })).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+}
+
 /** Opens a patient's page and there this job, such as "Admit". */
 export async function startFor(page: Page, patient: string, job: string): Promise<void> {
-  // WebKit reports "Load failed" for a page that is left while its parts still load.
-  await page.waitForLoadState('networkidle');
+  await patientIsChecked(page);
   await page.goto(`/patients?q=${encodeURIComponent(patient)}`);
   await main(page).getByRole('link', { name: patient }).click();
   await expect(page.getByRole('heading', { level: 1, name: patient })).toBeVisible();
