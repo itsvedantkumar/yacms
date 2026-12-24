@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test';
+import { formatINR } from '../../src/domain/money';
+import { expectWholeAmounts } from './checks';
 import { EXPIRED_TOKEN, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
@@ -22,6 +24,9 @@ test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
     'Amount is more than the balance due (₹1,000).'
   );
   await expect(amount).toBeFocused();
+  // Said once, at the box.
+  const refused = dialog.getByText('Amount is more than the balance due');
+  await expect(refused.filter({ visible: true })).toHaveCount(1);
   await amount.fill('400');
   const given = dialog.getByLabel('Cash given by patient');
   await given.fill('300');
@@ -208,6 +213,61 @@ test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded 
   await expect(paper).toContainText('One Thousand Rupees Only');
   await expect(paper).toContainText('Balance due₹600');
   await expectNoSidewaysScroll(patient);
+});
+
+test('a refund and a discount keep their minus on a small phone', async ({
+  openAs,
+  unique,
+}) => {
+  const owner = await openAs('owner');
+  await owner.setViewportSize({ width: 360, height: 740 });
+  await owner.goto('/opd/bill/new');
+  await owner.getByRole('button', { name: 'Register new patient' }).click();
+  const person = owner.getByRole('dialog', { name: 'Register new patient' });
+  await person.getByLabel('Name').fill(unique('Refunded'));
+  await person.getByText('Female', { exact: true }).click();
+  await person.getByLabel('Age in years').fill('34');
+  await person.getByRole('button', { name: 'Register patient' }).click();
+  await expect(person).toBeHidden();
+  await owner.getByRole('checkbox', { name: 'Dressing' }).check();
+  await owner.getByRole('button', { name: 'Add discount' }).click();
+  await owner.getByLabel('Discount (₹)').fill('40');
+  await owner.getByLabel('Reason for discount').fill('Staff family');
+  await owner.getByRole('button', { name: /^Make bill/ }).click();
+  await expect(owner.getByRole('heading', { name: /^Bill OPD\// })).toBeVisible();
+  const bill = owner.url();
+
+  await owner.getByRole('button', { name: 'Refund money' }).click();
+  const refund = owner.getByRole('dialog', { name: 'Refund money' });
+  const back = refund.getByLabel('Amount given back');
+  await back.fill('461');
+  await refund.getByLabel('Reason').fill('Charged too much');
+  await refund.getByRole('button', { name: 'Refund money' }).click();
+  await expect(back).toHaveAttribute('aria-invalid', 'true');
+  // Said once, at the box.
+  const refused = refund.getByText('Refund is more than the amount paid');
+  await expect(refused.filter({ visible: true })).toHaveCount(1);
+  await back.fill('120');
+  await refund.getByRole('button', { name: 'Refund money' }).click();
+  await expect(refund).toBeHidden();
+  await expect(amountOf(owner, 'Balance due')).toHaveText('₹120');
+  await expectWholeAmounts(owner);
+  await owner.getByRole('button', { name: 'Copy link' }).click();
+  const link = await owner.getByLabel('Link to this receipt').inputValue();
+
+  const patient = await openAs(null);
+  await patient.setViewportSize({ width: 360, height: 740 });
+  for (const [page, address] of [
+    [owner, `${bill}/print`],
+    [patient, link],
+  ] as const) {
+    await page.goto(address);
+    const paper = page.getByRole('article');
+    await expect(paper).toContainText(formatINR(-120_00));
+    await expect(paper).toContainText(formatINR(-40_00));
+    await expectWholeAmounts(page);
+    await expectNoSidewaysScroll(page);
+  }
 });
 
 test('WhatsApp opens with the link in the message', async ({ page, seeded }) => {

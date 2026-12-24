@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
-import { patients } from '@/db/schema';
+import { auditLog, patients } from '@/db/schema';
 import { ageLabel } from '@/domain/dates';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import {
@@ -99,6 +99,34 @@ describe('updatePatient', () => {
       birth: { dob: '1991-05-06' },
     });
     expect(exact).toMatchObject({ dob: '1991-05-06', dobEstimated: false });
+  });
+
+  test('is in the audit log with the changed fields, never with what they say', async () => {
+    const row = await createPatient(db, front, { ...asha, phone: '9811111112' });
+    const same = { ...asha, birth: undefined, patientId: row.id, phone: row.phone };
+    const logged = () =>
+      db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.entity, 'patient'), eq(auditLog.entityId, row.id)))
+        .orderBy(asc(auditLog.id));
+    // Only spaces, and the same date of birth.
+    await updatePatient(db, front, { ...same, name: ' Asha Rao ' });
+    await updatePatient(db, front, { ...same, birth: { years: 34 } });
+    expect(await logged()).toEqual([]);
+
+    // For someone else's receipt, and back again.
+    const other = { ...same, name: 'Binu Das', sex: 'male' as const };
+    await updatePatient(db, front, { ...other, birth: { years: 51 } });
+    await updatePatient(db, front, { ...same, birth: { years: 34 } });
+    await updatePatient(db, front, { ...same, phone: null, address: 'MG Road' });
+    const entry = { userId: front.id, action: 'patient.update' };
+    expect(await logged()).toMatchObject([
+      { ...entry, detail: { fields: ['name', 'sex', 'dob'] } },
+      { ...entry, detail: { fields: ['name', 'sex', 'dob'] } },
+      { ...entry, detail: { fields: ['phone', 'address'] } },
+    ]);
+    expect(JSON.stringify(await logged())).not.toMatch(/Binu|Asha|98111|MG Road/);
   });
 
   test('is for the front desk, and needs a patient that exists', async () => {

@@ -17,6 +17,7 @@ import {
 } from '@/services/bills';
 import {
   dues,
+  duesTotal,
   patientAdmissions,
   patientBalance,
   patientVisits,
@@ -191,8 +192,22 @@ describe('dues', () => {
   });
 
   test('is for the front desk and the owner', async () => {
-    await expect(dues(db, pharmacy)).rejects.toThrow(ForbiddenError);
-    await expect(dues(db, lab)).rejects.toThrow(ForbiddenError);
+    for (const actor of [pharmacy, lab]) {
+      await expect(dues(db, actor)).rejects.toThrow(ForbiddenError);
+      await expect(duesTotal(db, actor)).rejects.toThrow(ForbiddenError);
+    }
+  });
+
+  test('has a total of all bills, also when only the first are asked for', async () => {
+    const patient = await newPatient();
+    for (const paidPaise of [0, 10_000, 45_000, 50_000]) {
+      await opdBill(patient.id, paidPaise);
+    }
+    const all = await dues(db, front);
+    expect(all.length).toBeGreaterThan(3);
+    const paise = all.reduce((sum, bill) => sum + bill.balancePaise, 0);
+    expect(await duesTotal(db, front)).toEqual({ count: all.length, paise });
+    expect(await dues(db, front, { limit: 2 })).toEqual(all.slice(0, 2));
   });
 });
 

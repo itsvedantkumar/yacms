@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
@@ -9,6 +10,26 @@ import {
   test,
   USERS,
 } from './fixtures';
+
+/** The owner adds a lab login, whose temporary password this returns. */
+async function addStaff(owner: Page, fullName: string, username: string) {
+  await owner.goto('/settings/staff');
+  await owner.getByRole('button', { name: 'Add staff' }).click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Full name').fill(fullName);
+  await dialog.getByLabel('Username').fill(username);
+  await dialog.getByText('Lab: lab bills').click();
+  await dialog.getByRole('button', { name: 'Add staff' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
+  return dialog.locator('dd').last().innerText();
+}
+
+async function sendLogin(page: Page, username: string, password: string) {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
 
 test('a wrong password is refused with one message', async ({ page }) => {
   await page.goto('/login');
@@ -221,23 +242,15 @@ test('a temporary password opens nothing until it is replaced', async ({
   unique,
 }) => {
   test.slow();
-  const owner = await openAs('owner');
-  await owner.goto('/settings/staff');
-  await owner.getByRole('button', { name: 'Add staff' }).click();
-  const dialog = owner.getByRole('dialog');
-  await dialog.getByLabel('Full name').fill(unique('Tara Example'));
   const username = unique('tara').toLowerCase().replaceAll(' ', '');
-  await dialog.getByLabel('Username').fill(username);
-  await dialog.getByText('Lab: lab bills').click();
-  await dialog.getByRole('button', { name: 'Add staff' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
-  const password = await dialog.locator('dd').last().innerText();
+  const password = await addStaff(
+    await openAs('owner'),
+    unique('Tara Example'),
+    username
+  );
 
   const page = await openAs(null);
-  await page.goto('/login');
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await sendLogin(page, username, password);
   await expect(page).toHaveURL('/choose-password');
   for (const path of ['/', '/lab', '/not-allowed', '/change-password']) {
     await page.goto(path);
@@ -257,6 +270,42 @@ test('a temporary password opens nothing until it is replaced', async ({
   await page.getByLabel('New password again', { exact: true }).fill('my own secret 1');
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+});
+
+test('strangers who guess cannot keep someone out of a browser they have used', async ({
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  const username = unique('nila').toLowerCase().replaceAll(' ', '');
+  const password = await addStaff(
+    await openAs('owner'),
+    unique('Nila Example'),
+    username
+  );
+  /** As from another place: the address that a hosting service passes on. */
+  const moveTo = (page: Page, place: string) =>
+    page.setExtraHTTPHeaders({ 'x-real-ip': `${place} of ${username}` });
+
+  const phone = await openAs(null);
+  await moveTo(phone, 'clinic');
+  await sendLogin(phone, username, password);
+  await expect(phone).toHaveURL('/choose-password');
+  await phone.getByRole('button', { name: 'Sign out' }).click();
+  await expect(phone).toHaveURL(/\/login$/);
+
+  const stranger = await openAs(null);
+  await moveTo(stranger, 'far away');
+  for (let i = 0; i < 5; i++) {
+    await sendLogin(stranger, username, 'a wrong guess');
+    await expect(stranger.getByText('Wrong username or password.')).toBeVisible();
+  }
+  await sendLogin(stranger, username, password);
+  await expect(stranger.getByText('Too many wrong tries.')).toBeVisible();
+
+  await moveTo(phone, 'mobile data');
+  await sendLogin(phone, username, password);
+  await expect(phone).toHaveURL('/choose-password');
 });
 
 test('the pharmacy may not open an OPD bill', async ({ openAs, seeded }) => {

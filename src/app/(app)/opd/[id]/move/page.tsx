@@ -21,6 +21,7 @@ export default async function MoveVisitPage({ params }: Props) {
     sittingsToMoveTo(await getDb(), actor, { appointmentId })
   );
   if (visit.status === 'cancelled') redirect(`/opd?date=${visit.date}`);
+  if (visit.date < today) redirect(`/opd?visit=${appointmentId}`);
   const { doctor, date, startTime, tokenNo, patient, bill } = visit;
   return (
     <Page

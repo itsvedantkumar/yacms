@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { dayParam } from '@/components/date-filter';
+import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
@@ -23,7 +24,8 @@ type Props = {
 
 export default async function NewVisitPage({ searchParams }: Props) {
   const actor = await requirePermission('appointment.manage');
-  const { patient, booked, movedFrom } = await searchParams;
+  const params = await searchParams;
+  const { patient, booked, movedFrom } = params;
   const db = await getDb();
 
   if (booked) {
@@ -38,6 +40,7 @@ export default async function NewVisitPage({ searchParams }: Props) {
   return (
     <Page title="New OPD visit" back={{ href: '/opd', label: 'Back to OPD' }} flush>
       <VisitForm
+        key={formKey(params)}
         today={today}
         openedAt={asOf.toISOString()}
         doctors={doctors}

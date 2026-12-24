@@ -14,7 +14,7 @@ Who owns what, and how each part fails:
 |---|---|---|
 | Postgres (Neon) | The only source of truth: every patient, bill, payment, stock count | First request after idle takes up to a few seconds (wake-up). Unreachable: the screen shows `Something went wrong. Nothing was saved. Please try again.`; every write is one transaction, so nothing is half-saved; no automatic retry (a retry could double-charge; `requestId` makes a manual retry safe). Restore: from the database provider's backups |
 | Vercel functions | Page rendering, server actions, login checks | Deploy failure: the previous deployment keeps serving, Vercel emails the project owner. Outage: staff cannot use the app; there is no offline mode |
-| Browser | Nothing durable: no data is kept in the browser beyond the session cookie | A closed tab or expired login loses only the unsent form |
+| Browser | Nothing durable: no data is kept in the browser beyond the session cookie and the device cookie | A closed tab or expired login loses only the unsent form |
 | WhatsApp (`wa.me`) | Nothing: it only opens a chat with a prefilled message | WhatsApp not installed or not signed in on that computer: the share page still shows "Copy link" and Print |
 | GitHub Actions | CI and the 6-hourly uptime check | CI down: no merge (merge only on green). Uptime job late or skipped: a gap in monitoring only |
 | Secrets | `DATABASE_URL*` (Vercel env, set by the Neon integration), `HEALTH_KEY` and `DEMO_PW_*` (Vercel env, GitHub secret for the health key) | Rotation: set the new value on Vercel and GitHub, redeploy |
@@ -42,6 +42,8 @@ Who owns what, and how each part fails:
 - Required: name, sex, age. Optional: phone (10 digits starting 6 to 9), address, guardian name. Age is typed as years (0 to 120) plus optional months; stored as `dob` with `dob_estimated = true`, or an exact date of birth can be typed instead.
 - Patient ID: `<uhid_prefix>-<6 digits>` from sequence `patient_uhid_seq`, e.g. `PT-000001`. Never reused, never edited.
 - Before saving a new patient with a phone number already on file, the form lists those patients ("Already registered? Pick one") with a "No, register as new" button.
+- Changing the details of a patient changes them on every bill and receipt printed from then on, so each change is in the audit log.
+- "New visit", "New sale", "New lab bill" and "Register" in the header always open an empty form, also from that same form with someone in it. When something was typed there, they ask first (`Start again? What you typed is lost.`). A form that takes a patient or a medicine from the address starts again when the address changes.
 - Search: 2 to 60 characters; digits only matches phone prefix or the numeric part of the ID; text starting with the prefix matches the ID exactly; anything else is a case-insensitive name contains-match (`%` and `_` escaped); 20 results, by name.
 
 **Doctors and OPD**
@@ -49,9 +51,10 @@ Who owns what, and how each part fails:
 - A sitting is one weekly OPD session of a doctor: weekday, start time, end time, maximum patients. A doctor can have several a day. "Doctor away" marks one whole date as closed for a doctor.
 - Open sittings for a doctor and date: active sittings on that weekday, doctor not away, booked count below the maximum, date from today to today + 30 days. Today's sittings stay open until midnight. Full or closed sittings are listed greyed with the reason ("Full 20/20", "Doctor away") and cannot be chosen.
 - Booking gives the next token number for that sitting and date (starts at 1; cancelled tokens are not reused). A patient cannot be booked twice in the same sitting and date.
-- Visit type is `follow_up` when the patient's latest non-cancelled appointment of type `new` with the same doctor is dated within the doctor's follow-up window before the visit date, else `new`; staff can switch it. The fee follows the type. A Rs 0 follow-up still makes a bill (the token slip).
+- Visit type is `follow_up` when the patient's latest non-cancelled appointment of type `new` with the same doctor is dated within the doctor's follow-up window before the visit date, else `new`; staff can switch it, and a follow-up booked outside the window is in the audit log. The fee follows the type. A Rs 0 follow-up still makes a bill (the token slip).
 - "Book and collect fee" (default for today) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button.
 - OPD bill lines: the consultation, services from the OPD price list, and "Other item" (free text + amount).
+- A visit can be moved until its day (India time) is over, not later: it may have been used, and its bill would then pay for a second one. Someone who did not come gets a new visit, and the owner refunds the old bill or the desk gives a discount with a reason.
 
 **IPD**
 - Admit: patient, admitting doctor, room / bed (free text), attendant name and phone. One open admission per patient. Gets an `ADM` number.
@@ -66,7 +69,7 @@ Who owns what, and how each part fails:
 - Stock comes in as a batch: batch number, expiry (month and year, stored as the last day of that month), units per pack, pack MRP, packs received, supplier. Stock is counted in units.
 - A sale line is a medicine and a quantity in units. The server picks batches earliest-expiry-first among non-expired batches with stock, splitting across batches into several bill lines when needed. Not enough stock: `Only N <unit> of <name> in stock.` Expired batches are never sold.
 - Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor or typed name).
-- Pay at the counter, or tick "Put on IPD account" (offered only when the patient is currently admitted).
+- Pay at the counter, or put it on the IPD account (offered only when the patient is currently admitted, and then ticked already).
 - Stock adjustment (damage, count correction, expiry write-off) needs a reason and is logged. Cancelling a pharmacy bill returns its stock.
 - Pharmacy home shows "Running low" (total on hand at or below reorder level) and "Expired or expiring soon" (batches expired or expiring within 90 days, with stock).
 - Schedule H1 register: date range; columns date, bill number, patient, prescriber, medicine, batch, quantity.
@@ -88,13 +91,15 @@ Who owns what, and how each part fails:
 - Day-end collection (`/reports/day-end`, date defaults to today): per staff member and mode, payments minus refunds; totals; bills made and their value per department; discounts given; cancelled bills. A non-owner sees only their own row ("My collection today").
 - Doctor-wise (`/reports/doctors`, date range): per doctor, count and amount of bill lines carrying that doctor on issued bills, doctor's share `Math.round(amount × share_bp / 10000)` using the share stored on the line at billing time, and the clinic's share.
 - Day-end, doctor-wise and dues each have a "Download CSV" link. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'`.
-- Audit log (`/reports/audit`, owner): logins, failed logins, user changes, settings changes, cancellations, refunds, stock adjustments, charge removals, share links.
+- Audit log (`/reports/audit`, owner), newest first, 50 a page: logins, failed logins, user changes, settings changes, changed patient details (which ones, not what they say), cancellations, moved visits (old and new date, bill number), follow-ups that no new visit allows, refunds, added and changed medicines (Schedule H1 mark, GST rate and "no longer sold" with the old and new value), stock received (batch, units, MRP), stock adjustments, charge removals, share links. An entry leads to the page of its record.
 
 **Login**
 - Username: 3 to 30 characters of `a-z 0-9 . _ -`, stored lower-case. Password: 10 to 128 characters and must not contain the username.
 - Hash: Node `crypto.scrypt`, N = 32768, r = 8, p = 3, 32-byte key, 16-byte salt, `maxmem` 64 MiB; stored as `scrypt$32768$8$3$<salt b64>$<hash b64>`; compared with `timingSafeEqual`. An unknown username still runs one scrypt against a fixed dummy hash.
-- Wrong login always says `Wrong username or password.` After 5 failed attempts for a username in 15 minutes, or 30 failed attempts from one IP in 15 minutes (from an IP where that username signed in during the last 30 days, only that IP's failures count, so strangers cannot lock staff out): `Too many wrong tries. Wait 15 minutes, or ask the owner to reset your password.` IP comes from `x-real-ip`, else the first `x-forwarded-for` entry, else `local`.
-- Session: 32 random bytes in the cookie, SHA-256 hex as the `sessions.id`; lifetime 12 hours from login; cookie `HttpOnly`, `SameSite=Lax`, `Path=/`, and when `appUrl()` is https: name `__Host-clinic_session` with `Secure`; otherwise name `clinic_session`. Logout, password change, password reset and deactivation delete that user's sessions.
+- Wrong login always says `Wrong username or password.` After 5 failed attempts for a username in 15 minutes, or 30 failed attempts from one IP in 15 minutes: `Too many wrong tries. Wait 15 minutes, or ask the owner to reset your password.` IP comes from `x-real-ip`, else the first `x-forwarded-for` entry, else `local`.
+- Strangers cannot lock staff out. A browser where that username signed in during the last 180 days has 5 tries of its own in 15 minutes, from all IPs together, whatever strangers do. Once they are used up, or in another browser, from an IP where that username signed in during the last 30 days, only that IP's failures count. Setup counts as a sign-in. A new browser at a new IP has to wait while strangers are guessing.
+- Such a browser is known by the device cookie: 32 random bytes, set at every right password and at setup, for 180 days, with the flags of the session cookie; name `__Host-clinic_device`, or `clinic_device` without https. A browser that has one keeps its value, also after signing out. It gives no access. Only its SHA-256 is stored, with the attempt. A password reset by the owner and deactivation make strangers of all browsers of that user; changing the own password does not. A sign-in deletes attempts that no longer count: failures after 15 minutes, the others after 180 days.
+- Session: 32 random bytes in the cookie, SHA-256 hex as the `sessions.id`; lifetime 12 hours from login; cookie `HttpOnly`, `SameSite=Lax`, `Path=/`, and when `appUrl()` is https: name `__Host-clinic_session` with `Secure`; otherwise name `clinic_session`. Logout, password change, password reset and deactivation delete that user's sessions. An `APP_URL` on the internet counts as https even when typed with `http://`; only `localhost`, a computer's name and private network addresses stay http.
 - The owner creates staff with a temporary password; `must_change_password` forces `/choose-password` at first login. Changing a password needs the current one. The owner resets passwords and deactivates staff; the last active owner cannot be deactivated or demoted. There is no self-service reset.
 - A banner `Demo. Do not enter real patient details.` shows on every screen when env `DEMO_BANNER=1`. In the public demo (`DEMO_PUBLIC=1` as well) it reads `Public demo. Everything here is made up and erased every night.`
 
@@ -114,8 +119,8 @@ Enums: `role` (owner, front_desk, pharmacy, lab); `sex` (male, female, other); `
 | `clinic_settings` | `id` (always 1, check), `clinic_name`, `address`, `phone`, `clinic_gstin` null, `registration_no` null, `pharmacy_name`, `pharmacy_gstin` null, `drug_licence_no` null, `uhid_prefix` (first value from `clinic.config.ts`), `receipt_footer`, `ipd_medicines_exempt` bool default true, `updated_at` |
 | `users` | `id`, `username` unique, `full_name`, `role`, `password_hash`, `must_change_password` default true, `is_active` default true, `created_at`, `last_login_at` null |
 | `sessions` | `id` text PK (SHA-256 hex), `user_id` → users (cascade), `created_at`, `expires_at`, `ip`, `user_agent` |
-| `login_attempts` | `id`, `username`, `ip`, `succeeded` bool, `created_at`; indexes (`username`, `created_at`), (`ip`, `created_at`) |
-| `audit_log` | `id`, `at`, `user_id` null → users, `action`, `entity` null, `entity_id` null, `detail` jsonb (ids and amounts only, never names or passwords) |
+| `login_attempts` | `id`, `username`, `ip`, `device_hash?` (SHA-256 hex of the device cookie), `succeeded` bool, `created_at`; indexes (`username`, `created_at`), (`ip`, `created_at`) |
+| `audit_log` | `id`, `at`, `user_id` null → users, `action`, `entity` null, `entity_id` null, `detail` jsonb (ids, document and batch numbers, amounts, dates and the names of changed fields; never names of people, what those fields say, or passwords) |
 | `doctors` | `id`, `name`, `speciality`, `qualification` null, `registration_no` null, `new_fee_paise`, `follow_up_fee_paise` default 0, `follow_up_days` default 7, `share_bp` 0 to 10000 default 0, `is_active`, `sort_order` |
 | `doctor_sittings` | `id`, `doctor_id` → doctors, `weekday` 0 to 6 (0 = Sunday), `start_time`, `end_time` (check end > start), `max_patients` > 0, `is_active` |
 | `doctor_leaves` | `id`, `doctor_id`, `date`, `reason` null, `created_by`; unique (`doctor_id`, `date`) |
@@ -167,7 +172,7 @@ Concurrency rules: number allocation is `insert into number_series ... on confli
 
 `bill.read.<type>` covers viewing, printing, sharing and taking a payment on that bill type.
 
-`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/choose-password` when `must_change_password`), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. The login action is the only action built without it.
+`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/choose-password` when `must_change_password`), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. Only the public actions are built without it, because nobody is signed in yet: `login`, `setUp` and `demoSignIn`.
 
 Rule for every file in `src/services/`: each exported function takes `(db: Db, actor: Actor, input)` and calls `assertCan` first. A Drizzle transaction object is a valid `db`, so a caller can run several services inside one `db.transaction` (for example "Book and collect fee" = `bookAppointment` + `createBill`, all or nothing). Server actions live in `actions.ts` beside their pages and only validate, call a service, and `redirect` / `revalidatePath`.
 
@@ -195,7 +200,7 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 | All | `/` | Home for the signed-in role: search box, big buttons for that desk's jobs, today's numbers |
 | Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, visits, bills, admissions, buttons: New OPD visit, Admit, Statement), edit |
 | Front desk | `/opd`, `/opd/new` | Today's OPD by doctor and sitting with tokens and fee status, date picker, "Doctor away"; new visit (patient, doctor, sitting, visit type, extra items, payment) |
-| Front desk | `/opd/[id]/move` | Move a booked visit to another open sitting of the same doctor; the bill moves along |
+| Front desk | `/opd/[id]/move` | Move a booked visit, until its day is over, to another open sitting of the same doctor; the bill moves along |
 | Front desk | `/opd/sittings/[id]/print` | A sitting's list on paper: token, name, age and fee status |
 | Front desk | `/opd/bill/new` | OPD bill without a visit (services only) |
 | Front desk | `/ipd`, `/ipd/new`, `/ipd/[id]`, `/ipd/[id]/interim`, `/ipd/[id]/discharge` | Admitted patients; admit; admission page (charges, deposits, on-account bills, running total); interim bill print; discharge and final bill |
@@ -210,6 +215,9 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 | Owner | `/reports`, `/reports/doctors`, `/reports/audit` | Reports index; doctor-wise; audit log |
 | Owner | `/settings/clinic`, `/settings/doctors`, `/settings/doctors/[id]`, `/settings/services`, `/settings/staff` | Clinic details and GST numbers; doctors, fees, share, sittings; price lists (OPD, IPD, lab); staff logins |
 | Public | `/r/[token]` | One shared receipt |
+| Public | `/setup` | Name the clinic and make the first owner, with the setup code; leads to `/login` once anyone has a login |
+| Public | `/style-guide` | The design system; no clinic data |
+| Public, demo only | `/welcome`, shown at `/` | Front page; 404 without `DEMO_PUBLIC=1` |
 | System | `/api/health`, `/api/patients/search`, `/api/medicines/search` | Health; typeahead (both call `requireUser` and check permission) |
 
 A signed-in user opening a route they lack permission for sees a "Not allowed" page with a Home button. `/api/health` returns `{ ok: true }`; with header `x-health-key` equal to env `HEALTH_KEY` (timing-safe compare) it also runs `select 1` and returns `{ ok: true, db: true }` or status 503.
@@ -221,8 +229,12 @@ Each row gets a test that attempts the abuse and is refused.
 | Entry point | Abuse | Defence |
 |---|---|---|
 | `/login` (public) | Password guessing; finding valid usernames | Per-username and per-IP limits; one message for all failures; dummy scrypt for unknown users |
+| `/login` (public) | Guessing on purpose to lock staff out | Browsers and IPs where the user signed in have limits of their own |
+| Device cookie | Making one up; stealing one | Counts only when its hash is stored with a right password of that user; gives no access, only 5 tries in 15 minutes; forgotten at reset and deactivation |
+| `/setup` (public until the first login exists) | A stranger making themselves the owner; guessing the setup code; two setups at once | `SETUP_CODE` of at least 8 characters that is not easy to guess, else nobody gets in; checked before all other fields, in constant time; 5 wrong codes in 15 minutes for the whole site; one setup at a time, refused once anyone has a login |
+| Demo sign-in (public action in every build) | Opening a real clinic without a password; filling the demo's database; locking visitors out | Needs `DEMO_PUBLIC=1` and `DEMO_BANNER=1`, and that every login is one of the four made-up people by username and full name, else "Not found."; 20 in 15 minutes per IP; logins and clinic details cannot be changed |
 | Session cookie | Theft, fixation, use after logout or deactivation | HttpOnly, Secure, `__Host-` prefix, SameSite=Lax; fresh token at login; hashed in the database; deleted on logout, password change, reset, deactivation; 12-hour expiry |
-| Every server action and typeahead route | Calling without login or with the wrong role | `authedAction` on every action (a test loads every `actions.ts` and fails on an export without `__authed`, allow-list `login`); every service calls `assertCan` |
+| Every server action and typeahead route | Calling without login or with the wrong role | `authedAction` on every action (a test loads every `actions.ts` and fails on an export without `__authed`, allow-list `login`, `setUp`, `demoSignIn`); every service calls `assertCan` |
 | Cross-site form post | Making a signed-in browser submit an action | Next's Origin check, SameSite=Lax, no state-changing GET routes |
 | Bill and payment forms | Tampered price, total, quantity, discount; overpaying; double submit | Server reads prices from the database and recomputes; bounds on quantity, discount, payment; `requestId` uniqueness |
 | Cancel, refund, staff, settings | Staff reversing money, creating users, raising their own role | Owner-only permissions in the service; last-owner guard |
@@ -232,5 +244,5 @@ Each row gets a test that attempts the abuse and is refused.
 | CSV downloads | Spreadsheet formula injection | Prefix `'` on cells starting `=`, `+`, `-`, `@` |
 | Concurrent requests | Two bookings for the last place; selling the same last strip twice; duplicate bill numbers | Row lock, guarded stock update, number-series upsert |
 | Logs and error pages | Patient details or secrets leaking | Generic error page; logs carry an error id and ids only; audit detail holds ids and amounts |
-| Free-tier quota | Hammering public routes to exhaust database hours | Only `/login`, `/r/*`, `/api/health` are public; health touches the database only with the key; login limits |
+| Free-tier quota | Hammering public routes to exhaust database hours | Only `/login`, `/setup`, `/r/*`, `/style-guide`, `/api/health`, `/robots.txt` and, in the demo, `/welcome` are public; outside the demo a server asks the database for the sign-in page once a minute at most; health touches the database only with the key; login limits |
 | Secrets | Keys in the repo | `DATABASE_URL`, `HEALTH_KEY` and `DEMO_PW_*` only in the Vercel environment and GitHub Actions secrets |

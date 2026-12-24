@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
+import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
@@ -14,7 +15,8 @@ type Props = { searchParams: Promise<{ patient?: string }> };
 
 export default async function NewServicesBillPage({ searchParams }: Props) {
   const actor = await requirePermission('bill.create.opd');
-  const { patient } = await searchParams;
+  const params = await searchParams;
+  const { patient } = params;
   const db = await getDb();
   return (
     <Page
@@ -23,6 +25,7 @@ export default async function NewServicesBillPage({ searchParams }: Props) {
       flush
     >
       <ServicesBillForm
+        key={formKey(params)}
         services={await listServices(db, actor, 'opd', { activeOnly: true })}
         doctors={await listDoctors(db, actor, { activeOnly: true })}
         initialPatient={

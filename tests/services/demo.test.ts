@@ -17,6 +17,7 @@ import {
   sessions,
   users,
 } from '@/db/schema';
+import { DEMO_STAFF } from '@/domain/demo';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import { createPatient } from '@/services/patients';
 import { getSettings, updateSettings } from '@/services/settings';
@@ -31,7 +32,6 @@ import {
 import { clinicConfig } from '../../clinic.config';
 import { eraseDemo } from '../../scripts/demo/reset';
 import { resetDemo } from '../../scripts/demo/seed';
-import { STAFF } from '../../scripts/demo/week';
 import { createTestDb, type TestDb } from '../helpers/db';
 import { makePatient, makeUser } from '../helpers/fixtures';
 
@@ -47,6 +47,17 @@ const PASSWORD = 'correct horse 1';
 const CLIENT = { ip: '10.0.0.1', userAgent: 'test' };
 const TOO_OFTEN = 'The demo was opened too often from here.';
 const SWITCHED_OFF = 'This is switched off in the public demo.';
+/** Any one of these makes it a real clinic. */
+const REAL_LOGINS = [
+  ['another username', { role: 'lab', username: 'asha' }],
+  // The setup page suggests "owner".
+  ['a real person called owner', { role: 'owner', username: 'owner' }],
+  ['a login that was removed', { role: 'lab', username: 'asha', isActive: false }],
+  [
+    'a namesake of a made-up person',
+    { ...DEMO_STAFF.lab, role: 'lab', username: 'asha' },
+  ],
+] as const;
 
 let testDb: TestDb;
 let db: Db;
@@ -63,7 +74,7 @@ beforeEach(async () => {
   vi.stubEnv('DEMO_BANNER', '1');
   request.setCookie.mockReset();
   await db.execute('truncate users, login_attempts cascade');
-  for (const role of ROLES) await makeUser(db, { role, ...STAFF[role] });
+  for (const role of ROLES) await makeUser(db, { role, ...DEMO_STAFF[role] });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -89,26 +100,38 @@ test.each(ROLES)('in the public demo a visitor signs in as %s', async (role) => 
   expect(audit.map(({ action }) => action)).toEqual(['login']);
 });
 
-test.each([undefined, '', '0', 'true'])(
-  'with DEMO_PUBLIC %j nobody signs in without a password',
-  async (value) => {
-    vi.stubEnv('DEMO_PUBLIC', value);
-    for (const role of ROLES) await expect(enter(role)).rejects.toThrow(NotFoundError);
-    expect(await db.$count(sessions)).toBe(0);
-  }
-);
+/** The sign-in page as HTML. */
+const loginPage = async () =>
+  renderToStaticMarkup(
+    (await LoginPage({ searchParams: Promise.resolve({}) })) as ReactElement
+  );
 
-test('only the four made-up people are open, not any other login', async () => {
-  await makeUser(db, { role: 'owner', username: 'asha' });
-  for (const role of [
-    'asha',
-    'frontdesk',
-    'admin',
-    '',
-    'null',
-    'toString',
-    '__proto__',
-  ]) {
+async function expectClosed() {
+  for (const role of ROLES) await expect(enter(role)).rejects.toThrow(NotFoundError);
+  expect(await db.$count(sessions)).toBe(0);
+  const html = await loginPage();
+  expect(html).not.toContain('Try the demo as');
+  expect(html).toContain('Sign in');
+}
+
+test.each(
+  ['DEMO_PUBLIC', 'DEMO_BANNER'].flatMap((name) =>
+    [undefined, '', '0', 'true'].map((value) => [name, value] as const)
+  )
+)('with %s %j nobody signs in without a password', async (name, value) => {
+  vi.stubEnv(name, value);
+  await expectClosed();
+});
+
+// `DEMO_PUBLIC` set by mistake, or an old deployment of what is a real clinic by now.
+test.each(REAL_LOGINS)('a clinic with %s is open to nobody', async (_name, login) => {
+  await db.delete(users).where(eq(users.username, login.username));
+  await makeUser(db, { fullName: 'Asha Rao', ...login });
+  await expectClosed();
+});
+
+test('only the four made-up people are open', async () => {
+  for (const role of ['frontdesk', 'admin', '', 'null', 'toString', '__proto__']) {
     await expect(enter(role)).rejects.toThrow(NotFoundError);
   }
   await db.update(users).set({ isActive: false }).where(eq(users.username, 'lab'));
@@ -138,18 +161,17 @@ test('sign-ins sent at the same time count each other', async () => {
 });
 
 test('wrong passwords do not keep visitors out, nor visitors those with one', async () => {
-  const password = { username: 'owner', password: 'a wrong guess' };
-  for (let i = 0; i < 6; i++) {
-    await expect(signIn(db, { ...password, ...CLIENT })).rejects.toThrow();
+  for (const role of ['front_desk', 'lab'] as const) {
+    await db.delete(users).where(eq(users.username, DEMO_STAFF[role].username));
+    await insertUser(db, null, { ...DEMO_STAFF[role], role, password: PASSWORD });
   }
-  await expect(enter('owner')).resolves.toBeTruthy();
+  const password = { username: 'frontdesk', password: 'a wrong guess', ...CLIENT };
+  for (let i = 0; i < 6; i++) await expect(signIn(db, password)).rejects.toThrow();
+  await expect(enter('front_desk')).resolves.toBeTruthy();
 
-  await insertUser(db, null, {
-    ...{ username: 'asha', fullName: 'Asha', role: 'lab', password: PASSWORD },
-  });
   await enterTimes(19);
-  const asha = { username: 'asha', password: PASSWORD, ...CLIENT };
-  await expect(signIn(db, asha)).resolves.toBeTruthy();
+  const lab = { username: 'lab', password: PASSWORD, ...CLIENT };
+  await expect(signIn(db, lab)).resolves.toBeTruthy();
 });
 
 /** What the browser sends, and gets back. */
@@ -163,8 +185,10 @@ test('the button leads to Home, and says "Not found." on any other site', async 
   await expect(press('owner')).rejects.toMatchObject({
     digest: expect.stringMatching(/^NEXT_REDIRECT;\w+;\/;/),
   });
-  // The cookie of whoever was signed in before goes first.
-  expect(request.setCookie).toHaveBeenCalledTimes(2);
+  // The cookie of whoever was signed in before goes first. The browser gets no name: no
+  // password was typed.
+  const names = request.setCookie.mock.calls.map(([name]) => name);
+  expect(names).toEqual(['clinic_session', 'clinic_session']);
 
   request.setCookie.mockReset();
   vi.stubEnv('DEMO_PUBLIC', '');
@@ -172,14 +196,8 @@ test('the button leads to Home, and says "Not found." on any other site', async 
   expect(request.setCookie).not.toHaveBeenCalled();
 });
 
-test('only the public demo shows the buttons', async () => {
-  const html = async () =>
-    renderToStaticMarkup(
-      (await LoginPage({ searchParams: Promise.resolve({}) })) as ReactElement
-    );
-  expect(await html()).toContain('Try the demo as');
-  vi.stubEnv('DEMO_PUBLIC', '');
-  expect(await html()).not.toContain('Try the demo as');
+test('the public demo shows the buttons', async () => {
+  expect(await loginPage()).toContain('Try the demo as');
 });
 
 // What would lock the next visitor out, or change the sign-in page
@@ -282,13 +300,7 @@ test('the old demo stays until the whole new one is there', async () => {
   await expectOldDemo();
 }, 120_000);
 
-test.each([
-  ['another username', { role: 'lab', username: 'asha' }],
-  // The setup page suggests "owner".
-  ['a real person called owner', { role: 'owner', username: 'owner' }],
-  ['a login that was removed', { role: 'lab', username: 'asha', isActive: false }],
-  ['a namesake of a made-up person', { ...STAFF.lab, role: 'lab', username: 'asha' }],
-] as const)('a clinic with %s is never erased', async (_name, login) => {
+test.each(REAL_LOGINS)('a clinic with %s is never erased', async (_name, login) => {
   await db.delete(users).where(eq(users.username, login.username));
   const { id } = await makeUser(db, { fullName: 'Asha Rao', ...login });
   await makePatient(db, { createdBy: id });

@@ -1,7 +1,7 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { loginAttempts, users } from '@/db/schema';
-import { DEMO_USERNAMES, isPublicDemo } from '@/domain/demo';
+import { DEMO_STAFF, isPublicDemo } from '@/domain/demo';
 import { NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from '@/services/audit';
 import { ATTEMPT_WINDOW_MS } from './login';
@@ -12,7 +12,31 @@ import { type Client, createSession } from './session';
 const ATTEMPTS_KEY = 'demo:';
 const MAX_PER_IP = 20;
 
-const isRole = (role: string): role is Role => Object.hasOwn(DEMO_USERNAMES, role);
+const isRole = (role: string): role is Role => Object.hasOwn(DEMO_STAFF, role);
+
+/**
+ * Whether every login is one of the four made-up people: by username, and by name too,
+ * because a real clinic may well have an "owner" and a "pharmacy".
+ */
+export async function hasOnlyDemoLogins(db: Db): Promise<boolean> {
+  const { username, fullName } = users;
+  const logins = await db.select({ username, fullName }).from(users);
+  return logins.every((login) =>
+    Object.values(DEMO_STAFF).some(
+      (made) => made.username === login.username && made.fullName === login.fullName
+    )
+  );
+}
+
+/**
+ * Whether anyone may sign in without a password. `DEMO_PUBLIC` alone is not enough: it could
+ * be set by mistake, and an older deployment keeps it when the database is a clinic's by now.
+ */
+export async function isOpenDemo(db: Db): Promise<boolean> {
+  return (
+    isPublicDemo() && process.env.DEMO_BANNER === '1' && (await hasOnlyDemoLogins(db))
+  );
+}
 
 /**
  * Signs in without a password and returns the token of a new session. Only in the public
@@ -23,7 +47,7 @@ export async function signInToDemo(
   role: string,
   client: Client
 ): Promise<string> {
-  if (!isPublicDemo() || !isRole(role)) throw new NotFoundError();
+  if (!isRole(role) || !(await isOpenDemo(db))) throw new NotFoundError();
 
   return db.transaction(async (tx) => {
     // One at a time per address, so that sign-ins sent together count each other.
@@ -42,7 +66,9 @@ export async function signInToDemo(
     const [user] = await tx
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.username, DEMO_USERNAMES[role]), eq(users.isActive, true)));
+      .where(
+        and(eq(users.username, DEMO_STAFF[role].username), eq(users.isActive, true))
+      );
     if (!user) throw new NotFoundError();
 
     // Not a failure, which would count against signing in with a password.

@@ -59,6 +59,8 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
       window.doctorId === doctor?.id && window.firstDay <= date && date <= window.lastDay
   );
   const visitType = typeChoice ?? (earlier ? 'follow_up' : 'new');
+  // Until the answer is there, only a choice says which visit it is, and what it costs.
+  const isTypeKnown = typeChoice !== null || patient === null || !followUp.isChecking;
 
   const fee = useVisitFee(
     services,
@@ -133,12 +135,17 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
                 {doctor ? 'Choose a sitting.' : 'Choose a doctor and a sitting.'}
               </p>
             )}
-            {sitting && <FeeFields fee={fee} errors={errors} isCollected={withFee} />}
+            {sitting &&
+              (isTypeKnown ? (
+                <FeeFields fee={fee} errors={errors} isCollected={withFee} />
+              ) : (
+                <p className="text-quiet">Looking up earlier visits…</p>
+              ))}
             <FormError state={form.state} />
             <div data-pane-foot className="grid gap-2">
               <SubmitButton
                 sticky
-                isPending={isPending || followUp.isChecking}
+                isPending={isPending || !isTypeKnown}
                 pendingLabel={isPending ? 'Saving…' : 'One moment…'}
               >
                 {isFree ? 'Book visit' : withFee ? 'Book and collect fee' : 'Book only'}
@@ -149,7 +156,7 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
                     key="book-only"
                     type="submit"
                     value="book-only"
-                    disabled={isPending || followUp.isChecking}
+                    disabled={isPending || !isTypeKnown}
                   >
                     Book only
                   </Button>
@@ -231,7 +238,7 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
                     end: formatINR(doctor.followUpFeePaise),
                   },
                 ]}
-                value={followUp.isChecking ? null : visitType}
+                value={isTypeKnown ? visitType : null}
                 onChange={setTypeChoice}
               />
               <p role="status" className="mt-2 text-small text-quiet empty:hidden">
@@ -252,13 +259,16 @@ function useFollowUps(initial: FollowUpWindow[]) {
   const [windows, setWindows] = useState(initial);
   const [message, setMessage] = useState<string>();
   const [isChecking, startChecking] = useTransition();
+  const askedFor = useRef<number>(undefined);
 
   function check(patient: PatientHit | null) {
+    askedFor.current = patient?.id;
     setWindows([]);
     setMessage(undefined);
     if (!patient) return;
     startChecking(async () => {
       const { data } = await sendAction(checkFollowUp, { patientId: patient.id });
+      if (askedFor.current !== patient.id) return;
       setWindows(data ?? []);
       if (!data) setMessage('Could not look up earlier visits. Choose the visit type.');
     });

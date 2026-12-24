@@ -234,6 +234,42 @@ describe('follow-up', () => {
     expect(items[0]!.description).toMatch(/^Follow-up consultation/);
   });
 
+  test('is in the audit log when no new visit allows it', async () => {
+    const overrides = () =>
+      db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.action, 'appointment.follow_up_override'));
+    const before = (await overrides()).length;
+    const { appointmentId } = await book({ visitType: 'follow_up' });
+    expect((await overrides()).slice(before)).toMatchObject([
+      {
+        userId: front.id,
+        entity: 'appointment',
+        entityId: appointmentId,
+        detail: { followUpDays: 7 },
+      },
+    ]);
+
+    // Within the seven days it is what it says, on the first and on the last of them.
+    patientId = await newPatient();
+    await book();
+    const evening = { doctorId, startTime: '17:00', endTime: '19:00' };
+    const { id: later } = await makeSitting(db, evening);
+    await book({ sittingId: later, visitType: 'follow_up' });
+    await book({ date: inDays(7), visitType: 'follow_up' });
+    expect(await overrides()).toHaveLength(before + 1);
+    // One day too late, and with a doctor who has never seen the patient.
+    const nextDay = await makeSitting(db, {
+      ...{ doctorId, weekday: new Date(inDays(8)).getUTCDay() },
+    });
+    const late = { sittingId: nextDay.id, date: inDays(8) };
+    await book({ ...late, visitType: 'follow_up' });
+    const other = await makeSitting(db, { doctorId: (await makeDoctor(db)).id });
+    await book({ sittingId: other.id, visitType: 'follow_up' });
+    expect(await overrides()).toHaveLength(before + 3);
+  });
+
   test('at no charge still makes a bill', async () => {
     const free = await makeDoctor(db, { followUpFeePaise: 0 });
     const sitting = await makeSitting(db, { doctorId: free.id });
@@ -361,7 +397,12 @@ describe('moving a visit', () => {
       .select()
       .from(auditLog)
       .where(eq(auditLog.entityId, old.appointmentId));
-    expect(entry).toMatchObject({ action: 'appointment.move', userId: front.id });
+    const { billNo } = (await getBill(db, front, old.billId!)).bill;
+    expect(entry).toMatchObject({
+      action: 'appointment.move',
+      userId: front.id,
+      detail: { fromDate: '2026-12-23', toDate: '2026-12-30', billNo },
+    });
 
     // The old token is gone, its place is free.
     expect(await sittingOn(istDate())).toMatchObject({ booked: 0, nextToken: 2 });
@@ -394,6 +435,30 @@ describe('moving a visit', () => {
     expect((await getVisit(db, front, appointmentId)).bill).toBeNull();
     const { billId } = await collectFee(db, front, { appointmentId, ...fee() });
     expect((await getVisit(db, front, appointmentId)).bill!.id).toBe(billId);
+  });
+
+  test('is refused once its day is over, so that a used visit is not used twice', async () => {
+    const paid = await bookVisit(db, front, { ...booking(), fee: fee() });
+    const unpaid = await book({ patientId: await newPatient() });
+    // The last minute of the day in India, and the first of the next.
+    setClock('2026-12-23T23:59:00+05:30');
+    const { visit } = await sittingsToMoveTo(db, front, paid);
+    setClock('2026-12-24T00:01:00+05:30');
+    const today = await makeSitting(db, { doctorId });
+    const toToday = { sittingId: today.id, date: istDate() };
+    await expect(move(paid.appointmentId, toToday)).rejects.toThrow(
+      'This visit was on 23 Dec 2026, so it cannot be moved. Book a new visit. If the fee was paid, ask the owner for a refund or give a discount with a reason.'
+    );
+    await expect(move(unpaid.appointmentId, toToday)).rejects.toMatchObject({
+      name: 'ConflictError',
+      message: 'This visit was on 23 Dec 2026, so it cannot be moved. Book a new visit.',
+    });
+    expect(await getVisit(db, front, paid.appointmentId)).toEqual(visit);
+    const moves = and(
+      eq(auditLog.action, 'appointment.move'),
+      eq(auditLog.entityId, paid.appointmentId)
+    );
+    expect(await db.$count(auditLog, moves)).toBe(0);
   });
 
   test('is refused when full, away, booked there, too far or another doctor', async () => {
@@ -490,6 +555,30 @@ test('the list of a day has every sitting, its visits and their fees', async () 
   await stopSitting();
   expect((await listed(istDate()))!.sittings).toHaveLength(1);
   expect(await listed(inDays(7))).toBeUndefined();
+});
+
+test('a doctor who has left stands in the day only while someone is booked', async () => {
+  const { appointmentId } = await book();
+  await cancelAppointment(db, front, { appointmentId, reason: 'Went home' });
+  const listed = async (visitId?: number) =>
+    (await listOpd(db, front, { date: istDate(), visitId })).find(
+      ({ id }) => id === doctorId
+    );
+  // While the doctor sits here, the cancelled visit stays in the list.
+  expect((await listed())!.sittings[0]!.visits).toHaveLength(1);
+
+  const left = db.update(doctors).set({ isActive: false });
+  await left.where(eq(doctors.id, doctorId));
+  expect(await listed()).toBeUndefined();
+  // The one that is open on screen does not vanish from under the user.
+  expect((await listed(appointmentId))!.sittings).toHaveLength(1);
+
+  const next = await makePatient(db, { createdBy: front.id });
+  await db.insert(appointments).values({
+    ...{ patientId: next.id, doctorId, sittingId, date: istDate(), tokenNo: 2 },
+    ...{ visitType: 'new', status: 'booked', createdBy: front.id },
+  });
+  expect((await listed())!.sittings[0]!.visits).toHaveLength(2);
 });
 
 test('only the front desk and the owner run the OPD', async () => {

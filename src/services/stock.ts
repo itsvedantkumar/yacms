@@ -30,7 +30,7 @@ import { istDate, istDayRange } from '@/domain/dates';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { formatINR } from '@/domain/money';
 import { formatExpiry, type MedicineUnit } from '@/domain/stock';
-import { logAudit } from './audit';
+import { changedFields, logAudit } from './audit';
 import { createBill, type CreateBillInput } from './bills';
 
 /*
@@ -199,30 +199,53 @@ export async function saveMedicine(
   if (!/^\d{4,8}$/.test(hsn)) {
     throw new ValidationError('The HSN code has 4 to 8 digits.', 'hsn');
   }
-  const [same] = await db
-    .select({ id: medicines.id })
-    .from(medicines)
-    .where(
-      and(
-        sql`lower(${medicines.name}) = lower(${name})`,
-        sql`lower(coalesce(${medicines.manufacturer}, '')) = lower(${manufacturer ?? ''})`,
-        medicineId === undefined ? undefined : ne(medicines.id, medicineId)
-      )
-    );
-  if (same) throw new ValidationError('This medicine is already on the list.', 'name');
-
   const values = { ...input, name, manufacturer, hsn };
-  const [row] =
-    medicineId === undefined
-      ? await db.insert(medicines).values(values).returning({ id: medicines.id })
-      : await db
-          .update(medicines)
-          .set(values)
-          .where(eq(medicines.id, medicineId))
-          .returning({ id: medicines.id });
-  if (!row) throw new NotFoundError('Medicine not found.');
-  return { medicineId: row.id };
+  return db.transaction(async (tx) => {
+    const [same] = await tx
+      .select({ id: medicines.id })
+      .from(medicines)
+      .where(
+        and(
+          sql`lower(${medicines.name}) = lower(${name})`,
+          sql`lower(coalesce(${medicines.manufacturer}, '')) = lower(${manufacturer ?? ''})`,
+          medicineId === undefined ? undefined : ne(medicines.id, medicineId)
+        )
+      );
+    if (same) throw new ValidationError('This medicine is already on the list.', 'name');
+
+    if (medicineId === undefined) {
+      const [added] = await tx.insert(medicines).values(values).returning();
+      const { id, scheduleH1, gstRateBp, isActive } = added!;
+      await logAudit(tx, actor, 'medicine.create', 'medicine', id, {
+        scheduleH1,
+        gstRateBp,
+        isActive,
+      });
+      return { medicineId: id };
+    }
+    const [medicine] = await tx
+      .select()
+      .from(medicines)
+      .where(eq(medicines.id, medicineId))
+      .for('no key update');
+    if (!medicine) throw new NotFoundError('Medicine not found.');
+    const fields = changedFields(medicine, values);
+    if (fields.length === 0) return { medicineId };
+    await tx.update(medicines).set(values).where(eq(medicines.id, medicineId));
+    const decisive = LOGGED_VALUES.filter((name) => fields.includes(name));
+    const valuesOf = (row: typeof values) =>
+      Object.fromEntries(decisive.map((name) => [name, row[name]]));
+    await logAudit(tx, actor, 'medicine.update', 'medicine', medicineId, {
+      fields,
+      from: valuesOf(medicine as typeof values),
+      to: valuesOf(values),
+    });
+    return { medicineId };
+  });
 }
+
+/** They decide whether a sale asks for a prescriber, its tax, and if it can be made. */
+const LOGGED_VALUES = ['scheduleH1', 'gstRateBp', 'isActive'] as const;
 
 /** With every batch it ever had, earliest expiry first. */
 export async function getMedicine(
@@ -412,6 +435,7 @@ export async function receiveStock(
       .orderBy(asc(medicineBatches.id))
       .for('no key update');
 
+    // The MRP typed here is what customers pay, so each batch has its entry in the log.
     const added: AddedStock[] = [];
     for (const { row, index } of inOrder) {
       const medicine = medicineById.get(row.medicineId);
@@ -543,6 +567,13 @@ async function addToBatch(
     qtyDelta: units,
     requestId,
     createdBy: actor.id,
+  });
+  await logAudit(tx, actor, 'stock.receive', 'batch', batch!.id, {
+    medicineId,
+    batchNo,
+    units,
+    packSize,
+    packMrpPaise,
   });
   return batch!.id;
 }

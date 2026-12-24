@@ -20,13 +20,13 @@ It leaves out doctor notes and prescriptions, typed lab results, insurance, ABHA
 You do all of it in the web browser. There is nothing to install.
 
 1. **Sign up.** Press **[Put it online](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fitsvedantkumar%2Fyacms&project-name=my-clinic&repository-name=my-clinic&env=SETUP_CODE&envDescription=Make+up+a+setup+code+of+at+least+8+characters.+Your+new+site+asks+for+it+once%2C+so+nobody+else+can+claim+it.&envLink=https%3A%2F%2Fyacms.vercel.app%2F%23put-it-online&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D&demo-title=YACMS&demo-description=Patients%2C+OPD+tokens%2C+admissions%2C+bills%2C+pharmacy+stock+and+lab+work+for+a+small+Indian+clinic%2C+on+a+phone%2C+tablet+or+computer.&demo-url=https%3A%2F%2Fyacms.vercel.app&demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Fitsvedantkumar%2Fyacms%2Fmain%2Fdocs%2Fimages%2Fopd-visit.png)**. Vercel, the company that will run your site, asks you to continue with GitHub; make a free account there if you have none. GitHub keeps your copy of the app.
-2. **Name it and make up a code.** Type a name such as `my-clinic`, and choose Singapore for the database. Then make up a setup code of at least 8 characters and write it down. Press **Deploy** and wait until Vercel says that your site is ready.
+2. **Name it and make up a code.** Type a name such as `my-clinic`, choose Singapore for the database, and switch off its "Auth", which the app does not use. Then make up a setup code of at least 8 characters and write it down. Press **Deploy** and wait until Vercel says that your site is ready.
 3. **Open your site.** Your new address opens on the setup page. Type the code, name your clinic and choose your password. Then you are signed in as the owner.
 
-**The setup page says "Add a setup code first".** The code is missing or shorter than 8 characters.
+**The setup page says "Add a setup code first".** The code is missing, shorter than 8 characters or easy to guess, such as `12345678`.
 
 1. On Vercel, open your project and choose **Environment Variables**.
-2. Add one with the name `SETUP_CODE`. As its value, make up a code of at least 8 characters. Press **Save**.
+2. Add one with the name `SETUP_CODE`. As its value, make up a code of at least 8 characters that is not easy to guess. Press **Save**.
 3. Under **Deployments**, open the menu of the newest one and press **Redeploy**. When it is ready, load the setup page again.
 
 After five wrong codes, everyone has to wait 15 minutes before trying again. Once the clinic is set up, the setup page is closed and you may delete `SETUP_CODE`.
@@ -81,8 +81,8 @@ A database on another computer is always reached encrypted, with its certificate
 | ----------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                                          | In production                | The Postgres database. A production build on Vercel fails without it                                                               |
 | `DATABASE_URL_UNPOOLED`                                                 | No                           | Direct connection for migrations, if your provider has one                                                                         |
-| `SETUP_CODE`                                                            | Until the first owner exists | At least 8 characters. The setup page asks for it                                                                                  |
-| `APP_URL`                                                               | Not on Vercel                | For your own domain. Used in receipt links; must start with `https://` in real use, or the sign-in cookie loses its protection     |
+| `SETUP_CODE`                                                            | Until the first owner exists | At least 8 characters and not easy to guess. The setup page asks for it                                                            |
+| `APP_URL`                                                               | Not on Vercel                | For your own domain. Used in receipt links. An address on the internet must have https: nobody can sign in there without it        |
 | `HEALTH_KEY`                                                            | No                           | Lets `/api/health` also check the database                                                                                         |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                    | No                           | Keeps pages left open during an update working. On Vercel the build derives it from the database address                           |
 | `DEMO_BANNER`                                                           | Demo only                    | `1` shows the demo warning and allows demo data                                                                                    |

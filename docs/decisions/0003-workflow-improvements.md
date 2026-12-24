@@ -5,7 +5,7 @@ Decided on 2026-12-23 after comparing the daily jobs with leading open-source an
 1. **Day-end: payment list and cash count.** The day-end report lists every payment and refund it adds up, and has a "Cash counted" box that shows short or over. The count is not saved.
 2. **Change to return.** For cash, an optional "Cash given by patient" box shows "Give back ₹X". It is not saved.
 3. **Old balance.** Picking a patient at the front desk shows what they still owe, with a link to pay.
-4. **Move a visit.** A booking can move to another open sitting of the same doctor. It keeps its bill and gets the next token there; the old token is not reused. "Doctor away" lists the patients already booked, with phone numbers.
+4. **Move a visit.** Until its day is over, a booking can move to another open sitting of the same doctor. It keeps its bill and gets the next token there; the old token is not reused. "Doctor away" lists the patients already booked, with phone numbers.
 5. **Correct the payment mode.** The owner can correct the mode of a payment on the day it was taken (India time), with a reason and an audit entry. The amount never changes, and a correction to cash obeys the cash limit. This is the one exception to "a payment is undone by a refund": a wrong mode is not a refund, and booking it as one would distort the day-end report.
 6. **Possible duplicates without a phone.** Registering someone with the same name and sex and an age within two years of an existing patient asks "Already registered? Pick one".
 7. **Receive stock on one screen.** One supplier, one row per medicine; pack size and MRP are filled in from its last batch.

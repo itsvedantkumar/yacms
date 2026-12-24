@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { hashDevice } from '@/auth/device';
 import { ATTEMPT_WINDOW_MS } from '@/auth/login';
+import { normalizeUsername } from '@/auth/password';
 import type { Actor } from '@/auth/permissions';
 import { type Client, createSession } from '@/auth/session';
 import type { Db } from '@/db/client';
@@ -27,21 +29,23 @@ const detailsSchema = z.object({
 });
 type SetupInput = { setupCode: string } & z.input<typeof detailsSchema>;
 
-let isKnownSetUp = false;
+const REMEMBER_MS = 60_000;
+let knownSetUpUntil = 0;
 
 /**
- * Whether anyone has a login, active or not. Only a yes is remembered: it stays true,
- * while a no can end at any moment, also through another server.
+ * Whether anyone has a login, active or not. A yes is remembered for a minute, so that a
+ * stranger who keeps loading the sign-in page does not keep the database busy. A no can end
+ * at any moment, also through another server.
  */
 export async function isSetUp(db: Db): Promise<boolean> {
-  if (!isKnownSetUp) {
-    const found = await db.select({ id: users.id }).from(users).limit(1);
-    if (found.length > 0) isKnownSetUp = true;
-  }
-  return isKnownSetUp;
+  if (knownSetUpUntil > Date.now()) return true;
+  const found = await db.select({ id: users.id }).from(users).limit(1);
+  if (found.length === 0) return false;
+  knownSetUpUntil = Date.now() + REMEMBER_MS;
+  return true;
 }
 
-/** Whether `SETUP_CODE` is long enough to protect the setup. Without it nobody gets in. */
+/** Whether `SETUP_CODE` is good enough to protect the setup. Without it nobody gets in. */
 export function hasSetupCode(): boolean {
   return expectedCode() !== null;
 }
@@ -55,7 +59,7 @@ export function hasSetupCode(): boolean {
 export async function setUpClinic(
   db: Db,
   { setupCode, ...details }: SetupInput,
-  client: Client
+  { device, ...client }: Client & { device?: string }
 ): Promise<string> {
   await assertNotSetUp(db);
   await assertSetupCode(db, setupCode, client.ip);
@@ -70,6 +74,14 @@ export async function setUpClinic(
     const owner: Actor = { id, role: 'owner', name: fullName };
     await updateSettings(tx, owner, { ...(await getSettings(tx, owner)), ...clinic });
     await logAudit(tx, owner, 'setup', 'user', id);
+    // As after a right password: strangers who guess must not lock the owner out here.
+    await tx.insert(loginAttempts).values({
+      username: normalizeUsername(username),
+      ip: client.ip,
+      deviceHash: device === undefined ? null : hashDevice(device),
+      succeeded: true,
+      createdAt: new Date(),
+    });
     return createSession(tx, id, client);
   });
 }
@@ -113,7 +125,19 @@ async function assertSetupCode(db: Db, typed: string, ip: string): Promise<void>
 
 function expectedCode(): string | null {
   const code = process.env.SETUP_CODE?.trim() ?? '';
-  return code.length >= MIN_CODE_LENGTH ? code : null;
+  return code.length >= MIN_CODE_LENGTH && !isEasyToGuess(code) ? code : null;
+}
+
+const RUNS = ['01234567890123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop'];
+
+/** One character over and over, a run in either direction, or "password". */
+function isEasyToGuess(code: string): boolean {
+  const lower = code.toLowerCase();
+  const backwards = [...lower].reverse().join('');
+  return (
+    /^(.)\1*$|^password\d*$/.test(lower) ||
+    RUNS.some((run) => run.includes(lower) || run.includes(backwards))
+  );
 }
 
 async function lockSetup(tx: Db): Promise<void> {

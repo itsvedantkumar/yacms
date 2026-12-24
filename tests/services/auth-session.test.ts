@@ -132,6 +132,7 @@ test('a user with a temporary password reaches only the choose-password page', a
 test.each([
   { url: 'http://localhost:3000', name: 'clinic_session', secure: false },
   { url: 'https://clinic.example', name: '__Host-clinic_session', secure: true },
+  { url: 'http://clinic.example', name: '__Host-clinic_session', secure: true },
 ])('cookie for $url', async ({ url, name, secure }) => {
   vi.stubEnv('APP_URL', url);
   await signedIn();

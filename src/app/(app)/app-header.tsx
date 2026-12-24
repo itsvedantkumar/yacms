@@ -1,10 +1,18 @@
 'use client';
 
 import Form from 'next/form';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
-import { LinkButton } from '@/components/button';
+import { Button, LinkButton } from '@/components/button';
+import { Dialog, DialogButtons } from '@/components/dialog';
 import { Icon } from '@/components/icon';
 import { inputClass } from '@/components/input-class';
 import { useIsHydrated } from '@/components/use-early-input';
@@ -28,25 +36,93 @@ export function HeaderTools({
   const query = useSearchParams().get('q') ?? '';
   // Stays on the results screen, so that a typo can be corrected.
   const typed = pathname === '/patients' ? query : '';
+  const hasTyped = useHasTyped();
   return (
     <div className="flex items-center gap-2 max-md:gap-0.5">
       {/* The key empties and closes it on the next screen. */}
       {search && <PatientSearch key={`${pathname}?${typed}`} typed={typed} />}
       {register && (
-        <LinkButton
+        <StartButton
           href="/patients/new"
+          hasTyped={hasTyped}
           icon="register"
           className="max-md:w-control max-md:border-transparent"
         >
           <span className="max-md:sr-only">Register</span>
-        </LinkButton>
+        </StartButton>
       )}
       {primary && (
-        <LinkButton href={primary.href} icon="add" variant="primary">
+        <StartButton href={primary.href} hasTyped={hasTyped} icon="add" variant="primary">
           {primary.label}
-        </LinkButton>
+        </StartButton>
       )}
     </div>
+  );
+}
+
+/** Whether something was typed or chosen on this page, outside the header. */
+function useHasTyped(): RefObject<boolean> {
+  const address = `${usePathname()}?${useSearchParams()}`;
+  const hasTyped = useRef(false);
+  useEffect(() => {
+    hasTyped.current = false;
+    function note({ target }: Event) {
+      if (!(target as Element).closest('[data-shell="header"]')) hasTyped.current = true;
+    }
+    // On the document, because a dialog is not inside the page.
+    document.addEventListener('input', note);
+    return () => document.removeEventListener('input', note);
+  }, [address]);
+  return hasTyped;
+}
+
+type StartButtonProps = Omit<ComponentProps<typeof LinkButton>, 'href'> & {
+  href: string;
+  hasTyped: RefObject<boolean>;
+};
+
+/**
+ * Opens an empty form for the next person, also from that same form with someone in it.
+ * What was typed there is given up only after a question.
+ */
+function StartButton({ href, hasTyped, ...look }: StartButtonProps) {
+  const router = useRouter();
+  const isHere = usePathname() === href;
+  const isPlain = useSearchParams().size === 0;
+  const [isAsking, setIsAsking] = useState(false);
+  // The form is a new one when the address is another one (`formKey`).
+  const address = isHere && isPlain ? `${href}?again=1` : href;
+  return (
+    <>
+      <LinkButton
+        href={address}
+        onNavigate={(event) => {
+          if (!isHere || !hasTyped.current) return;
+          event.preventDefault();
+          setIsAsking(true);
+        }}
+        {...look}
+      />
+      {isAsking && (
+        <Dialog title="Start again?" onClose={() => setIsAsking(false)}>
+          <div className="space-y-5">
+            <p>What you typed is lost.</p>
+            <DialogButtons>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setIsAsking(false);
+                  router.push(address);
+                }}
+              >
+                Start again
+              </Button>
+              <Button onClick={() => setIsAsking(false)}>Go back</Button>
+            </DialogButtons>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

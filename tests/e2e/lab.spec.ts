@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import {
+  expect,
+  expectNoSidewaysScroll,
+  main,
+  startAgain,
+  startFor,
+  test,
+} from './fixtures';
 
 test.use({ role: 'lab' });
 
@@ -73,6 +80,44 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await expect(row).toContainText('₹850');
   await row.getByRole('link', { name }).click();
   await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
+});
+
+test('"New lab bill" in the header leaves nothing of the patient before', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  const [before, next] = [unique('Before'), unique('Next')];
+  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const expectEmpty = async () => {
+    await expect(patientBox).toBeFocused();
+    await expect(patientBox).toHaveValue('');
+    await expect(page.getByText(before)).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Chosen tests' })).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(page.getByLabel('Amount received')).toHaveCount(0);
+  };
+  await startBill(page, before);
+  // The patient is in the address, and is not in the next one.
+  await startFor(page, before, 'New lab bill');
+  await page.getByRole('checkbox', { name: 'Thyroid profile' }).check();
+  await page.getByLabel('Amount received').fill('111');
+  await startAgain(page, 'New lab bill');
+  await expectEmpty();
+
+  // The patient was found by hand, so the address says nothing.
+  await patientBox.fill(before);
+  await page.getByRole('option', { name: before }).click();
+  await page.getByRole('checkbox', { name: 'Thyroid profile' }).check();
+  await startAgain(page, 'New lab bill');
+  await expectEmpty();
+
+  await startBill(page, next);
+  await page.getByRole('checkbox', { name: 'Urine routine' }).check();
+  await page.getByRole('button', { name: 'Make bill for ₹120' }).click();
+  await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: next })).toBeVisible();
+  await expect(main(page)).not.toContainText(before);
 });
 
 test('the lab moves between its two lists', async ({ page, openAs }) => {
@@ -153,11 +198,20 @@ test('tests of an admitted patient go on the IPD account', async ({ page }, {
   project,
 }) => {
   const inPatient = `Ward Sample ${project.name}`;
+  const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
+  await page.route('**/lab/bill/new', async (route) => {
+    if (route.request().method() === 'POST') await mayAnswer;
+    await route.continue();
+  });
   await page.goto('/lab/bill/new');
   await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
-  await expect(page.getByText(/^This patient is admitted/)).toBeVisible();
   await page.getByRole('checkbox', { name: 'Blood sugar, fasting' }).check();
+  // Nobody can take the money before it is known where the bill goes.
+  await expect(page.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+  await expect(page.getByLabel('Amount received')).toBeHidden();
+  letAnswer();
+  await expect(page.getByText(/^This patient is admitted/)).toBeVisible();
   await expect(page.getByLabel('Amount received')).toBeHidden();
   await page.getByText('Pay now', { exact: true }).click();
   await expect(page.getByLabel('Amount received')).toHaveValue('80');

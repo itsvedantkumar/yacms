@@ -34,7 +34,7 @@ export default async function OpdPage({ searchParams }: Props) {
   const date =
     dayParam(params.date, '') ||
     ((await findChosen(params.visit, (id) => getVisit(db, actor, id)))?.date ?? today);
-  const doctors = await listOpd(db, actor, { date });
+  const doctors = await listOpd(db, actor, { date, visitId: Number(params.visit) });
   const doctor =
     doctors.find(({ id }) => String(id) === params.doctor) ??
     doctors.find((other) => findVisit(other, params.visit)) ??
@@ -103,7 +103,12 @@ export default async function OpdPage({ searchParams }: Props) {
           date={date}
           isPast={date < today}
         />
-        <DoctorDay doctor={doctor} date={date} visitId={visit?.id} />
+        <DoctorDay
+          doctor={doctor}
+          date={date}
+          isPast={date < today}
+          visitId={visit?.id}
+        />
       </Split>
     </Page>
   );

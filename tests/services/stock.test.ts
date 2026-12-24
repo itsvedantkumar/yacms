@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, sum } from 'drizzle-orm';
+import { and, asc, eq, inArray, sum } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
@@ -284,6 +284,42 @@ describe('a delivery', () => {
 
     await deliver({ rows });
     expect(await stockOf(id)).toBe(2 * 330 - 5);
+  });
+
+  test('is in the audit log with the units and MRP of every batch, once', async () => {
+    const { id } = await makeMedicine(db);
+    const cheap = { ...tenPacksOf15(id), batchNo: 'ab-2', packs: 2, packMrpPaise: 100 };
+    const delivery = { requestId: randomUUID(), rows: [tenPacksOf15(id), cheap] };
+    const [first, second] = await deliver(delivery);
+    await deliver(delivery);
+    await expect(deliver({ rows: [{ ...cheap, packMrpPaise: 200 }] })).rejects.toThrow(
+      ValidationError
+    );
+    const { batches } = await getMedicine(db, pharm, id);
+    const entries = await db
+      .select()
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, 'stock.receive'),
+          inArray(
+            auditLog.entityId,
+            batches.map((batch) => batch.id)
+          )
+        )
+      )
+      .orderBy(asc(auditLog.entityId));
+    const entry = { userId: pharm.id, entity: 'batch' };
+    expect(entries).toMatchObject([
+      {
+        ...{ ...entry, entityId: first!.batchId },
+        detail: { batchNo: 'AB-1', units: 150, packSize: 15, packMrpPaise: 9_000 },
+      },
+      {
+        ...{ ...entry, entityId: second!.batchId },
+        detail: { batchNo: 'AB-2', units: 30, packSize: 15, packMrpPaise: 100 },
+      },
+    ]);
   });
 
   test('changed after it was saved is refused, not taken for the saved one', async () => {
@@ -640,6 +676,54 @@ describe('the medicine list', () => {
     await saveMedicine(db, pharm, { ...input, medicineId, unit: 'capsule' });
     const { medicine } = await getMedicine(db, pharm, medicineId);
     expect(medicine).toMatchObject({ name: 'Ibuprofen 400', unit: 'capsule' });
+  });
+
+  test('every change is in the audit log, with the old and new H1 mark, GST and sale', async () => {
+    const input = { ...NEW_MEDICINE, name: 'Loggedol 10', scheduleH1: true };
+    const { medicineId } = await saveMedicine(db, pharm, input);
+    const save = (change: Partial<MedicineInput>) =>
+      saveMedicine(db, pharm, { ...input, medicineId, ...change });
+    // Off for one sale, and on again.
+    await save({ scheduleH1: false });
+    await save({});
+    await save({});
+    await save({
+      name: 'Loggedol 20',
+      unit: 'capsule',
+      gstRateBp: 1800,
+      isActive: false,
+    });
+    const entries = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.entity, 'medicine'), eq(auditLog.entityId, medicineId)))
+      .orderBy(asc(auditLog.id));
+    expect(entries.map(({ userId }) => userId)).toEqual(Array(4).fill(pharm.id));
+    expect(entries.map(({ action, detail }) => [action, detail])).toEqual([
+      ['medicine.create', { scheduleH1: true, gstRateBp: 500, isActive: true }],
+      [
+        'medicine.update',
+        {
+          ...{ fields: ['scheduleH1'], from: { scheduleH1: true } },
+          to: { scheduleH1: false },
+        },
+      ],
+      [
+        'medicine.update',
+        {
+          ...{ fields: ['scheduleH1'], from: { scheduleH1: false } },
+          to: { scheduleH1: true },
+        },
+      ],
+      [
+        'medicine.update',
+        {
+          fields: ['name', 'gstRateBp', 'unit', 'isActive'],
+          from: { gstRateBp: 500, isActive: true },
+          to: { gstRateBp: 1800, isActive: false },
+        },
+      ],
+    ]);
   });
 
   test.each([

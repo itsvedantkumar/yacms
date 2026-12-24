@@ -36,6 +36,13 @@
       "when": 1798052891662,
       "tag": "0004_stock_movement_request",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798116256439,
+      "tag": "0005_login_attempt_device",
+      "breakpoints": true
     }
   ]
 }

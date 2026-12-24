@@ -24,6 +24,7 @@ type Props = {
 export function VisitPane({ visit, bill, services, today, isAway }: Props) {
   const { patient } = visit;
   const isCancelled = visit.status === 'cancelled';
+  const isOver = visit.date < today;
   const mustCall = isAway && !isCancelled;
   const about = (
     <>
@@ -40,16 +41,22 @@ export function VisitPane({ visit, bill, services, today, isAway }: Props) {
     </>
   );
   const notice = mustCall && (
-    <Notice>The doctor is away on this day. Call the patient and move the visit.</Notice>
+    <Notice>
+      {isOver
+        ? 'The doctor was away on this day. Call the patient and book a new visit.'
+        : 'The doctor is away on this day. Call the patient and move the visit.'}
+    </Notice>
   );
   const changes = !isCancelled && (
     <>
-      <LinkButton
-        href={`/opd/${visit.id}/move`}
-        variant={isAway ? 'primary' : 'secondary'}
-      >
-        Move visit
-      </LinkButton>
+      {!isOver && (
+        <LinkButton
+          href={`/opd/${visit.id}/move`}
+          variant={isAway ? 'primary' : 'secondary'}
+        >
+          Move visit
+        </LinkButton>
+      )}
       <CancelVisitButton visit={visit} />
     </>
   );

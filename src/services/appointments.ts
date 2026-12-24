@@ -189,8 +189,37 @@ export async function bookAppointment(
       if (isSameForm) return { appointmentId: earlier.id, tokenNo: earlier.tokenNo };
       throw alreadyBooked(patient.name, earlier.tokenNo);
     }
-    return giveToken(tx, actor, sitting, { patientId, date, visitType });
+    const booked = await giveToken(tx, actor, sitting, { patientId, date, visitType });
+    if (visitType === 'follow_up') {
+      const { doctorId } = sitting;
+      await logOverride(tx, actor, { ...booked, patientId, doctorId, date });
+    }
+    return booked;
   });
+}
+
+/**
+ * Staff may choose "Follow-up", which often costs nothing, for any visit. The log tells
+ * the owner when no new visit allows it.
+ */
+async function logOverride(
+  tx: Db,
+  actor: Actor,
+  visit: { appointmentId: number; patientId: number; doctorId: number; date: string }
+): Promise<void> {
+  const { appointmentId, patientId, doctorId, date } = visit;
+  const windows = await followUpWindows(tx, actor, { patientId });
+  const isAllowed = windows.some(
+    (window) =>
+      window.doctorId === doctorId && window.firstDay <= date && date <= window.lastDay
+  );
+  if (isAllowed) return;
+  const [doctor] = await tx
+    .select({ followUpDays: doctors.followUpDays })
+    .from(doctors)
+    .where(eq(doctors.id, doctorId));
+  const action = 'appointment.follow_up_override';
+  await logAudit(tx, actor, action, 'appointment', appointmentId, doctor);
 }
 
 type Sitting = typeof doctorSittings.$inferSelect;
@@ -402,7 +431,8 @@ export async function sittingsToMoveTo(
 /**
  * Moves a visit to another sitting of the same doctor. The old row is cancelled, which
  * keeps its token from being given again and the visit from counting twice; a new row
- * takes over the type of visit and the bill.
+ * takes over the type of visit and the bill. Not once its day is over: the patient may
+ * have been seen, and a second visit would then be free.
  */
 export async function moveVisit(
   db: Db,
@@ -424,6 +454,14 @@ export async function moveVisit(
     const { doctorId, visitType, billId } = visit!;
     if (visit!.status === 'cancelled') {
       throw new ConflictError('This visit is already moved or cancelled.');
+    }
+    if (visit!.date < istDate()) {
+      const refused = `This visit was on ${formatDay(visit!.date)}, so it cannot be moved. Book a new visit.`;
+      throw new ConflictError(
+        billId === null
+          ? refused
+          : `${refused} If the fee was paid, ask the owner for a refund or give a discount with a reason.`
+      );
     }
     if (sitting.doctorId !== doctorId) {
       throw new ValidationError('Choose a sitting of the same doctor.', 'sittingId');
@@ -447,14 +485,19 @@ export async function moveVisit(
         cancelReason: `Moved to ${formatDay(date)}, ${formatTime(sitting.startTime)}, token ${moved.tokenNo}`,
       })
       .where(eq(appointments.id, appointmentId));
-    if (billId !== null) {
-      await tx
-        .update(bills)
-        .set({ appointmentId: moved.appointmentId })
-        .where(eq(bills.id, billId));
-    }
+    const [bill] =
+      billId === null
+        ? []
+        : await tx
+            .update(bills)
+            .set({ appointmentId: moved.appointmentId })
+            .where(eq(bills.id, billId))
+            .returning({ billNo: bills.billNo });
     await logAudit(tx, actor, 'appointment.move', 'appointment', appointmentId, {
       movedToId: moved.appointmentId,
+      fromDate: visit!.date,
+      toDate: date,
+      billNo: bill?.billNo,
     });
     return { ...moved, movedFrom: visit!.date };
   });
@@ -530,11 +573,14 @@ export type OpdDoctor = {
   }[];
 };
 
-/** The doctors who sit on this day, and those who no longer do but have visits on it. */
+/**
+ * The doctors who sit on this day, and those who no longer do but have visits booked on
+ * it. `visitId`, which is open on screen, stays in the list even when it is cancelled.
+ */
 export async function listOpd(
   db: Db,
   actor: Actor,
-  { date }: { date: string }
+  { date, visitId }: { date: string; visitId?: number }
 ): Promise<OpdDoctor[]> {
   assertCan(actor, 'appointment.manage');
   const visits = await selectVisits(db, eq(appointments.date, date));
@@ -552,7 +598,8 @@ export async function listOpd(
   const byDoctor = new Map<number, OpdDoctor>();
   for (const { sitting, doctor } of rows) {
     const own = visits.filter((visit) => visit.sittingId === sitting.id);
-    if (own.length === 0 && !(sitting.isActive && doctor.isActive)) continue;
+    const isNeeded = own.some(({ id, status }) => status === 'booked' || id === visitId);
+    if (!isNeeded && !(sitting.isActive && doctor.isActive)) continue;
     const { id, name, speciality } = doctor;
     const isAway = leaves.some((leave) => leave.doctorId === id);
     const entry = byDoctor.get(id) ?? { id, name, speciality, isAway, sittings: [] };

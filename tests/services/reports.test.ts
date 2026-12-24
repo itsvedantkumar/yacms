@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { auditSentence } from '@/app/(app)/reports/audit/sentence';
+import {
+  auditHref,
+  auditReason,
+  auditSentence,
+} from '@/app/(app)/reports/audit/sentence';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -11,20 +15,25 @@ import {
   doctors,
   stockMovements,
 } from '@/db/schema';
+import { istDate } from '@/domain/dates';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import { getAdmission } from '@/services/admissions';
+import { bookVisit, cancelAppointment, moveVisit } from '@/services/appointments';
 import { logAudit } from '@/services/audit';
 import {
   cancelBill,
   correctPaymentMode,
   createBill,
   type CreateBillInput,
+  getBill,
   insertBill,
   type PreparedLine,
   recordPayment,
   refundPayment,
 } from '@/services/bills';
+import { getPatient, updatePatient } from '@/services/patients';
 import { auditTrail, dayEnd, doctorWise, statement } from '@/services/reports';
+import { type MedicineInput, receiveStock, saveMedicine } from '@/services/stock';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -503,6 +512,145 @@ test('the log finds the name behind every kind of record', async () => {
   expect(await said('stock.adjust', 'batch', batchId, detail)).toEqual([
     'Took 4 tablets of Paracetamol out of stock',
     'Broken strip',
+  ]);
+});
+
+/** What the last entries say, oldest first, and which pages they lead to. */
+async function lastSaid(count: number) {
+  const { entries } = await auditTrail(db, owner, { page: 1 });
+  return entries
+    .slice(0, count)
+    .toReversed()
+    .map((entry) => [auditSentence(entry), auditHref(entry), auditReason(entry)]);
+}
+
+test('the log says which details of a patient were changed, and leads to the patient', async () => {
+  const patient = await getPatient(db, front, patientId);
+  const { name, sex } = patient;
+  const change = (details: object) =>
+    updatePatient(db, front, { patientId, name, sex, ...details });
+  await change({ name: 'Binu Das', birth: { years: 51 } });
+  await change({ name: 'Binu Das', phone: '9811111113' });
+  await change({ sex: 'other', address: 'MG Road', guardianName: 'Uma' });
+  const who = `of patient ${patient.uhid}`;
+  const href = `/patients/${patientId}`;
+  expect(await lastSaid(3)).toEqual([
+    [`Changed the name and age ${who}`, href, null],
+    [`Changed the phone number ${who}`, href, null],
+    [
+      `Changed the name, sex, phone number, address and guardian's name ${who}`,
+      ...[href, null],
+    ],
+  ]);
+});
+
+test('the log says from which day a visit was moved, and with which bill', async () => {
+  at('2026-08-04T10:00:00');
+  const sitting = await makeSitting(db, { doctorId });
+  const visitOf = async (withFee: boolean) =>
+    bookVisit(db, front, {
+      ...{ patientId, sittingId: sitting.id, date: '2026-08-04', visitType: 'new' },
+      openedAt: new Date(),
+      fee: withFee
+        ? { requestId: randomUUID(), lines: [], discountPaise: 0, payments: [] }
+        : null,
+    });
+  const move = (appointmentId: number, date: string) =>
+    moveVisit(db, front, { appointmentId, sittingId: sitting.id, date });
+  const { uhid } = await getPatient(db, front, patientId);
+  const paid = await visitOf(true);
+  const { billNo } = (await getBill(db, front, paid.billId!)).bill;
+  await move(paid.appointmentId, '2026-08-11');
+  const unpaid = await visitOf(false);
+  await move(unpaid.appointmentId, '2026-08-18');
+  const moved = `Moved an OPD visit of patient ${uhid} from 4 Aug 2026`;
+  const href = `/patients/${patientId}`;
+  expect(await lastSaid(2)).toEqual([
+    [`${moved} to 11 Aug 2026, with bill ${billNo}`, href, null],
+    [`${moved} to 18 Aug 2026`, href, null],
+  ]);
+  // As it was written before the days were noted.
+  await logAudit(db, front, 'appointment.move', 'appointment', unpaid.appointmentId);
+  expect(await lastSaid(1)).toEqual([
+    [
+      `Moved an OPD visit of patient ${uhid}`,
+      ...[href, 'Moved to 18 Aug 2026, 10:00 am, token 1'],
+    ],
+  ]);
+});
+
+test('the log says when a follow-up was booked that no visit allows', async () => {
+  const sitting = await makeSitting(db, { doctorId });
+  const { uhid } = await getPatient(db, front, patientId);
+  const { appointmentId } = await bookVisit(db, front, {
+    ...{ patientId, sittingId: sitting.id, date: istDate(), visitType: 'follow_up' },
+    ...{ openedAt: new Date(), fee: null },
+  });
+  const said = (when: string) => [
+    `Booked a follow-up for patient ${uhid} with no new visit to the same doctor ${when}`,
+    ...[`/patients/${patientId}`, null],
+  ];
+  expect(await lastSaid(1)).toEqual([said('in the 7 days before')]);
+  for (const [followUpDays, when] of [
+    [1, 'in the day before'],
+    [0, 'on the same day'],
+  ] as const) {
+    const about = ['appointment', appointmentId, { followUpDays }] as const;
+    await logAudit(db, front, 'appointment.follow_up_override', ...about);
+    expect(await lastSaid(1)).toEqual([said(when)]);
+  }
+  // Why it was cancelled later belongs to that entry only.
+  await cancelAppointment(db, front, { appointmentId, reason: 'Did not come' });
+  expect(await lastSaid(2)).toEqual([
+    said('on the same day'),
+    [
+      `Cancelled an OPD visit of patient ${uhid}`,
+      ...[`/patients/${patientId}`, 'Did not come'],
+    ],
+  ]);
+});
+
+test('the log says what was changed about a medicine and what stock came in', async () => {
+  const input: MedicineInput = {
+    ...{ name: 'Auditol 5', unit: 'tablet', reorderLevel: 0, gstRateBp: 500 },
+    ...{ hsn: '3004', scheduleH1: true, isActive: true },
+  };
+  const { medicineId: id } = await saveMedicine(db, pharm, input);
+  const save = (change: Partial<MedicineInput>) =>
+    saveMedicine(db, pharm, { ...input, medicineId: id, ...change });
+  await save({ scheduleH1: false });
+  await save({ isActive: false, gstRateBp: 1800 });
+  await save({ name: 'Auditol 10', manufacturer: 'Acme', reorderLevel: 20 });
+  await receiveStock(db, pharm, {
+    requestId: randomUUID(),
+    rows: [
+      {
+        ...{ medicineId: id, batchNo: 'x-1', expiry: '2099-02-28' },
+        ...{ packSize: 10, packMrpPaise: 1_00, packs: 3 },
+      },
+    ],
+  });
+  const { id: plainId, name } = await makeMedicine(db);
+  await logAudit(db, pharm, 'medicine.create', 'medicine', plainId, {
+    ...{ scheduleH1: false, gstRateBp: 0 },
+  });
+  const href = `/pharmacy/medicines/${id}`;
+  expect(await lastSaid(6)).toEqual([
+    ['Added the medicine Auditol 10, Schedule H1, GST 5%', href, null],
+    ['Changed the medicine Auditol 10: no longer Schedule H1', href, null],
+    [
+      'Changed the medicine Auditol 10: now Schedule H1, GST from 5% to 18%, no longer sold',
+      ...[href, null],
+    ],
+    [
+      'Changed the medicine Auditol 10: GST from 18% to 5%, sold again, new name, manufacturer and running-low level',
+      ...[href, null],
+    ],
+    [
+      'Added 30 tablets of Auditol 10 to the stock, batch X-1, MRP ₹1 for 10 tablets',
+      ...[href, null],
+    ],
+    [`Added the medicine ${name}, GST 0%`, `/pharmacy/medicines/${plainId}`, null],
   ]);
 });
 

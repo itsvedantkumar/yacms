@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { istDate } from '../../src/domain/dates';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import {
+  expect,
+  expectNoSidewaysScroll,
+  main,
+  startAgain,
+  startFor,
+  test,
+} from './fixtures';
 
 test.use({ role: 'front_desk' });
 
@@ -131,6 +138,99 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
   await page.getByRole('button', { name: 'Book visit' }).click();
   await expect(booked(page)).toBeVisible();
   await expect(page.getByText('₹0', { exact: true })).toBeVisible();
+});
+
+test('a visit type chosen before the earlier visits are known stays chosen', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Seen');
+  await bookOnly(page, name);
+  const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
+  await page.route('**/opd/new', async (route) => {
+    if (route.request().method() === 'POST') await mayAnswer;
+    await route.continue();
+  });
+  const newVisit = page.getByRole('radio', { name: 'New visit ₹500' });
+  const followUp = page.getByRole('radio', { name: 'Follow-up ₹0' });
+  const fee = main(page).getByText('Fee', { exact: true });
+
+  await page.goto('/opd/new');
+  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('option', { name }).click();
+  await chooseDoctor(page, 'Dr Test Two');
+  await page.getByLabel('Date').selectOption(inDays(4));
+  // The answer decides on the price, so there is none yet.
+  await expect(page.getByText('Looking up earlier visits…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+  await expect(newVisit).not.toBeChecked();
+  await expect(followUp).not.toBeChecked();
+  await expect(fee).toBeHidden();
+
+  await newVisit.click();
+  await expect(newVisit).toBeChecked();
+  await expect(fee).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Book only' })).toBeEnabled();
+  letAnswer();
+  await expect(page.getByText(/^Seen on/)).toBeVisible();
+  await expect(newVisit).toBeChecked();
+
+  // It was meant for this doctor and this patient only.
+  await chooseDoctor(page, 'Dr Test One');
+  await chooseDoctor(page, 'Dr Test Two');
+  await expect(followUp).toBeChecked();
+  await newVisit.click();
+  await followUp.click();
+  await page.getByRole('button', { name: 'Change' }).click();
+  await registerPatient(page, unique('Unseen'));
+  await expect(newVisit).toBeChecked();
+  await expect(page.getByText(/^Seen on/)).toBeHidden();
+});
+
+test('"New visit" in the header leaves nothing of the patient before', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  const [before, next] = [unique('Before'), unique('Next')];
+  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const expectEmpty = async () => {
+    await expect(patientBox).toBeFocused();
+    await expect(patientBox).toHaveValue('');
+    await expect(page.getByText(before)).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /^Dr /, checked: true })).toHaveCount(0);
+    await expect(page.getByLabel('Amount received')).toHaveCount(0);
+  };
+  const fillIn = async () => {
+    await chooseDoctor(page, 'Dr Test Two');
+    await page.getByRole('button', { name: 'Add item or discount' }).click();
+    const extras = page.getByRole('dialog', { name: 'Add item or discount' });
+    await extras.getByRole('checkbox', { name: 'ECG' }).check();
+    await extras.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByLabel('Amount received')).toHaveValue('800');
+  };
+  await page.goto('/opd/new');
+  await registerPatient(page, before);
+  // The patient is in the address, and is not in the next one.
+  await startFor(page, before, 'New OPD visit');
+  await fillIn();
+  await startAgain(page, 'New visit');
+  await expectEmpty();
+
+  // The patient was found by hand, so the address says nothing.
+  await patientBox.fill(before);
+  await page.getByRole('option', { name: before }).click();
+  await fillIn();
+  await startAgain(page, 'New visit');
+  await expectEmpty();
+
+  await registerPatient(page, next);
+  await chooseDoctor(page, 'Dr Test Two');
+  await expect(page.getByLabel('Amount received')).toHaveValue('500');
+  await page.getByRole('button', { name: 'Book and collect fee' }).click();
+  await expect(booked(page)).toBeVisible();
+  await expect(main(page)).toContainText(next);
+  await expect(main(page)).not.toContainText(before);
 });
 
 test('a known patient is booked and pays without the mouse', async ({

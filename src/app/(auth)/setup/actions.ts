@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { type ActionState, failedState, inputErrors } from '@/auth/action';
 import { clientInfo } from '@/auth/client-info';
+import { currentDevice, setDeviceCookie } from '@/auth/device';
 import { setSessionCookie } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { forgetPublicClinicName } from '@/services/clinic-name';
@@ -28,7 +29,10 @@ export async function setUp(
       username: text('username'),
       password: text('password'),
     };
-    await setSessionCookie(await setUpClinic(await getDb(), input, await clientInfo()));
+    const device = await currentDevice();
+    const client = { ...(await clientInfo()), device };
+    await setSessionCookie(await setUpClinic(await getDb(), input, client));
+    await setDeviceCookie(device);
     forgetPublicClinicName();
   } catch (error) {
     if (error instanceof z.ZodError) return inputErrors(error);

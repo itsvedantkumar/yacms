@@ -85,7 +85,7 @@ const STEPS = [
   },
   {
     title: 'Name it and make up a code',
-    text: 'Type a name such as my-clinic, and choose Singapore for the database. Then make up a setup code of at least 8 characters and write it down. Press Deploy and wait until Vercel says that your site is ready.',
+    text: 'Type a name such as my-clinic, choose Singapore for the database, and switch off its “Auth”, which the app does not use. Then make up a setup code of at least 8 characters and write it down. Press Deploy and wait until Vercel says that your site is ready.',
   },
   {
     title: 'Open your site',

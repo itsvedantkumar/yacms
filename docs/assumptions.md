@@ -23,9 +23,10 @@ To confirm: accountant.
 
 ## Follow-up visits (to confirm: clinic)
 
-- A visit is a follow-up if it falls within the doctor's follow-up days (7 unless changed, last day included) after the patient's latest booked new visit with the same doctor. Staff can change the choice.
+- A visit is a follow-up if it falls within the doctor's follow-up days (7 unless changed, last day included) after the patient's latest booked new visit with the same doctor. Staff can change the choice; a follow-up booked outside these days is in the audit log, where the owner can ask about it.
 - The follow-up fee is set per doctor (free unless changed).
 - A bill for a new visit prints the follow-up fee and last date.
+- A visit cannot be moved once its day is over. A patient who paid and did not come gets a new visit; the owner refunds the old bill, or the desk gives a discount with a reason.
 
 ## Doctor share (to confirm: clinic and accountant)
 
@@ -43,11 +44,13 @@ To confirm: accountant.
 
 - A medicine is in the register only if it is marked Schedule H1. Mark each one correctly.
 - A sale needs a prescriber (a clinic doctor or a typed name).
+- The pharmacy can change the mark itself. The register follows the mark on the day of the sale, and every change of it is in the audit log.
 - The register shows date, bill, patient and patient ID, prescriber, medicine, batch and quantity; cancelled sales stay in it. Whether it needs more (for example addresses, or a written register) and how long to keep it: to confirm.
 
 ## Record keeping (to confirm: accountant and clinic)
 
 - Bills and payments are not deleted by the app. There is no automatic clean-up of old records, and no deletion of patient records.
+- A bill keeps its amounts but not the patient's name: printed again, it shows the name, age and sex the patient has now. The audit log says who changed which of them and when, not what they were.
 - How long to keep bills, patient records and the H1 register: to confirm.
 - Backups depend on the database provider's plan; the app makes none.
 - Patient privacy duties under India's DPDP Act (the research dates them from 13 May 2027): to confirm. The app does not record who viewed a record.

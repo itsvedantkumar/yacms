@@ -113,7 +113,7 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
           />
         </div>
       )}
-      {bill.totalPaise > 0 && !onIpdAccount && (
+      {bill.totalPaise > 0 && !onIpdAccount && !admission.isChecking && (
         <PaymentFields
           duePaise={bill.totalPaise}
           value={payments}
@@ -122,7 +122,11 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
         />
       )}
       <FormError state={form.state} />
-      <SubmitButton isPending={form.isPending} sticky>
+      <SubmitButton
+        sticky
+        isPending={form.isPending || admission.isChecking}
+        pendingLabel={admission.isChecking ? 'One moment…' : 'Saving…'}
+      >
         {bill.totalPaise === 0
           ? 'Make bill'
           : onIpdAccount

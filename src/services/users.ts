@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { attemptSucceeded, startAttempt } from '@/auth/login';
+import { attemptSucceeded, forgetDevices, startAttempt } from '@/auth/login';
 import {
   assertPasswordRules,
   hashPassword,
@@ -87,7 +87,10 @@ export async function listUsers(db: Db, actor: Actor) {
     .orderBy(desc(users.isActive), asc(users.fullName));
 }
 
-/** Sets a temporary password, signs the user out and ends a "too many tries" lock. */
+/**
+ * Sets a temporary password, signs the user out, forgets the user's browsers and ends a
+ * "too many tries" lock.
+ */
 export async function resetPassword(
   db: Db,
   actor: Actor,
@@ -113,6 +116,7 @@ export async function resetPassword(
           eq(loginAttempts.succeeded, false)
         )
       );
+    await forgetDevices(tx, username);
     await logAudit(tx, actor, 'user.reset_password', 'user', userId);
   });
 }
@@ -125,10 +129,13 @@ export async function setActive(
   assertCan(actor, 'user.manage');
   assertNotPublicDemo();
   await db.transaction(async (tx) => {
-    await findUser(tx, userId);
+    const { username } = await findUser(tx, userId);
     if (!isActive) await assertNotLastOwner(tx, userId);
     await tx.update(users).set({ isActive }).where(eq(users.id, userId));
-    if (!isActive) await tx.delete(sessions).where(eq(sessions.userId, userId));
+    if (!isActive) {
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+      await forgetDevices(tx, username);
+    }
     const action = isActive ? 'user.activate' : 'user.deactivate';
     await logAudit(tx, actor, action, 'user', userId);
   });

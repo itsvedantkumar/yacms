@@ -20,6 +20,60 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(extra).toBe(0);
 }
 
+/** Every amount on the page stands on one line, together with its minus. */
+export async function expectWholeAmounts(page: Page): Promise<void> {
+  expect(await page.evaluate(brokenAmounts), 'amounts over two lines').toEqual([]);
+}
+
+/** Amounts that nobody can read, such as a minus above "₹300". Runs in the page. */
+function brokenAmounts(): string[] {
+  const broken: string[] = [];
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode as Text;
+    // However the minus is written.
+    const amounts = text.data.matchAll(/[-\u2010-\u2212\u2060]*₹[\d,.]*\d/g);
+    for (const { 0: amount, index } of amounts) {
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + amount.length);
+      const lines = new Set([...range.getClientRects()].map(({ top }) => top));
+      if (lines.size > 1) broken.push(amount);
+    }
+  }
+  return broken;
+}
+
+type Box = Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>;
+export type Frame = Record<'menu' | 'header' | 'title', Box | null> & {
+  headingTop: number | undefined;
+  font: string | null;
+};
+
+/** Where the frame of the page is, and how its title looks. Runs in the page. */
+export function frame(): Frame {
+  const boxOf = (part: string) => {
+    const shown = [...document.querySelectorAll(`[data-shell=${part}]`)].find(
+      (element) => element.getClientRects().length > 0
+    );
+    if (!shown) return null;
+    const { x, y, width, height } = shown.getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  const heading = document.querySelector('[data-shell=title] h1');
+  const { font, letterSpacing, color } = getComputedStyle(heading ?? document.body);
+  const title = boxOf('title');
+  // On a phone a long title goes on in a second line.
+  const isPhone = window.innerWidth < 768;
+  return {
+    menu: boxOf('menu') ?? boxOf('menu-button'),
+    header: boxOf('header'),
+    title: title && { ...title, height: isPhone ? 0 : title.height },
+    headingTop: heading?.getBoundingClientRect().top,
+    font: heading && [font, letterSpacing, color].join(' '),
+  };
+}
+
 /** Every text size, corner and control height is one of the tokens in globals.css. */
 export async function expectOnScale(page: Page): Promise<void> {
   expect(await page.evaluate(offScale)).toEqual([]);

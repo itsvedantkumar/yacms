@@ -4,6 +4,8 @@ import type { Db } from '@/db/client';
 import { clinicSettings, patients, patientUhidSeq } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { NotFoundError, ValidationError } from '@/domain/errors';
+import { changedFields, logAudit } from './audit';
+import { lockPatient } from './bills/locks';
 
 export type Patient = typeof patients.$inferSelect;
 
@@ -45,20 +47,32 @@ export async function createPatient(
   });
 }
 
-/** Replaces all details. The birth date stays as it is when `birth` is left out. */
+/**
+ * Replaces all details. The birth date stays as it is when `birth` is left out. Bills and
+ * receipts print the present name, so the log says which details were changed.
+ */
 export async function updatePatient(
   db: Db,
   actor: Actor,
   input: PatientDetails & { patientId: number; birth?: Birth }
 ): Promise<Patient> {
   assertCan(actor, 'patient.update');
-  const [row] = await db
-    .update(patients)
-    .set({ ...cleanDetails(input), ...(input.birth && birthColumns(input.birth)) })
-    .where(eq(patients.id, input.patientId))
-    .returning();
-  if (!row) throw new NotFoundError('Patient not found.');
-  return row;
+  const values = {
+    ...cleanDetails(input),
+    ...(input.birth && birthColumns(input.birth)),
+  };
+  return db.transaction(async (tx) => {
+    const patient = await lockPatient(tx, input.patientId);
+    const fields = changedFields(patient, values);
+    if (fields.length === 0) return patient;
+    const [row] = await tx
+      .update(patients)
+      .set(values)
+      .where(eq(patients.id, patient.id))
+      .returning();
+    await logAudit(tx, actor, 'patient.update', 'patient', patient.id, { fields });
+    return row!;
+  });
 }
 
 export async function getPatient(

@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { type Db, getDb } from '@/db/client';
 import { sessions, users } from '@/db/schema';
-import { SESSION_HOURS, sessionCookieFlags, sessionCookieName } from './cookie';
+import { cookieFlags, SESSION_HOURS, sessionCookieName } from './cookie';
 import type { Actor } from './permissions';
 
 /** Where a login comes from. */
@@ -70,7 +70,7 @@ export async function createSession(
 }
 
 export async function setSessionCookie(token: string): Promise<void> {
-  const flags = { ...sessionCookieFlags(), maxAge: SESSION_HOURS * 60 * 60 };
+  const flags = { ...cookieFlags(), maxAge: SESSION_HOURS * 60 * 60 };
   (await cookies()).set(sessionCookieName(), token, flags);
 }
 
@@ -78,7 +78,7 @@ export async function setSessionCookie(token: string): Promise<void> {
 export async function destroySession(db: Db): Promise<void> {
   const token = await readToken();
   if (token) await db.delete(sessions).where(eq(sessions.id, sessionId(token)));
-  const flags = { ...sessionCookieFlags(), maxAge: 0 };
+  const flags = { ...cookieFlags(), maxAge: 0 };
   (await cookies()).set(sessionCookieName(), '', flags);
 }
 

@@ -9,7 +9,7 @@ import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { type AuditEntry, auditTrail } from '@/services/reports';
 import { backToReports } from '../report-links';
-import { auditSentence } from './sentence';
+import { auditHref, auditReason, auditSentence } from './sentence';
 
 export const metadata: Metadata = { title: 'Audit log' };
 
@@ -29,7 +29,7 @@ export default async function AuditPage({ searchParams }: Props) {
         rowKey={(entry) => entry.id}
         empty={
           <EmptyState title="Nothing here">
-            Sign-ins, cancelled bills, refunds and changes show here.
+            Sign-ins, cancelled bills, refunds, deliveries and changes show here.
           </EmptyState>
         }
         columns={[
@@ -59,10 +59,9 @@ export default async function AuditPage({ searchParams }: Props) {
 }
 
 function WhatHappened({ entry }: { entry: AuditEntry }) {
-  const record = recordOf(entry);
+  const record = auditHref(entry);
   const sentence = auditSentence(entry);
-  // The reason belongs to the bill, which may have been shared before it was cancelled.
-  const reason = entry.action === 'share_link.create' ? null : entry.reason;
+  const reason = auditReason(entry);
   return (
     <>
       {record ? (
@@ -77,11 +76,4 @@ function WhatHappened({ entry }: { entry: AuditEntry }) {
       )}
     </>
   );
-}
-
-function recordOf({ billId, paymentId, admissionId }: AuditEntry): string | null {
-  if (billId) return `/bills/${billId}`;
-  if (paymentId) return `/payments/${paymentId}/print`;
-  if (admissionId) return `/ipd/${admissionId}`;
-  return null;
 }

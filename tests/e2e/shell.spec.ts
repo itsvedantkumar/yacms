@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { ROUTES } from '../../src/app/(app)/nav';
+import { type Frame, frame } from './checks';
 import { expect, main, openMenu, test } from './fixtures';
 import { openPath, openScreen, type Screen, SCREENS } from './screens';
 
@@ -56,32 +57,8 @@ function blueButtons(): string[] {
     .map((element) => element.textContent);
 }
 
-/** Where the frame of the page is, and how its title looks. Runs in the page. */
-function frame() {
-  const boxOf = (part: string) => {
-    const shown = [...document.querySelectorAll(`[data-shell=${part}]`)].find(
-      (element) => element.getClientRects().length > 0
-    );
-    if (!shown) return null;
-    const { x, y, width, height } = shown.getBoundingClientRect();
-    return { x, y, width, height };
-  };
-  const heading = document.querySelector('[data-shell=title] h1');
-  const { font, letterSpacing, color } = getComputedStyle(heading ?? document.body);
-  const title = boxOf('title');
-  // On a phone a long title goes on in a second line.
-  const isPhone = window.innerWidth < 768;
-  return {
-    menu: boxOf('menu') ?? boxOf('menu-button'),
-    header: boxOf('header'),
-    title: title && { ...title, height: isPhone ? 0 : title.height },
-    headingTop: heading?.getBoundingClientRect().top,
-    font: heading && [font, letterSpacing, color].join(' '),
-  };
-}
-
 async function framesOf(page: Page, sizes: { width: number; height: number }[]) {
-  const frames: Record<number, ReturnType<typeof frame>> = {};
+  const frames: Record<number, Frame> = {};
   for (const size of sizes) {
     await page.setViewportSize(size);
     frames[size.width] = await page.evaluate(frame);

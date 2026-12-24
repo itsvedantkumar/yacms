@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -30,10 +30,28 @@ export async function recentPatients(db: Db, actor: Actor): Promise<Patient[]> {
   return db.select().from(patients).orderBy(desc(patients.id)).limit(RECENT_LIMIT);
 }
 
-/** Every bill with money still to come, oldest first. */
-export async function dues(db: Db, actor: Actor) {
+const isDue = and(isOpen, gt(bills.totalPaise, bills.paidPaise));
+
+/** How many bills have money still to come, and how much that is. */
+export async function duesTotal(
+  db: Db,
+  actor: Actor
+): Promise<{ count: number; paise: number }> {
   assertCan(actor, 'dues.read');
-  return db
+  const [row] = await db
+    .select({
+      count: count(),
+      paise: sql<number>`coalesce(sum(${balancePaise}), 0)`.mapWith(Number),
+    })
+    .from(bills)
+    .where(isDue);
+  return row!;
+}
+
+/** The bills with money still to come, oldest first: all, or the first `limit`. */
+export async function dues(db: Db, actor: Actor, { limit }: { limit?: number } = {}) {
+  assertCan(actor, 'dues.read');
+  const rows = db
     .select({
       id: bills.id,
       billNo: bills.billNo,
@@ -49,8 +67,9 @@ export async function dues(db: Db, actor: Actor) {
     })
     .from(bills)
     .innerJoin(patients, eq(patients.id, bills.patientId))
-    .where(and(isOpen, gt(bills.totalPaise, bills.paidPaise)))
+    .where(isDue)
     .orderBy(asc(bills.createdAt), asc(bills.id));
+  return limit === undefined ? rows : rows.limit(limit);
 }
 export type DueRow = Awaited<ReturnType<typeof dues>>[number];
 

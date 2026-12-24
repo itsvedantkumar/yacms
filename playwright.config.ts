@@ -9,9 +9,18 @@ const baseURL = LIVE_BASE_URL || `http://localhost:${PORT}`;
 
 const SETUP_SPEC = 'setup.spec.ts';
 const DEMO_SPEC = 'demo-public.spec.ts';
-// `screens` takes pictures for people to look at, which is not a check: `SHOTS=1`.
-const testIgnore = [SETUP_SPEC, DEMO_SPEC, ...(SHOTS ? [] : ['screens.spec.ts'])];
-const laptop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } };
+const testIgnore = [
+  SETUP_SPEC,
+  DEMO_SPEC,
+  // Takes pictures for people to look at, which is not a check: `SHOTS=1`.
+  ...(SHOTS ? [] : ['screens.spec.ts']),
+  // Every job of a whole clinic, one after the other, on a deployed one.
+  ...(LIVE_BASE_URL ? [] : ['live-product.spec.ts']),
+];
+const laptop = {
+  ...devices['Desktop Chrome'],
+  viewport: LIVE_BASE_URL ? { width: 1440, height: 900 } : { width: 1280, height: 800 },
+};
 
 /** `next start` at this address, once the scripts have made its database. */
 function server(url: string, scripts: string[], env: Record<string, string>) {
@@ -30,15 +39,16 @@ function server(url: string, scripts: string[], env: Record<string, string>) {
  * `npm run build` first: the tests run against `next start` with a fresh database.
  *
  * With `LIVE_BASE_URL` they run against that address instead, and no server is started.
- * Only `live-smoke` is made for that; the passwords come from `E2E_USER_<ROLE>` and
- * `E2E_PW_<ROLE>`.
+ * Only `live-smoke` and `live-product` are made for that; the passwords come from
+ * `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`.
  */
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   // One database behind nearly all tests, and PGlite answers one query at a time.
-  workers: 3,
+  // On a deployed clinic one after the other: each test counts the money of its login.
+  workers: LIVE_BASE_URL ? 1 : 3,
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL, locale: 'en-IN', trace: 'retain-on-failure' },

@@ -1,0 +1,1 @@
+ALTER TABLE "login_attempts" ADD COLUMN "device_hash" text;

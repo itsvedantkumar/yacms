@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test, USERS } from './fixtures';
+import { formatINR } from '../../src/domain/money';
+import { expect, expectNoSidewaysScroll, main, test, USERS } from './fixtures';
 import { openPath } from './screens';
 
 /** The row of a `DataTable` that starts with this name. */
@@ -157,6 +158,75 @@ test.describe('the owner', () => {
     await expect(page.getByText('Nothing billed for a doctor')).toBeVisible();
   });
 
+  test('reads in the audit log what was changed about a patient and a medicine', async ({
+    page,
+    openAs,
+    unique,
+  }) => {
+    const desk = await openAs('front_desk');
+    await desk.goto('/patients/new');
+    await expect(desk.getByLabel('Name', { exact: true })).toBeFocused();
+    await desk.getByLabel('Name', { exact: true }).fill(unique('Renamed'));
+    await desk.getByText('Female', { exact: true }).click();
+    await desk.getByLabel('Age in years').fill('34');
+    await desk.getByRole('button', { name: 'Register patient' }).click();
+    const patientId = (await desk.getByText(/^[A-Z]+-\d{6}, /).innerText()).split(
+      ','
+    )[0]!;
+    await desk.getByRole('link', { name: 'Edit details' }).click();
+    const other = unique('Other');
+    await desk.getByLabel('Name', { exact: true }).fill(other);
+    await desk.getByLabel('Age in years').fill('51');
+    await desk.getByRole('button', { name: 'Save changes' }).click();
+    await expect(desk.getByRole('heading', { level: 1, name: other })).toBeVisible();
+
+    const medicine = unique('Unmarked');
+    await page.goto('/pharmacy/medicines');
+    await page.getByRole('button', { name: 'Add medicine' }).click();
+    const add = page.getByRole('dialog', { name: 'Add medicine' });
+    await add.getByLabel('Name and strength').fill(medicine);
+    await add.getByLabel('Schedule H1 medicine').check();
+    await add.getByRole('button', { name: 'Add medicine' }).click();
+    const row = page.getByRole('group', { name: medicine });
+    await row.getByLabel('Batch number').fill('UM-1');
+    await row.getByLabel('Expiry').fill('0199');
+    await row.getByLabel('Packs received').fill('2');
+    await row.getByLabel('Pack size').fill('10');
+    await row.getByLabel('Pack MRP').fill('1');
+    await page.getByRole('button', { name: 'Add stock' }).click();
+    await main(page).getByRole('link', { name: medicine }).click();
+    await page.getByRole('button', { name: 'Edit medicine' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit medicine' });
+    await edit.getByLabel('Schedule H1 medicine').uncheck();
+    await edit.getByRole('button', { name: 'Save changes' }).click();
+    await expect(edit).toBeHidden();
+
+    // Other tests write in the log too, so the entry may be on a later page.
+    const open = async (sentence: string) => {
+      const entry = page.getByRole('link', { name: sentence, exact: true });
+      // WebKit reports "Load failed" for a page that is left while its parts still load.
+      await page.waitForLoadState('networkidle');
+      await page.goto('/reports/audit');
+      await expect(async () => {
+        if (await entry.isVisible()) return;
+        await page.getByRole('link', { name: 'Older' }).click({ timeout: 1000 });
+        await expect(entry).toBeVisible({ timeout: 2000 });
+      }).toPass();
+      await expectNoSidewaysScroll(page);
+      await entry.click();
+    };
+    await open(`Changed the name and age of patient ${patientId}`);
+    await expect(page.getByRole('heading', { level: 1, name: other })).toBeVisible();
+    for (const sentence of [
+      `Changed the medicine ${medicine}: no longer Schedule H1`,
+      `Added 20 tablets of ${medicine} to the stock, batch UM-1, MRP ₹1 for 10 tablets`,
+      `Added the medicine ${medicine}, Schedule H1, GST 5%`,
+    ]) {
+      await open(sentence);
+      await expect(page.getByRole('heading', { level: 1, name: medicine })).toBeVisible();
+    }
+  });
+
   test('reads in the audit log who did what', async ({ page, openAs, seeded }) => {
     const desk = await openAs('front_desk');
     await openPath(desk, `/bills/${seeded.refundDue}`);
@@ -200,7 +270,7 @@ test.describe('the front desk', () => {
     await openStatement(page, seeded.refundDue);
     const paper = page.getByRole('article');
     await expect(paper).toContainText('IPD₹3,000');
-    await expect(paper).toContainText('Paid-₹5,000');
+    await expect(paper).toContainText(`Paid${formatINR(-5000_00)}`);
     await expect(paper).toContainText('Refund due₹2,000');
     await expectNoSidewaysScroll(page);
     await page.emulateMedia({ media: 'print' });
@@ -213,7 +283,7 @@ test.describe('the front desk', () => {
     const paper = page.getByRole('article');
     await expect(paper).toContainText('Now admitted');
     await expect(paper).toContainText('Pharmacy and lab on account₹550');
-    await expect(paper).toContainText('Deposits-₹2,000');
+    await expect(paper).toContainText(`Deposits${formatINR(-2000_00)}`);
     await expect(paper).toContainText('Total due₹0');
   });
 
