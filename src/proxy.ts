@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { sessionCookieName } from '@/auth/cookie';
 
-const PUBLIC_PATHS = ['/login', '/style-guide', '/api/health', '/robots.txt'];
+const PUBLIC_PATHS = ['/login', '/setup', '/style-guide', '/api/health', '/robots.txt'];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the

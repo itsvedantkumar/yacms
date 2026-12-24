@@ -1,38 +1,11 @@
-import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { expect, test } from './fixtures';
 import { openScreen, SCREENS } from './screens';
+import { shoot } from './shoot';
 
 /*
  * Pictures of every screen, to look at: `SHOTS=1 npx playwright test screens`. They land
- * in artifacts/screens as <screen>-<width>-<browser>.png.
+ * in artifacts/screens as <screen>-<width>-<project>.png.
  */
-
-const PHONES = [
-  { width: 360, height: 740 },
-  { width: 393, height: 852 },
-];
-const BIGGER = [
-  { width: 820, height: 1180 },
-  { width: 1180, height: 820 },
-  { width: 1280, height: 800 },
-  { width: 1440, height: 900 },
-  { width: 1920, height: 1080 },
-];
-
-/** Browsers cannot take a picture taller than 32,767 px, and nobody looks that far. */
-const MAX_HEIGHT = 8000;
-
-async function shoot(page: Page, name: string, browser: string) {
-  for (const size of browser === 'webkit' ? PHONES : [...PHONES, ...BIGGER]) {
-    await page.setViewportSize(size);
-    const path = `artifacts/screens/${name}-${size.width}-${browser}.png`;
-    const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-    const height = Math.min(pageHeight, MAX_HEIGHT);
-    const clip = { x: 0, y: 0, width: size.width, height };
-    await page.screenshot({ path, fullPage: true, clip });
-    await expectNoSidewaysScroll(page);
-  }
-}
 
 for (const screen of SCREENS) {
   test(screen.name, async ({ openAs }, { project }) => {

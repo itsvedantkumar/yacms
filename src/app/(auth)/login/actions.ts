@@ -8,7 +8,7 @@ import { safeNextPath } from '@/auth/next-path';
 import { destroySession, setSessionCookie } from '@/auth/session';
 import { getDb } from '@/db/client';
 
-/** The only action without `authedAction`: nobody is signed in yet. */
+/** Without `authedAction`: nobody is signed in yet. */
 export async function login(
   _previous: ActionState,
   form: FormData

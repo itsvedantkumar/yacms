@@ -4,7 +4,12 @@ import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
-import { idSchema, optionalRupeesSchema, rupeesSchema } from '@/domain/form-schemas';
+import {
+  idSchema,
+  optionalRupeesSchema,
+  rupeesSchema,
+  textSchema,
+} from '@/domain/form-schemas';
 import {
   addSittings,
   createDoctor,
@@ -13,7 +18,7 @@ import {
   updateDoctor,
   updateSitting,
 } from '@/services/doctors';
-import { optionalTextSchema, textSchema, wholeNumberSchema } from '../form-schemas';
+import { optionalTextSchema, wholeNumberSchema } from '../form-schemas';
 
 const SHARE = 'Enter a share from 0 to 100.';
 

@@ -5,9 +5,8 @@ import { z } from 'zod';
 import { authedAction } from '@/auth/action';
 import { normalizeUsername } from '@/auth/password';
 import { role } from '@/db/schema';
-import { idSchema } from '@/domain/form-schemas';
+import { idSchema, textSchema } from '@/domain/form-schemas';
 import { createUser, resetPassword, setActive, setRole } from '@/services/users';
-import { textSchema } from '../form-schemas';
 import { temporaryPassword } from './temporary-password';
 
 const roleSchema = z.enum(role.enumValues, { error: 'Choose what this person does.' });

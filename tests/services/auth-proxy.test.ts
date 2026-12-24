@@ -35,7 +35,7 @@ test('signed out, a page redirects to login and remembers where', () => {
   );
 });
 
-test.each(['/login', '/r/abc', '/style-guide', '/api/health', '/robots.txt'])(
+test.each(['/login', '/setup', '/r/abc', '/style-guide', '/api/health', '/robots.txt'])(
   '%s is public',
   (path) => {
     expect(visit(path).headers.get('location')).toBeNull();
@@ -45,6 +45,7 @@ test.each(['/login', '/r/abc', '/style-guide', '/api/health', '/robots.txt'])(
 test.each([
   '/',
   '/login2',
+  '/setup/x',
   '/reports',
   '/r',
   '/api/health/x',

@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 vi.mock('@/db/client', () => ({ getDb: vi.fn() }));
 
 /** The only actions anyone may call without being signed in. */
-const PUBLIC = ['login'];
+const PUBLIC = ['login', 'setUp'];
 
 const sources = import.meta.glob<string>('/src/**/*.{ts,tsx}', {
   query: '?raw',

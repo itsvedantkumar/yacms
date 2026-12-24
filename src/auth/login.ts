@@ -6,7 +6,8 @@ import { logAudit } from '@/services/audit';
 import { normalizeUsername, USERNAME_PATTERN, verifyPassword } from './password';
 import { type Client, createSession } from './session';
 
-const WINDOW_MS = 15 * 60_000;
+/** How long a wrong try counts. */
+export const ATTEMPT_WINDOW_MS = 15 * 60_000;
 const MAX_PER_USERNAME = 5;
 const MAX_PER_IP = 30;
 const KNOWN_ADDRESS_MS = 30 * 24 * 60 * 60_000;
@@ -73,7 +74,7 @@ export async function startAttempt(
     const now = new Date();
     const recentFailure = and(
       eq(loginAttempts.succeeded, false),
-      gt(loginAttempts.createdAt, new Date(now.getTime() - WINDOW_MS))
+      gt(loginAttempts.createdAt, new Date(now.getTime() - ATTEMPT_WINDOW_MS))
     );
     const byIp = and(eq(loginAttempts.ip, ip), recentFailure);
     const isKnownAddress =

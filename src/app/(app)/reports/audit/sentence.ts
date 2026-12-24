@@ -17,6 +17,7 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
     subject
       ? `Wrong password for ${subject}`
       : 'Someone tried to sign in with a username that does not exist',
+  setup: () => 'Set up the clinic',
   'user.create': (entry) => `Added ${entry.subject} to the staff as ${roleOf(entry)}`,
   'user.set_role': (entry) => `Changed the role of ${entry.subject} to ${roleOf(entry)}`,
   'user.reset_password': ({ subject }) => `Gave ${subject} a new temporary password`,

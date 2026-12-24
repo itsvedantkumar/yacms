@@ -15,6 +15,9 @@ export const USERS = {
 export const PROJECTS = ['chromium', 'webkit'] as const;
 export type Project = (typeof PROJECTS)[number];
 
+/** Of the server that starts without a login, for `setup.spec.ts`. */
+export const SETUP_CODE = 'e2e-setup-code-1';
+
 export const EXPIRED_TOKEN = 'e2e-expired-link';
 
 /** Ids of the seeded bills, written by the seed for the specs to read. */

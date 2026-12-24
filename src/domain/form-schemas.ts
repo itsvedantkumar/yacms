@@ -4,6 +4,10 @@ import { rupeesToPaise } from './money';
 
 /** Building blocks for the Zod schemas of server actions. */
 
+/** Text that must be filled in. */
+export const textSchema = (missing: string, max = 100) =>
+  z.string().trim().min(1, missing).max(max, `Use at most ${max} characters.`);
+
 export const idSchema = z.coerce.number().int().positive();
 
 /** From `useRequestId()`: makes a repeated submit harmless. */
