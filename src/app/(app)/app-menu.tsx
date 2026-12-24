@@ -7,6 +7,7 @@ import type { Role } from '@/auth/permissions';
 import { BrandMark } from '@/components/brand';
 import { ROLE_LABELS } from '@/components/format';
 import { Icon } from '@/components/icon';
+import { useMenuPlace } from '@/components/menu-place';
 import { useIsHydrated } from '@/components/use-early-input';
 import { SignOutButton } from '../(auth)/sign-out-button';
 import type { MenuItem } from './nav';
@@ -22,8 +23,11 @@ export function AppMenu(props: Props) {
   const drawer = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const isHydrated = useIsHydrated();
-  const section = sectionOf(usePathname());
-  const current = props.items.find(({ href }) => sectionOf(href) === section)?.href;
+  const pathSection = sectionOf(usePathname());
+  const section = useMenuPlace() ?? pathSection;
+  const current = [...props.items.map(({ href }) => href), PASSWORD].find(
+    (href) => sectionOf(href) === section
+  );
 
   function open() {
     drawer.current!.showModal();
@@ -43,7 +47,7 @@ export function AppMenu(props: Props) {
       </div>
       <div
         data-shell="menu-button"
-        className="shell-bar z-10 pl-1.5 lg:hidden print:hidden"
+        className="shell-bar z-10 min-w-0 gap-0.5 pl-1.5 lg:hidden print:hidden"
       >
         <button
           ref={opener}
@@ -52,10 +56,12 @@ export function AppMenu(props: Props) {
           aria-haspopup="dialog"
           disabled={!isHydrated}
           onClick={open}
-          className="grid size-control place-items-center rounded-md -outline-offset-2 hover:bg-page"
+          className="grid size-control shrink-0 place-items-center rounded-md -outline-offset-2 hover:bg-page"
         >
           <Icon name="menu" size={20} />
         </button>
+        {/* On a tablet the title of the page stands here. */}
+        <span className="truncate font-semibold md:hidden">{props.clinicName}</span>
       </div>
       <dialog
         ref={drawer}
@@ -82,9 +88,15 @@ export function AppMenu(props: Props) {
   );
 }
 
-/** `/lab` of `/lab/bills`: no two entries of the menu share one. */
+const PASSWORD = '/change-password';
+
+/**
+ * `lab` of `/lab/bills`: no two entries of the menu share one. Where the address does not
+ * tell, as on `/bills/5`, the page does (`Page menu`).
+ */
 function sectionOf(path: string): string {
-  return path.split('/')[1]!;
+  const section = path.split('/')[1]!;
+  return section === 'statement' ? 'patients' : section;
 }
 
 const ENTRY =
@@ -127,7 +139,11 @@ export function MenuPanel({
           </p>
           <p className="text-small first-letter:uppercase">{ROLE_LABELS[user.role]}</p>
         </div>
-        <Link href="/change-password" className={ENTRY}>
+        <Link
+          href={PASSWORD}
+          aria-current={current === PASSWORD ? 'page' : undefined}
+          className={ENTRY}
+        >
           <Icon name="key" />
           Change password
         </Link>

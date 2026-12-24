@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DialogButtons } from '@/components/dialog';
 import { EmptyState } from '@/components/empty-state';
 import { FieldError, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
@@ -30,7 +31,7 @@ export function SittingsPanel({
   );
   const close = () => setOpen(null);
   return (
-    <section className="space-y-3">
+    <Panel className="space-y-3">
       <div className="flex min-h-control items-center justify-between gap-4">
         <h2>Weekly sittings</h2>
         {open !== 'new' && (
@@ -39,18 +40,14 @@ export function SittingsPanel({
           </Button>
         )}
       </div>
-      {open === 'new' && (
-        <Panel>
-          <AddSittings doctorId={doctorId} onClose={close} />
-        </Panel>
-      )}
+      {open === 'new' && <AddSittings doctorId={doctorId} onClose={close} />}
       {sittings.length === 0 && open !== 'new' && (
         <EmptyState title="No sittings yet">Nobody can book this doctor.</EmptyState>
       )}
       {sittings.length > 0 && (
-        <ul className="divide-y divide-line-soft border-y border-line">
+        <ul className="divide-y divide-line-soft border-t border-line">
           {sittings.map((sitting) => (
-            <li key={sitting.id} className="py-3">
+            <li key={sitting.id} className="py-3 last:pb-0">
               {open === sitting.id ? (
                 <EditSitting sitting={sitting} onClose={close} />
               ) : (
@@ -60,7 +57,7 @@ export function SittingsPanel({
           ))}
         </ul>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -108,10 +105,10 @@ function AddSittings({ doctorId, onClose }: { doctorId: number; onClose: () => v
         errors={form.errors}
       />
       <FormError state={form.state} />
-      <div className="grid grid-cols-2 gap-2">
-        <SubmitButton isPending={form.isPending}>Save sitting</SubmitButton>
+      <DialogButtons>
+        <SaveSitting isPending={form.isPending} />
         <Button onClick={onClose}>Go back</Button>
-      </div>
+      </DialogButtons>
     </form>
   );
 }
@@ -143,12 +140,11 @@ function EditSitting({ sitting, onClose }: { sitting: Row; onClose: () => void }
         </p>
       )}
       <FormError state={form.state} />
-      <div className="grid grid-cols-2 gap-2">
-        <SubmitButton isPending={form.isPending}>Save sitting</SubmitButton>
+      <div className="grid gap-2 pt-1 sm:grid-cols-3">
+        <SaveSitting isPending={form.isPending} />
         <Button onClick={onClose}>Go back</Button>
         <ConfirmDialog
           trigger="Remove sitting"
-          triggerClassName="col-span-2"
           title={`Remove the ${day} sitting?`}
           confirmLabel="Remove sitting"
           action={deleteSitting}
@@ -165,11 +161,18 @@ function EditSitting({ sitting, onClose }: { sitting: Row; onClose: () => void }
   );
 }
 
+/** The main button of the page is "Save details", below. */
+const SaveSitting = ({ isPending }: { isPending: boolean }) => (
+  <SubmitButton variant="secondary" isPending={isPending}>
+    Save sitting
+  </SubmitButton>
+);
+
 function DayBoxes({ error }: { error?: string }) {
   return (
     <fieldset aria-invalid={error ? true : undefined} aria-describedby="days-error">
       <legend className="mb-1.5 text-small font-medium">Days</legend>
-      <div className="grid grid-cols-chips gap-2">
+      <div className="grid grid-cols-chips gap-1.5">
         {WEEKDAYS.map(({ value, short, long }, i) => (
           <TickBox
             key={value}
@@ -195,7 +198,7 @@ function HourFields({
   errors,
 }: Hours & { errors: Record<string, string> }) {
   return (
-    <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-3">
+    <div className="grid grid-cols-2 items-start gap-x-3 gap-y-5 md:grid-cols-3">
       <TextField
         label="From"
         name="startTime"

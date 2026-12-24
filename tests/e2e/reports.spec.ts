@@ -40,11 +40,16 @@ test.describe('the owner', () => {
     const reports = page.getByRole('navigation', { name: 'Reports' }).getByRole('link');
     await expect(reports).toHaveText([
       /^Day-end collection/,
-      /^Doctor collection/,
+      /^Doctors' share/,
       /^Audit log/,
     ]);
-    await page.getByRole('link', { name: /^Day-end collection/ }).click();
-    await expect(page.getByRole('heading', { name: 'Day-end collection' })).toBeVisible();
+    for (const report of ['Audit log', "Doctors' share", 'Day-end collection']) {
+      await page.goto('/reports');
+      await reports.filter({ hasText: report }).click();
+      await expect(page.getByRole('heading', { name: report, level: 1 })).toBeVisible();
+      const back = page.getByRole('link', { name: 'Back to Reports' });
+      await expect(back).toHaveAttribute('href', '/reports');
+    }
     const staff = 'Money taken by each staff member';
     await expect(rowOf(page, staff, USERS.front_desk.name)).toContainText('₹');
     await expect(rowOf(page, staff, USERS.pharmacy.name)).toContainText('₹');
@@ -96,12 +101,12 @@ test.describe('the owner', () => {
     await expect(row).toContainText(USERS.front_desk.name);
     await expect(row).toBeVisible();
 
-    await row.getByRole('button', { name: /^Correct the mode/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'Correct the payment mode' });
+    await row.getByRole('button', { name: /^Change mode/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change mode' });
     await dialog.getByText('UPI', { exact: true }).click();
     await dialog.getByLabel('Reason').fill('Pressed the wrong one');
     await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect(row).toContainText('Corrected from Cash');
+    await expect(row).toContainText('Changed from Cash');
     await expectNoSidewaysScroll(page);
 
     await page.goto('/reports/audit');
@@ -141,7 +146,12 @@ test.describe('the owner', () => {
     expect(Math.abs(doctor! - billed! * 0.7)).toBeLessThan(1);
     expect(doctor! + clinic!).toBeCloseTo(billed!);
     await expectNoSidewaysScroll(page);
-    expect((await downloadCsv(page)).text).toContain(',Dr Test Two,');
+    await expect(
+      page.getByText(/^This counts all billed work, paid or not/)
+    ).toBeVisible();
+    const { name, text } = await downloadCsv(page);
+    expect(name).toMatch(/^doctors-share-\d{4}-\d\d-\d\d-to-\d{4}-\d\d-\d\d\.csv$/);
+    expect(text).toContain(',Dr Test Two,');
 
     await page.getByRole('link', { name: 'Last month' }).click();
     await expect(page.getByText('Nothing billed for a doctor')).toBeVisible();
@@ -171,6 +181,7 @@ test.describe('the front desk', () => {
   test('sees only its own collection and no other report', async ({ page }) => {
     await page.goto('/reports/day-end');
     await expect(page.getByRole('heading', { name: 'My collection' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to Reports' })).toHaveCount(0);
     await expect(page.getByText('Total collected')).toBeVisible();
     await expect(page.getByText(USERS.pharmacy.name)).toBeHidden();
     const { text } = await downloadCsv(page);

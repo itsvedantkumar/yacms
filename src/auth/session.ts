@@ -14,7 +14,7 @@ export type Client = { ip: string; userAgent: string };
 /**
  * The signed-in user, or a redirect to `/login`. Call it in every page, layout and
  * route handler; actions get it from `authedAction`. A user with a temporary password
- * is sent to `/change-password` unless `allowTemporaryPassword` is set, which only
+ * is sent to `/choose-password` unless `allowTemporaryPassword` is set, which only
  * that page and the own-account actions do.
  */
 export async function requireUser({
@@ -22,7 +22,7 @@ export async function requireUser({
 } = {}): Promise<Actor> {
   const user = await loadUser();
   if (!user) redirect('/login');
-  if (user.mustChangePassword && !allowTemporaryPassword) redirect('/change-password');
+  if (user.mustChangePassword && !allowTemporaryPassword) redirect('/choose-password');
   return { id: user.id, role: user.role, name: user.fullName };
 }
 

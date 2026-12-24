@@ -49,7 +49,7 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
     );
   }
   return (
-    <div className="space-y-1">
+    <>
       <SearchBox<PatientHit>
         label="Patient"
         placeholder="Name, phone or patient ID"
@@ -59,12 +59,12 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
         onPick={change}
         onType={setTyped}
         emptyText="No patient found."
+        action={
+          <Button onClick={() => setIsRegistering(true)}>Register new patient</Button>
+        }
         error={error}
         autoFocus={autoFocus || wasChanged}
       />
-      <Button className="w-full" onClick={() => setIsRegistering(true)}>
-        Register new patient
-      </Button>
       {isRegistering && (
         <Dialog title="Register new patient" onClose={() => setIsRegistering(false)}>
           <RegisterPatientForm short initial={startWith(typed.trim())} onDone={change}>
@@ -72,6 +72,6 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
           </RegisterPatientForm>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

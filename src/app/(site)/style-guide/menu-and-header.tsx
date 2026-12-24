@@ -58,7 +58,7 @@ export function MenuAndHeader() {
       <Specimen
         name="Header"
         code="AppHeader, HeaderTools"
-        use="At the top right of every screen: the search, and the two things this person does most."
+        use="At the top right of every screen: the search, and the two things this person does most. The main button turns white by itself where the page has a blue one of its own."
       >
         <ul className="overflow-hidden rounded-lg border border-line">
           {PEOPLE.map(({ actor, title }) => (
@@ -72,6 +72,15 @@ export function MenuAndHeader() {
               </div>
             </li>
           ))}
+          {/* This page has blue buttons of its own, so in a header they are white. */}
+          <li className="flex h-header items-center justify-between gap-3 border-t border-line px-gutter">
+            <span className="text-small text-quiet">
+              Beside a page with a blue button of its own
+            </span>
+            <div inert data-shell="header">
+              <HeaderTools actions={headerActions(PEOPLE[0]!.actor)} />
+            </div>
+          </li>
         </ul>
       </Specimen>
     </>

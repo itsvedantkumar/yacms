@@ -25,7 +25,7 @@ export default async function AdmitPage({ searchParams }: Props) {
   return (
     <Page
       title="Admit patient"
-      back={{ href: '/ipd', label: 'Back to admitted patients' }}
+      back={{ href: '/ipd', label: 'Back to IPD' }}
       width="form"
     >
       <AdmitForm

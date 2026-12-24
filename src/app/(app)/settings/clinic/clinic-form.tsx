@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { TextField } from '@/components/field';
+import { FieldGrid, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
@@ -10,9 +10,6 @@ import { useForm } from '@/components/use-form';
 import type { ClinicDetails } from '@/services/settings';
 import { SavedNote } from '../saved-note';
 import { saveClinic } from './actions';
-
-/** Two short boxes next to each other. */
-const PAIR = 'grid items-start gap-x-3 gap-y-5 md:grid-cols-2';
 
 export function ClinicForm({ settings }: { settings: ClinicDetails }) {
   const [isSaved, setIsSaved] = useState(false);
@@ -39,7 +36,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
           {...field('clinicName')}
         />
         <TextField label="Address" optional maxLength={300} {...field('address')} />
-        <div className={PAIR}>
+        <FieldGrid>
           <TextField
             label="Phone number"
             optional
@@ -53,7 +50,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
             maxLength={100}
             {...field('registrationNo')}
           />
-        </div>
+        </FieldGrid>
         <GstField
           label="Clinic GST number"
           hint="Leave empty if the clinic is not registered for GST. With a number, OPD, IPD and lab bills show GST."
@@ -61,7 +58,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
         />
       </Panel>
       <Panel title="Pharmacy" className="space-y-5">
-        <div className={PAIR}>
+        <FieldGrid>
           <TextField
             label="Pharmacy name"
             autoCapitalize="words"
@@ -74,7 +71,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
             maxLength={100}
             {...field('drugLicenceNo')}
           />
-        </div>
+        </FieldGrid>
         <GstField
           label="Pharmacy GST number"
           hint="With a number, pharmacy bills become tax invoices and show GST."
@@ -87,7 +84,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
         />
       </Panel>
       <Panel title="Receipts and patient IDs">
-        <div className={PAIR}>
+        <FieldGrid>
           <TextField
             label="Line at the end of every receipt"
             optional
@@ -103,13 +100,13 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
             className="uppercase"
             {...field('uhidPrefix')}
           />
-        </div>
+        </FieldGrid>
       </Panel>
       <FormError state={form.state} />
-      <SavedNote isShown={isSaved} sticky />
       <SubmitButton isPending={form.isPending} sticky>
         Save clinic details
       </SubmitButton>
+      <SavedNote isShown={isSaved} sticky />
     </form>
   );
 }

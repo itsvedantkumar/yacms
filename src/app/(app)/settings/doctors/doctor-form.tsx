@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { DialogButtons } from '@/components/dialog';
-import { TextField } from '@/components/field';
+import { FieldGrid, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { MoneyInput } from '@/components/money-input';
 import { moneyText } from '@/components/money-text';
+import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
 import type { Doctor } from '@/services/doctors';
@@ -36,30 +37,28 @@ export function DoctorForm({ doctor, onCancel }: Props) {
     onDone: () => setIsSaved(true),
   });
   const { errors } = form;
-  return (
-    <form
-      onSubmit={form.onSubmit}
-      onChange={() => setIsSaved(false)}
-      className="space-y-5"
-    >
-      <TextField
-        label="Name"
-        name="name"
-        hint="As it should stand on the receipt, with Dr in front."
-        autoCapitalize="words"
-        maxLength={100}
-        defaultValue={doctor?.name}
-        error={errors.name}
-      />
-      <TextField
-        label="Speciality"
-        name="speciality"
-        autoCapitalize="words"
-        maxLength={100}
-        defaultValue={doctor?.speciality}
-        error={errors.speciality}
-      />
-      <div className="grid grid-cols-2 items-start gap-x-3 gap-y-5">
+  const fields = (
+    <>
+      <FieldGrid>
+        <TextField
+          label="Name"
+          name="name"
+          hint="As it should stand on the receipt, with Dr in front."
+          autoCapitalize="words"
+          maxLength={100}
+          defaultValue={doctor?.name}
+          error={errors.name}
+        />
+        <TextField
+          label="Speciality"
+          name="speciality"
+          autoCapitalize="words"
+          maxLength={100}
+          defaultValue={doctor?.speciality}
+          error={errors.speciality}
+        />
+      </FieldGrid>
+      <FieldGrid onPhone>
         <MoneyInput
           label="New visit fee"
           value={newFee}
@@ -90,35 +89,52 @@ export function DoctorForm({ doctor, onCancel }: Props) {
           error={errors.followUpDays}
           hint="Counted from the new visit."
         />
-      </div>
+      </FieldGrid>
+      {doctor && (
+        <p className="text-small text-quiet">
+          A new fee or share counts from the next bill. Earlier bills do not change.
+        </p>
+      )}
       {/* Last, so that Tab goes from one fact that is needed to the next. */}
-      <TextField
-        label="Qualification"
-        name="qualification"
-        optional
-        maxLength={100}
-        defaultValue={doctor?.qualification ?? ''}
-        error={errors.qualification}
-      />
-      <TextField
-        label="Registration no."
-        name="registrationNo"
-        optional
-        maxLength={100}
-        defaultValue={doctor?.registrationNo ?? ''}
-        error={errors.registrationNo}
-      />
+      <FieldGrid>
+        <TextField
+          label="Qualification"
+          name="qualification"
+          optional
+          maxLength={100}
+          defaultValue={doctor?.qualification ?? ''}
+          error={errors.qualification}
+        />
+        <TextField
+          label="Registration no."
+          name="registrationNo"
+          optional
+          maxLength={100}
+          defaultValue={doctor?.registrationNo ?? ''}
+          error={errors.registrationNo}
+        />
+      </FieldGrid>
+    </>
+  );
+  return (
+    <form
+      onSubmit={form.onSubmit}
+      onChange={() => setIsSaved(false)}
+      className="space-y-5"
+    >
+      {doctor ? (
+        <Panel title="Details and fees" className="space-y-5">
+          {fields}
+        </Panel>
+      ) : (
+        // A dialog is a card already.
+        fields
+      )}
       <FormError state={form.state} />
       {doctor ? (
         <>
+          <SubmitButton isPending={form.isPending}>Save details</SubmitButton>
           <SavedNote isShown={isSaved} />
-          {/* The main button is that of an open sitting, beside this form. */}
-          <SubmitButton variant="secondary" isPending={form.isPending}>
-            Save details
-          </SubmitButton>
-          <p className="text-small text-quiet">
-            A new fee or share counts from the next bill. Earlier bills do not change.
-          </p>
         </>
       ) : (
         <DialogButtons>

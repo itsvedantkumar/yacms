@@ -12,6 +12,7 @@ import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-
 import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
+import { formatINR } from '@/domain/money';
 import type { Service } from '@/services/catalog';
 import { makeServicesBill } from '../../actions';
 import { itemLines, NO_ITEMS, toBillLines } from '../../items';
@@ -59,12 +60,14 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
         pane={
           <>
             <BillSummary bill={bill} />
-            <DiscountFields
-              value={discount}
-              onChange={setDiscount}
-              error={error ?? errors.discount}
-              reasonError={errors.discountReason}
-            />
+            {lines.length > 0 && (
+              <DiscountFields
+                value={discount}
+                onChange={setDiscount}
+                error={error ?? errors.discount}
+                reasonError={errors.discountReason}
+              />
+            )}
             {bill.totalPaise > 0 && (
               <PaymentFields
                 duePaise={bill.totalPaise}
@@ -75,7 +78,9 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
             )}
             <FormError state={form.state} />
             <SubmitButton isPending={form.isPending} sticky>
-              Make bill
+              {bill.totalPaise > 0
+                ? `Make bill for ${formatINR(bill.totalPaise)}`
+                : 'Make bill'}
             </SubmitButton>
           </>
         }

@@ -31,8 +31,8 @@ type Props<Value extends string> = {
 const COLUMNS = {
   1: 'grid',
   2: 'grid grid-cols-2',
-  // Each as wide as its word needs: three equal columns would cut off "Female".
-  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-1.5',
+  // Tight on a phone: "Female" and its circle just fit in a third of the smallest one.
+  3: 'grid grid-cols-3 max-sm:gap-1.5 max-sm:*:gap-1.5 max-sm:*:px-1',
 };
 /** With a text at the end, two do not fit next to each other on a phone. */
 const TWO_WITH_END = 'grid sm:grid-cols-2';
@@ -68,6 +68,8 @@ export function ChoiceCards<Value extends string>({
         <div className="md:hidden">
           <Select
             aria-label={legend}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={errorId}
             value={value ?? ''}
             onChange={(event) => onChange?.(event.target.value as Value)}
           >
@@ -86,7 +88,7 @@ export function ChoiceCards<Value extends string>({
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className="group flex min-h-control cursor-pointer items-center gap-2.5 rounded-md border border-edge bg-surface px-3 py-2 text-control hover:bg-page has-checked:border-accent has-checked:bg-tint has-checked:font-medium has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet"
+            className="group flex min-h-control cursor-pointer items-center gap-2.5 rounded-md border border-edge bg-surface px-3 py-2 text-control hover:bg-page in-aria-invalid:not-has-checked:not-has-disabled:border-danger has-checked:border-accent has-checked:bg-tint has-checked:font-medium has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet"
           >
             <input
               type="radio"

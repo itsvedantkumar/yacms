@@ -107,7 +107,7 @@ export function DoctorsToday({ doctors }: { doctors: OpdDoctor[] }) {
 }
 
 function Places({ doctor }: { doctor: OpdDoctor }) {
-  if (doctor.isAway) return <StatusBadge tone="bad">Away</StatusBadge>;
+  if (doctor.isAway) return <StatusBadge tone="warn">Away</StatusBadge>;
   const booked = countBooked(doctor.sittings);
   const limit = doctor.sittings.reduce((sum, { maxPatients }) => sum + maxPatients, 0);
   if (booked >= limit) return <StatusBadge tone="warn">Full</StatusBadge>;

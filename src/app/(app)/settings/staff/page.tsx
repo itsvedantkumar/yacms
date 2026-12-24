@@ -20,8 +20,12 @@ export default async function StaffPage() {
   const columns: Column<User>[] = [
     {
       header: 'Name',
-      cell: (user) =>
-        user.id === actor.id ? `${user.fullName} (you)` : <StaffMember user={user} />,
+      cell: (user) => (
+        <>
+          {user.id === actor.id ? `${user.fullName} (you)` : <StaffMember user={user} />}
+          <Access user={user} />
+        </>
+      ),
     },
     { header: 'Username', cell: ({ username }) => username },
     {
@@ -32,7 +36,14 @@ export default async function StaffPage() {
         </span>
       ),
     },
-    { header: 'Last signed in', cell: (user) => <LastSignIn user={user} /> },
+    {
+      header: 'Last signed in',
+      cell: ({ lastLoginAt }) => (
+        <span className="whitespace-nowrap">
+          {lastLoginAt ? formatDateTime(lastLoginAt) : 'Never'}
+        </span>
+      ),
+    },
   ];
   return (
     <Page title="Staff logins" tabs={<SettingsTabs />} actions={<AddStaffButton />}>
@@ -41,6 +52,7 @@ export default async function StaffPage() {
         columns={columns}
         rows={users}
         rowKey={({ id }) => id}
+        opensDialog={({ id }) => id !== actor.id}
         // Whoever reads this list is on it.
         empty={null}
       />
@@ -51,16 +63,14 @@ export default async function StaffPage() {
   );
 }
 
-function LastSignIn({ user }: { user: User }) {
-  if (!user.isActive) return <StatusBadge tone="quiet">No access</StatusBadge>;
+/** Only what is unusual about this login. */
+function Access({ user: { isActive, mustChangePassword } }: { user: User }) {
+  if (isActive && !mustChangePassword) return null;
   return (
-    <>
-      <span className="whitespace-nowrap">
-        {user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Not yet'}
-      </span>
-      {user.mustChangePassword && (
-        <span className="block text-small text-quiet">Has a temporary password</span>
-      )}
-    </>
+    <span className="block">
+      <StatusBadge tone={isActive ? 'warn' : 'quiet'}>
+        {isActive ? 'Temporary password' : 'No access'}
+      </StatusBadge>
+    </span>
   );
 }

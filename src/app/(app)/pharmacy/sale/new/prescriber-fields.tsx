@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { TextButton } from '@/components/button';
-import { SelectField, TextField } from '@/components/field';
+import { FieldGrid, SelectField, TextField } from '@/components/field';
 
 export type Doctor = { id: number; name: string };
 /** `choice` is a doctor's id, `OTHER`, or empty. */
@@ -37,7 +37,7 @@ export function PrescriberFields({ doctors, value, onChange, h1Names, error }: P
   }
   const isOther = value.choice === OTHER;
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <FieldGrid>
       <SelectField
         label="Prescribed by"
         optional={!isNeeded}
@@ -46,7 +46,7 @@ export function PrescriberFields({ doctors, value, onChange, h1Names, error }: P
         onChange={(event) => onChange({ ...value, choice: event.target.value })}
         error={isOther ? undefined : error}
       >
-        <option value="">{isNeeded ? 'Choose the doctor' : 'Not given'}</option>
+        <option value="">{isNeeded ? 'Choose' : 'Not given'}</option>
         {doctors.map(({ id, name }) => (
           <option key={id} value={id}>
             {name}
@@ -65,6 +65,6 @@ export function PrescriberFields({ doctors, value, onChange, h1Names, error }: P
           error={error}
         />
       )}
-    </div>
+    </FieldGrid>
   );
 }

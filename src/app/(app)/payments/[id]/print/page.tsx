@@ -20,7 +20,7 @@ export default async function PrintPaymentPage({ params }: Props) {
       ? { href: `/ipd/${admissionId}`, label: 'Back to the stay' }
       : { href: `/bills/${billId}`, label: 'Back to the bill' };
   return (
-    <PrintPage title="Print receipt" back={back}>
+    <PrintPage title="Print receipt" back={back} menu={view.billType ?? 'ipd'}>
       <PaymentDocument view={view} />
     </PrintPage>
   );

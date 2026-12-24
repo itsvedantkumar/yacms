@@ -61,12 +61,18 @@ export function TestPicker({
           event.preventDefault();
           tickOnly();
         }}
+        status={
+          shown.length === 0
+            ? 'No test found.'
+            : only && !chosenIds.includes(only.id)
+              ? 'Press Enter to add it.'
+              : ''
+        }
         error={error}
       />
-      <p role="status" className="mt-1 text-small text-quiet empty:hidden">
-        {only && !chosenIds.includes(only.id) && 'Press Enter to add it.'}
-        {shown.length === 0 && 'No test found. The owner can add it in Settings.'}
-      </p>
+      {shown.length === 0 && (
+        <p className="mt-3 text-quiet">The owner can add a test in Settings.</p>
+      )}
       <ul
         ref={listRef}
         aria-label="Lab tests"

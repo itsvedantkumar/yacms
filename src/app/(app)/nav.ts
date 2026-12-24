@@ -9,6 +9,7 @@ import type { IconName } from '@/components/icon';
 export const ROUTES = {
   '/': null,
   '/not-allowed': null,
+  '/change-password': null,
 
   '/patients': 'patient.read',
   '/patients/new': 'patient.create',

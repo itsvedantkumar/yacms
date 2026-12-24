@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Dialog, DialogButtons } from '@/components/dialog';
-import { SelectField, TextField } from '@/components/field';
+import { FieldGrid, SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
@@ -92,7 +92,7 @@ export function MedicineDialog({ medicine, name = '', onClose, onSaved }: Dialog
           onChange={(event) => change({ manufacturer: event.target.value })}
           error={form.errors.manufacturer}
         />
-        <div className="grid grid-cols-2 items-start gap-3">
+        <FieldGrid onPhone>
           <SelectField
             label="Counted in"
             value={value.unit}
@@ -104,14 +104,14 @@ export function MedicineDialog({ medicine, name = '', onClose, onSaved }: Dialog
             ))}
           </SelectField>
           <TextField
-            label="Low stock at"
+            label="Running low at"
             inputMode="numeric"
             maxLength={6}
             placeholder="0"
             value={value.reorderLevel}
             onChange={(event) => change({ reorderLevel: event.target.value })}
             error={form.errors.reorderLevel}
-            hint="Then it is in the alerts"
+            hint="Then it is in “Running low”"
           />
           <SelectField
             label="GST rate"
@@ -133,7 +133,7 @@ export function MedicineDialog({ medicine, name = '', onClose, onSaved }: Dialog
             onChange={(event) => change({ hsn: event.target.value })}
             error={form.errors.hsn}
           />
-        </div>
+        </FieldGrid>
         <TickBox
           label="Schedule H1 medicine"
           hint="Sold only with the name of the doctor who prescribed it"
@@ -150,7 +150,9 @@ export function MedicineDialog({ medicine, name = '', onClose, onSaved }: Dialog
         )}
         <FormError state={form.state} />
         <DialogButtons>
-          <SubmitButton isPending={form.isPending}>Save medicine</SubmitButton>
+          <SubmitButton isPending={form.isPending}>
+            {medicine ? 'Save changes' : 'Add medicine'}
+          </SubmitButton>
           <Button onClick={onClose}>Go back</Button>
         </DialogButtons>
       </form>

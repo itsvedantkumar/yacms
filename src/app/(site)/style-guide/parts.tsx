@@ -17,15 +17,14 @@ import { PageFrame, Specimen, State, States } from './specimen';
 
 const TONES: { tone: Tone; words: string; use: string }[] = [
   { tone: 'good', words: 'Report ready', use: 'Done, nothing left to do' },
-  { tone: 'warn', words: 'Runs low', use: 'Someone should look at it' },
-  { tone: 'bad', words: 'Expired', use: 'Wrong, or money is missing' },
+  { tone: 'warn', words: 'Running low', use: 'Someone should look at it' },
+  { tone: 'bad', words: 'Expired', use: 'Expired, out of stock or an error' },
   { tone: 'quiet', words: 'Discharged', use: 'Over, or not for now' },
 ];
 
 const NO_BILL = {
   status: 'issued' as const,
   onIpdAccount: false,
-  totalPaise: 60_000,
   paidPaise: 0,
   balancePaise: 60_000,
 };
@@ -104,9 +103,9 @@ export function Messages() {
         <FormErrorStates />
       </Specimen>
       <Specimen
-        name="Nothing here yet"
-        code="EmptyState"
-        use="In place of an empty list. It says what is missing and what to do next."
+        name="Nothing here"
+        code="EmptyState, MessagePage"
+        use="In place of an empty list, or of a page that cannot be shown. It says what is missing and what to do next."
       >
         <States columns={2}>
           <State label="With words">
@@ -115,11 +114,15 @@ export function Messages() {
             </EmptyState>
           </State>
           <State label="With a button">
-            <EmptyState title="No doctors yet">
-              <p className="mb-4">Patients can be booked once there is a doctor.</p>
-              <LinkButton href="#messages" icon="add">
-                Add a doctor
-              </LinkButton>
+            <EmptyState
+              title="Bill not found"
+              action={
+                <LinkButton href="#messages" variant="primary">
+                  Home
+                </LinkButton>
+              }
+            >
+              Check the bill number.
             </EmptyState>
           </State>
         </States>
@@ -203,7 +206,6 @@ const COLUMNS: Column<Visit>[] = [
         bill={{
           status: isCancelled ? 'cancelled' : 'issued',
           onIpdAccount: false,
-          totalPaise: feePaise,
           paidPaise,
           balancePaise: feePaise - paidPaise,
         }}
@@ -358,9 +360,9 @@ export function SectionTabs() {
             label="Pharmacy"
             links={[
               // The one that is open is found by the address, which is this page.
-              { href: '/style-guide', label: 'Stock alerts' },
+              { href: '/style-guide', label: 'Alerts' },
               { href: '#medicines', label: 'Medicines' },
-              { href: '#stock-in', label: 'Stock in' },
+              { href: '#stock-in', label: 'Add stock' },
               { href: '#bills', label: 'Bills' },
               { href: '#register', label: 'H1 register' },
             ]}
@@ -406,7 +408,7 @@ export function Numbers() {
                 value: '₹7,760',
                 detail: '4 bills',
               },
-              { href: '#numbers', label: 'OPD visits', value: 36, detail: '2 not paid' },
+              { href: '#numbers', label: 'OPD visits', value: 36, detail: '2 unpaid' },
               { href: '#numbers', label: 'Admitted now', value: 0 },
             ]}
           />

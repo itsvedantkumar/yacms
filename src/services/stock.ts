@@ -188,7 +188,7 @@ export async function saveMedicine(
   assertCan(actor, 'stock.manage');
   const name = input.name.trim();
   const manufacturer = input.manufacturer?.trim() || null;
-  if (!name) throw new ValidationError('Write the name of the medicine.', 'name');
+  if (!name) throw new ValidationError('Enter the name of the medicine.', 'name');
   if (!isWholeBetween(input.reorderLevel, 0, MAX_UNITS)) {
     throw new ValidationError('Enter a number, or 0.', 'reorderLevel');
   }
@@ -465,7 +465,7 @@ async function findDelivery(
   });
   if (saved.length > 0 || inRowOrder.length < rows.length) {
     throw new ConflictError(
-      'This delivery was already saved, before your last change. Check the stock of these medicines, then open "Stock in" again for what is missing.'
+      'This delivery was already saved, before your last change. Check the stock of these medicines, then open "Add stock" again for what is missing.'
     );
   }
   return inRowOrder;
@@ -477,7 +477,7 @@ function checkedRow(row: DeliveryRow, index: number): DeliveryRow {
   const refuse = (field: string, message: string) => {
     throw new ValidationError(message, `rows.${index}.${field}`);
   };
-  if (!batchNo) refuse('batchNo', 'Write the batch number.');
+  if (!batchNo) refuse('batchNo', 'Enter the batch number.');
   if (row.expiry < istDate()) refuse('expiry', 'This stock has already expired.');
   if (!isWholeBetween(packSize, 1, 9999)) {
     refuse('packSize', 'Enter a number from 1 to 9999.');

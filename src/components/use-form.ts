@@ -76,7 +76,10 @@ export function useForm<Input, Data>(
   );
 
   useEffect(() => {
-    if (!state.ok) formRef.current?.querySelector<HTMLElement>(INVALID)?.focus();
+    if (state.ok || !formRef.current) return;
+    const invalid = [...formRef.current.querySelectorAll<HTMLElement>(INVALID)];
+    // Some choices are cards on a laptop and a list on a phone; one of the two is hidden.
+    invalid.find((control) => control.getClientRects().length > 0)?.focus();
   }, [state]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {

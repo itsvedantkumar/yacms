@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
@@ -36,6 +34,7 @@ export default async function H1RegisterPage({ searchParams }: Props) {
         caption="Schedule H1 medicines sold, oldest first"
         rows={sales}
         rowKey={(sale) => sale.id}
+        rowHref={(sale) => `/bills/${sale.billId}`}
         isStruck={(sale) => sale.isCancelled}
         empty={
           <EmptyState title="No Schedule H1 medicine was sold on these days">
@@ -45,14 +44,12 @@ export default async function H1RegisterPage({ searchParams }: Props) {
         columns={[
           {
             // Two facts in some columns, so that all of it fits on a tablet and on A4.
-            header: 'Date and bill',
+            header: 'Bill',
             cell: (sale) => (
               <div className="whitespace-nowrap">
-                {formatDay(istDate(sale.soldAt))}
-                <div className="text-small">
-                  <Link href={`/bills/${sale.billId}`} className={linkClass}>
-                    {sale.billNo}
-                  </Link>
+                {sale.billNo}
+                <div className="text-small font-normal text-quiet">
+                  {formatDay(istDate(sale.soldAt))}
                 </div>
               </div>
             ),

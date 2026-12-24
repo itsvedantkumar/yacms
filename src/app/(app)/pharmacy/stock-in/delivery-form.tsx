@@ -65,27 +65,27 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
 
   return (
     <>
-      <form onSubmit={form.onSubmit} onKeyDown={focusNextOnEnter}>
+      <form onSubmit={form.onSubmit} onKeyDown={focusNextOnEnter} className="space-y-5">
+        <Panel>
+          <TextField
+            label="Supplier"
+            optional
+            autoCapitalize="words"
+            enterKeyHint="next"
+            maxLength={100}
+            list={suppliersId}
+            autoFocus={knownSupplier === ''}
+            value={supplier}
+            onChange={(event) => setSupplier(event.target.value)}
+            error={form.errors.supplier}
+          />
+          <datalist id={suppliersId}>
+            {suppliers.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </Panel>
         <Panel className="space-y-5">
-          <div className="max-w-md">
-            <TextField
-              label="Supplier"
-              optional
-              autoCapitalize="words"
-              enterKeyHint="next"
-              maxLength={100}
-              list={suppliersId}
-              autoFocus={knownSupplier === ''}
-              value={supplier}
-              onChange={(event) => setSupplier(event.target.value)}
-              error={form.errors.supplier}
-            />
-            <datalist id={suppliersId}>
-              {suppliers.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </div>
           <DeliveryRows
             rows={rows}
             onChange={setRows}
@@ -93,37 +93,30 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
             // The one there from the start waits for the supplier.
             skipFocusKey={knownSupplier === '' ? firstRow?.key : undefined}
           />
-          <div className="grid items-start gap-x-3 sm:grid-cols-wide-auto md:max-w-2xl">
-            <SearchBox<DeliveryMedicine>
-              // Empty again after each medicine.
-              key={pickCount}
-              label={rows.length > 0 ? 'Next medicine' : 'Medicine'}
-              placeholder="Type the name"
-              url="/api/medicines/for-delivery"
-              itemKey={(medicine) => medicine.id}
-              renderItem={(medicine) => (
-                <div className="min-w-0">
-                  <div className="wrap-break-word">{medicine.name}</div>
-                  <div className="text-small text-quiet">{medicine.manufacturer}</div>
-                </div>
-              )}
-              onPick={add}
-              onType={setTypedName}
-              emptyText="Not on the list yet. Add it as a new medicine."
-              error={rows.length === 0 ? form.errors.rows : undefined}
-            />
-            {/* Level with the box, below its label. */}
-            <Button className="sm:mt-6" onClick={() => setIsAddingNew(true)}>
-              New medicine
-            </Button>
-          </div>
-          <FormError state={form.state} />
-          <div className="md:max-w-xs">
-            <SubmitButton isPending={form.isPending} sticky>
-              Save stock
-            </SubmitButton>
-          </div>
+          <SearchBox<DeliveryMedicine>
+            // Empty again after each medicine.
+            key={pickCount}
+            label={rows.length > 0 ? 'Next medicine' : 'Medicine'}
+            placeholder="Type the name"
+            url="/api/medicines/for-delivery"
+            itemKey={(medicine) => medicine.id}
+            renderItem={(medicine) => (
+              <div className="min-w-0">
+                <div className="wrap-break-word">{medicine.name}</div>
+                <div className="text-small text-quiet">{medicine.manufacturer}</div>
+              </div>
+            )}
+            onPick={add}
+            onType={setTypedName}
+            emptyText="Not on the list yet."
+            action={<Button onClick={() => setIsAddingNew(true)}>Add medicine</Button>}
+            error={rows.length === 0 ? form.errors.rows : undefined}
+          />
         </Panel>
+        <FormError state={form.state} />
+        <SubmitButton isPending={form.isPending} sticky>
+          Add stock
+        </SubmitButton>
       </form>
       {/* Outside the form, whose Enter key it must not get. */}
       {isAddingNew && (

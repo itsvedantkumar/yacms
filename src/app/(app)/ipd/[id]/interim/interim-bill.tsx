@@ -72,7 +72,7 @@ export function InterimBill({
           ))}
         </tbody>
       </table>
-      <div className="mt-3 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
+      <div className="mt-3 grid gap-1 break-inside-avoid">
         {running.roundOffPaise !== 0 && (
           <Line paise={running.roundOffPaise}>Round off</Line>
         )}
@@ -93,7 +93,7 @@ export function InterimBill({
           </Line>
         )}
         <Line paise={Math.abs(balancePaise)} className="mt-1 text-paper-strong font-bold">
-          {balancePaise < 0 ? 'Deposit left' : 'Balance due'}
+          {balancePaise < 0 ? 'Deposit left' : 'To pay so far'}
         </Line>
       </div>
       <p className="mt-3">This is not the final bill. More charges may be added.</p>

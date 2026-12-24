@@ -5,6 +5,7 @@ import { admissions, bills, patients, payments, users } from '@/db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { formatINR } from '@/domain/money';
 import { logAudit } from '../audit';
+import type { BillType } from './insert';
 import { lockAdmission, lockBill, lockPatient } from './locks';
 import {
   assertAmount,
@@ -199,7 +200,8 @@ export type PaymentView = {
   payment: typeof payments.$inferSelect & { receivedByName: string };
   patient: PatientSummary;
   seller: Seller;
-  /** Null for a deposit. */
+  /** Null for a deposit, like the number of the bill. */
+  billType: BillType | null;
   billNo: string | null;
   ipNo: string | null;
 };
@@ -230,6 +232,7 @@ export async function getPayment(
     payment: { ...payment, receivedByName },
     patient,
     seller: await loadSeller(db, bill),
+    billType: bill?.type ?? null,
     billNo: bill?.billNo ?? null,
     ipNo,
   };

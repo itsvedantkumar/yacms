@@ -24,8 +24,10 @@ type Props<Item> = {
   onPick: (item: Item) => void;
   /** Told of every change, for example to fill in a new record with it. */
   onType?: (text: string) => void;
-  /** Said when nothing matches, such as "No patient found." */
+  /** Said beside the label when nothing matches: "No patient found." Keep it short. */
   emptyText: string;
+  /** A button for what is not on file yet: beside the box, on a phone below it. */
+  action?: ReactNode;
   error?: string;
   autoFocus?: boolean;
 };
@@ -34,7 +36,7 @@ type Found<Item> = { text: string; items: Item[] | 'failed' };
 
 const MIN_LENGTH = 2;
 const PAUSE_MS = 200;
-const FAILED = 'The search did not work. Check the internet connection and try again.';
+const FAILED = 'Search failed. Check the internet.';
 
 /**
  * Finds a record while typing. Arrow keys move, Enter picks, Escape closes the list.
@@ -49,6 +51,7 @@ export function SearchBox<Item>({
   onPick,
   onType,
   emptyText,
+  action,
   error,
   autoFocus,
 }: Props<Item>) {
@@ -121,16 +124,17 @@ export function SearchBox<Item>({
     }
   }
 
+  const status = current === 'failed' ? FAILED : current?.length === 0 ? emptyText : '';
   return (
-    <div>
+    <div className={action ? 'grid items-start gap-3 sm:grid-cols-wide-auto' : ''}>
       <div
-        className="relative"
+        className="relative min-w-0"
         onBlur={() => {
           setIsOpen(false);
           enteredText.current = null;
         }}
       >
-        <Field label={label} error={error}>
+        <Field {...{ label, status, error, autoFocus }}>
           {(props) => (
             <span className="relative block">
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-quiet">
@@ -148,7 +152,6 @@ export function SearchBox<Item>({
                 }
                 autoComplete="off"
                 spellCheck={false}
-                autoFocus={autoFocus}
                 maxLength={60}
                 placeholder={placeholder}
                 className={`${inputClass} pl-10`}
@@ -172,10 +175,8 @@ export function SearchBox<Item>({
           />
         </div>
       </div>
-      {/* Always one line tall: a button below that moved would miss the click. */}
-      <p role="status" className="mt-1 min-h-4.5 text-small text-quiet">
-        {current === 'failed' ? FAILED : current?.length === 0 ? emptyText : null}
-      </p>
+      {/* Level with the box, below its label. */}
+      {action && <div className="grid sm:mt-6">{action}</div>}
     </div>
   );
 }

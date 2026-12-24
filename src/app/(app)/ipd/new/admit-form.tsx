@@ -40,7 +40,7 @@ export function AdmitForm({ initialPatient, doctors, openStays }: Props) {
   const openStay = openStays.find((stay) => stay.patientId === patient?.id);
 
   return (
-    <form onSubmit={form.onSubmit}>
+    <form onSubmit={form.onSubmit} className="space-y-5">
       <Panel className="space-y-5">
         <PatientPicker
           value={patient}
@@ -49,15 +49,18 @@ export function AdmitForm({ initialPatient, doctors, openStays }: Props) {
           autoFocus
         />
         {patient && <OldBalance key={patient.id} patientId={patient.id} />}
-        {openStay ? (
+        {openStay && (
           <Notice>
             This patient is already admitted.{' '}
             <Link href={`/ipd/${openStay.id}`} className={linkClass}>
               Open the stay
             </Link>
           </Notice>
-        ) : (
-          <>
+        )}
+      </Panel>
+      {!openStay && (
+        <>
+          <Panel>
             <StayFields
               value={draft}
               onChange={setDraft}
@@ -65,13 +68,13 @@ export function AdmitForm({ initialPatient, doctors, openStays }: Props) {
               doctors={doctors}
               autoFocus={initialPatient ? (onlyDoctor ? 'room' : 'doctorId') : undefined}
             />
-            <FormError state={form.state} />
-            <SubmitButton isPending={form.isPending} sticky>
-              Admit patient
-            </SubmitButton>
-          </>
-        )}
-      </Panel>
+          </Panel>
+          <FormError state={form.state} />
+          <SubmitButton isPending={form.isPending} sticky>
+            Admit patient
+          </SubmitButton>
+        </>
+      )}
     </form>
   );
 }

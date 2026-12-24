@@ -49,6 +49,64 @@ test('a list and a search are kept too', async ({ page }) => {
   await expect(page.getByLabel('Doctor', { exact: true })).not.toHaveValue('');
 });
 
+/** Goes into this box in the moment it appears, before the page is drawn. */
+const focusAtOnce = (page: Page, selector: string) =>
+  page.addInitScript((wanted) => {
+    new MutationObserver((_, observer) => {
+      const box = document.querySelector<HTMLElement>(wanted);
+      if (!box || box.closest('[hidden]')) return;
+      observer.disconnect();
+      box.focus();
+    }).observe(document, { childList: true, subtree: true });
+  }, selector);
+
+test('the cursor stays in the search of the header while a form loads', async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await focusAtOnce(page, '[aria-label="Find a patient"]');
+  // Each starts in a box of its own: by a field, by the form, and by the patient.
+  for (const [path, button] of [
+    ['/ipd/new', 'Admit patient'],
+    ['/patients/new', 'Register patient'],
+    ['/opd/new', 'Book and collect fee'],
+  ] as const) {
+    const loadScripts = await holdScripts(page);
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect(page.getByRole('button', { name: button })).toBeDisabled();
+    await page.keyboard.type('As');
+    loadScripts();
+    await expect(page.getByRole('button', { name: button })).toBeEnabled();
+    await page.keyboard.type('ha');
+    const search = page.getByRole('searchbox', { name: 'Find a patient' });
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('Asha');
+    await page.unroute('**/_next/static/**/*.js*');
+  }
+});
+
+test('typing early in the second box is not moved to the first', async ({ openAs }) => {
+  const page = await openAs('pharmacy');
+  const loadScripts = await holdScripts(page);
+  await focusAtOnce(page, 'main [role="combobox"]');
+  await page.goto('/pharmacy/stock-in', { waitUntil: 'commit' });
+  const medicine = page.getByRole('combobox', { name: 'Medicine' });
+  await expect(medicine).toBeVisible();
+  await page.keyboard.type('Parace');
+  loadScripts();
+  await expect(page.getByRole('option', { name: 'Paracetamol 500' })).toBeVisible();
+  await expect(medicine).toBeFocused();
+  await page.keyboard.type('tamol');
+  await expect(medicine).toHaveValue('Paracetamol');
+  await expect(page.getByLabel('Supplier')).toHaveValue('');
+});
+
+test('a form starts in its first box', async ({ page }) => {
+  await page.goto('/ipd/new');
+  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+});
+
 test('signing in works with the username typed early', async ({ openAs }) => {
   const page = await openAs(null);
   const loadScripts = await holdScripts(page);
@@ -117,7 +175,9 @@ test('on a phone "Show" is there only for a day that was typed', async ({ page }
   await expect(show).toBeVisible();
 });
 
-test('the choices of sex are side by side on a small phone', async ({ page }) => {
+test('the choices of sex are equally wide and side by side on a small phone', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const places = (within: Locator) =>
     within.locator('label').evaluateAll((labels) =>
@@ -125,13 +185,17 @@ test('the choices of sex are side by side on a small phone', async ({ page }) =>
         const text = label.querySelector('span span')!;
         return {
           top: label.getBoundingClientRect().top,
+          width: Math.round(label.getBoundingClientRect().width),
+          isInside:
+            text.getBoundingClientRect().right < label.getBoundingClientRect().right,
           isOneLine: text.getBoundingClientRect().height < 30,
         };
       })
     );
   const expectOneRow = async (within: Locator) => {
     const all = await places(within);
-    expect(all).toEqual(Array(3).fill({ top: all[0]!.top, isOneLine: true }));
+    const { top, width } = all[0]!;
+    expect(all).toEqual(Array(3).fill({ top, width, isInside: true, isOneLine: true }));
   };
   await openPath(page, '/patients/new');
   await expectOneRow(page.getByRole('radiogroup', { name: 'Sex' }));
@@ -162,4 +226,103 @@ test('the fixed main button never covers the field with the focus', async ({
       )
       .toBe(true);
   }
+});
+
+const DANGER = 'rgb(180, 35, 24)';
+
+test('everything with a mistake has the red border, also the box with the focus', async ({
+  page,
+}) => {
+  await page.goto('/patients/new');
+  await page.getByRole('button', { name: 'Register patient' }).click();
+  const name = page.getByLabel('Name', { exact: true });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveCSS('border-color', DANGER);
+  // The ring of the focus stands outside it.
+  await expect(name).toHaveCSS('outline-offset', '2px');
+  await expect(page.getByLabel('Age in years')).toHaveCSS('border-color', DANGER);
+  const sexes = page.getByRole('radiogroup', { name: 'Sex' }).locator('label');
+  for (const sex of await sexes.all()) {
+    await expect(sex).toHaveCSS('border-color', DANGER);
+  }
+  await expect(page.getByLabel('Phone number')).not.toHaveCSS('border-color', DANGER);
+});
+
+test('a doctor who is missing is marked and gets the focus on every screen', async ({
+  page,
+}) => {
+  const submit = page.getByRole('button', { name: 'Book and collect fee' });
+  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const start = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/opd/new');
+    await patient.fill('Asha Example');
+    await page.getByRole('option', { name: /Asha Example/ }).click();
+    await submit.click();
+  };
+  await start(1280);
+  const card = page.getByRole('radiogroup', { name: 'Doctor' }).locator('label').first();
+  await expect(card).toHaveCSS('border-color', DANGER);
+  await expect(card.getByRole('radio')).toBeFocused();
+  await start(393);
+  const list = page.getByRole('combobox', { name: 'Doctor' });
+  await expect(list).toHaveCSS('border-color', DANGER);
+  await expect(list).toHaveAccessibleDescription('Choose the doctor.');
+  await expect(list).toBeFocused();
+});
+
+test('forms without a total have the main button below the cards, as wide as they are', async ({
+  openAs,
+}) => {
+  const page = await openAs('owner');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [path, button] of [
+    ['/patients/new', 'Register patient'],
+    ['/ipd/new', 'Admit patient'],
+    ['/pharmacy/stock-in', 'Add stock'],
+    ['/settings/clinic', 'Save clinic details'],
+  ] as const) {
+    await openPath(page, path);
+    const main = page.getByRole('main');
+    const place = (await main.getByRole('button', { name: button }).boundingBox())!;
+    const card = (await main.locator('form section').last().boundingBox())!;
+    expect({ path, x: place.x, width: place.width }).toEqual({
+      ...{ path, x: card.x },
+      width: 720,
+    });
+    expect(place.y).toBeGreaterThan(card.y + card.height);
+  }
+});
+
+test('the seven days stand in one row on a tablet, each word unbroken', async ({
+  openAs,
+}) => {
+  const page = await openAs('owner');
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await page.goto('/settings/doctors');
+  await page.getByRole('link', { name: 'Dr Test One' }).click();
+  await page.getByRole('button', { name: 'Add sitting' }).click();
+  const days = page.getByRole('group', { name: 'Days' }).locator('label');
+  await expect(days).toHaveCount(7);
+  const boxes = await days.evaluateAll((labels) =>
+    labels.map((label) => {
+      const { y, height } = label.getBoundingClientRect();
+      return `${y} ${height}`;
+    })
+  );
+  expect(new Set(boxes).size).toBe(1);
+  // One line of text, not a taller row with a broken word in it.
+  expect((await days.first().boundingBox())!.height).toBeLessThan(48);
+});
+
+test('a search that finds nobody says so without moving the page', async ({ page }) => {
+  await page.goto('/ipd/new');
+  const register = page.getByRole('button', { name: 'Register new patient' });
+  const doctor = page.getByLabel('Doctor', { exact: true });
+  const places = async () => [await register.boundingBox(), await doctor.boundingBox()];
+  await expect(doctor).toBeVisible();
+  const before = await places();
+  await page.getByRole('combobox', { name: 'Patient' }).fill('qqqqqq');
+  await expect(page.getByText('No patient found.')).toBeVisible();
+  expect(await places()).toEqual(before);
 });

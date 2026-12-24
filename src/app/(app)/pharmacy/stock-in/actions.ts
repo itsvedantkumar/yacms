@@ -14,7 +14,7 @@ const text = z.string().max(100, 'Use at most 100 characters.');
 const rowSchema = z
   .object({
     medicineId: idSchema,
-    batchNo: text.trim().min(1, 'Write the batch number.'),
+    batchNo: text.trim().min(1, 'Enter the batch number.'),
     expiry: z.string().transform((typed, context) => {
       try {
         return parseExpiry(typed);

@@ -3,29 +3,30 @@ import Link from 'next/link';
 import { type Actor, can } from '@/auth/permissions';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton, linkClass } from '@/components/button';
+import { AmountLine } from '@/components/amount-line';
 import { ageAndSex, formatDateTime, formatDay } from '@/components/format';
-import { Icon } from '@/components/icon';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
 import { Split } from '@/components/split';
-import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
+import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
-import { formatINR } from '@/domain/money';
 import {
   type AdmissionView,
   getAdmission,
   type LastDay,
   lastDayCharges,
 } from '@/services/admissions';
+import { type BillView, getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
 import { listDoctors } from '@/services/doctors';
-import { AmountLine } from './amount-line';
+import { BillCard } from '../../bills/bill-pane';
 import { ChargeForm } from './charge-form';
 import { Charges } from './charges';
 import { EditStay } from './edit-stay';
 import { AccountBills, Payments } from './lists';
+import { balanceLabel, MONEY_ID, MoneyLink } from './money-link';
 import { RepeatCharges } from './repeat-charges';
 
 export const metadata: Metadata = { title: 'IPD stay' };
@@ -43,25 +44,22 @@ export default async function StayPage({ params }: Props) {
     : [];
   const doctors = isOpen ? await listDoctors(db, actor) : [];
   const last = isOpen ? await lastDayCharges(db, actor, admission.id) : null;
+  const bill = finalBill && (await getBill(db, actor, finalBill.id)).bill;
   return (
     <Page
       title={patient.name}
       badge={
         <StatusBadge tone={isOpen ? 'good' : 'quiet'}>
-          {isOpen ? 'Admitted' : 'Discharged'}
+          {isOpen ? 'Admitted now' : 'Discharged'}
         </StatusBadge>
       }
-      back={{ href: '/ipd', label: 'Back to admitted patients' }}
+      back={{ href: '/ipd', label: 'Back to IPD' }}
       flush
     >
       <Split
         mode="stack"
         pane={
-          finalBill ? (
-            <FinalBill bill={finalBill} />
-          ) : (
-            <RunningBill view={view} actor={actor} />
-          )
+          bill ? <FinalBill bill={bill} /> : <RunningBill view={view} actor={actor} />
         }
       >
         <div>
@@ -82,27 +80,29 @@ export default async function StayPage({ params }: Props) {
             />
           )}
         </div>
-        <MoneyLink balancePaise={(finalBill ?? view).balancePaise} isOpen={isOpen} />
+        <MoneyLink balancePaise={(bill ?? view).balancePaise} isOpen={isOpen} />
         {isOpen && (
           <Panel title="Add a charge">
-            <ChargeForm
-              admissionId={admission.id}
-              doctorId={admission.doctorId}
-              services={services.map(({ id, name, pricePaise, isDoctorFee }) => ({
-                id,
-                name,
-                pricePaise,
-                isDoctorFee,
-              }))}
-              doctors={doctors
-                .filter(({ isActive }) => isActive)
-                .map(({ id, name }) => ({ id, name }))}
-            />
-            <RepeatCharges
-              admissionId={admission.id}
-              last={last?.items.some(canRepeat) ? last : null}
-              title={last ? repeatTitle(last.day) : ''}
-            />
+            <div className="flex flex-col gap-3">
+              <ChargeForm
+                admissionId={admission.id}
+                doctorId={admission.doctorId}
+                services={services.map(({ id, name, pricePaise, isDoctorFee }) => ({
+                  id,
+                  name,
+                  pricePaise,
+                  isDoctorFee,
+                }))}
+                doctors={doctors
+                  .filter(({ isActive }) => isActive)
+                  .map(({ id, name }) => ({ id, name }))}
+              />
+              <RepeatCharges
+                admissionId={admission.id}
+                last={last?.items.some(canRepeat) ? last : null}
+                title={last ? repeatTitle(last.day) : ''}
+              />
+            </div>
           </Panel>
         )}
         <Charges view={view} />
@@ -136,7 +136,7 @@ function About({ view: { admission, patient, doctorName } }: { view: AdmissionVi
     },
     { label: 'Patient ID', value: patient.uhid },
     { label: 'Age and sex', value: ageAndSex(patient) },
-    { label: 'Phone', value: patient.phone },
+    { label: 'Phone', value: patient.phone ?? 'Not given' },
     { label: 'Doctor', value: doctorName },
     { label: 'Room or bed', value: room },
     {
@@ -157,26 +157,6 @@ function About({ view: { admission, patient, doctorName } }: { view: AdmissionVi
         </div>
       ))}
     </dl>
-  );
-}
-
-const MONEY_ID = 'money';
-const balanceLabel = (paise: number, isOpen: boolean) =>
-  paise >= 0 ? 'Balance due' : isOpen ? 'Deposit left' : 'Refund due';
-
-/** Where the money stands below the long lists, this says how much and goes there. */
-function MoneyLink({ balancePaise, isOpen }: { balancePaise: number; isOpen: boolean }) {
-  return (
-    <a
-      href={`#${MONEY_ID}`}
-      className="hidden min-h-control items-center gap-2 rounded-md border border-line bg-page px-3 font-semibold tabular-nums hover:bg-tint stacked:flex"
-    >
-      {balanceLabel(balancePaise, isOpen)}{' '}
-      <span className="ml-auto">{formatINR(Math.abs(balancePaise))}</span>
-      <span className="rotate-90 text-quiet">
-        <Icon name="chevron" />
-      </span>
-    </a>
   );
 }
 
@@ -229,22 +209,11 @@ function RunningBill({ view, actor }: { view: AdmissionView; actor: Actor }) {
   );
 }
 
-function FinalBill({ bill }: { bill: NonNullable<AdmissionView['finalBill']> }) {
+function FinalBill({ bill }: { bill: BillView['bill'] }) {
   return (
     <section id={MONEY_ID} aria-label="Money" className="space-y-5">
-      <Panel className="space-y-1">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2>Final bill</h2>
-          <BillStatusBadge bill={bill} />
-        </div>
-        <AmountLine label="Total" paise={bill.totalPaise} />
-        <AmountLine label="Paid" paise={bill.paidPaise} />
-        <AmountLine
-          label={balanceLabel(bill.balancePaise, false)}
-          paise={Math.abs(bill.balancePaise)}
-          isResult
-        />
-      </Panel>
+      <h2 className="mb-3">Final bill</h2>
+      <BillCard bill={bill} />
       <LinkButton href={`/bills/${bill.id}`} variant="primary" className="w-full">
         Open final bill
       </LinkButton>

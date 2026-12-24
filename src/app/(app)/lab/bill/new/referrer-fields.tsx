@@ -1,6 +1,6 @@
 'use client';
 
-import { SelectField, TextField } from '@/components/field';
+import { FieldGrid, SelectField, TextField } from '@/components/field';
 
 export type Doctor = { id: number; name: string };
 /** `doctor` is an id as text, empty for nobody, or `OTHER` with a typed `name`. */
@@ -17,7 +17,7 @@ type Props = {
 
 export function ReferrerFields({ doctors, value, onChange, error }: Props) {
   return (
-    <div className="grid gap-x-3 gap-y-5 md:grid-cols-2">
+    <FieldGrid>
       <SelectField
         label="Referred by"
         optional
@@ -43,7 +43,7 @@ export function ReferrerFields({ doctors, value, onChange, error }: Props) {
           error={error}
         />
       )}
-    </div>
+    </FieldGrid>
   );
 }
 

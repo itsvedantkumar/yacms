@@ -76,7 +76,7 @@ export function PriceList({ dept, services, hasGst }: Props) {
       )}
       {takenOff.length > 0 && (
         <section className="space-y-3">
-          <h2>Taken off the list</h2>
+          <h2>Removed</h2>
           <ul className={LIST}>
             {takenOff.map(({ id, name }) => (
               <li
@@ -144,7 +144,7 @@ function AddService({
   });
   return (
     <Panel title={dept === 'lab' ? 'Add a test' : 'Add to the list'}>
-      <form onSubmit={form.onSubmit} className="space-y-4">
+      <form onSubmit={form.onSubmit} className="space-y-5">
         <ServiceFields
           dept={dept}
           hasGst={hasGst}
@@ -192,7 +192,7 @@ function EditService({
       ref={formRef}
       onSubmit={form.onSubmit}
       onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      className="space-y-4 py-3"
+      className="space-y-5 py-3"
     >
       <ServiceFields
         dept={service.dept}
@@ -210,7 +210,7 @@ function EditService({
           action={changeServiceActive}
           input={{ serviceId: service.id, isActive: false }}
         >
-          Take off the list
+          Remove
         </ActionButton>
       </div>
     </form>
@@ -245,7 +245,7 @@ function ServiceFields({
 }) {
   return (
     <>
-      <div className="grid items-start gap-3 sm:grid-cols-wide-narrow">
+      <div className="grid items-start gap-x-3 gap-y-5 sm:grid-cols-wide-narrow">
         <TextField
           label="Name"
           name="name"

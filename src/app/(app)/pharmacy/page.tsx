@@ -15,7 +15,7 @@ import {
 } from '@/services/stock';
 import { PharmacyLinks, saleButton } from './pharmacy-links';
 
-export const metadata: Metadata = { title: 'Stock alerts' };
+export const metadata: Metadata = { title: 'Pharmacy' };
 
 export default async function PharmacyPage() {
   const actor = await requirePermission('stock.manage');
@@ -26,16 +26,19 @@ export default async function PharmacyPage() {
   ]);
   return (
     <Page
-      title="Stock alerts"
+      title="Pharmacy"
       tabs={<PharmacyLinks actor={actor} />}
       actions={
         <>
           {saleButton(actor)}
-          <LinkButton href="/pharmacy/stock-in">Stock in</LinkButton>
+          <LinkButton href="/pharmacy/stock-in" icon="add">
+            Add stock
+          </LinkButton>
         </>
       }
+      flush
     >
-      <div className="grid items-start gap-x-12 gap-y-5 @5xl/main:grid-cols-2">
+      <div className="grid flex-1 content-start @5xl/main:grid-cols-2 @5xl/main:content-stretch">
         <LowStock rows={low} />
         <Expiring rows={expiring} />
       </div>
@@ -45,10 +48,9 @@ export default async function PharmacyPage() {
 
 function LowStock({ rows }: { rows: MedicineStock[] }) {
   return (
-    <section className="min-w-0">
-      <h2 className="mb-3">Low stock</h2>
+    <section className="min-w-0 page-blocks">
+      <h2 className="mb-3">Running low</h2>
       <DataTable
-        inset
         caption="Medicines running low"
         rows={rows}
         rowKey={(row) => row.id}
@@ -71,7 +73,7 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
               ),
           },
           {
-            header: 'Low stock at',
+            header: 'Running low at',
             isNumber: true,
             className: 'whitespace-nowrap',
             cell: (row) => row.reorderLevel,
@@ -84,10 +86,9 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
 
 function Expiring({ rows }: { rows: ExpiringBatch[] }) {
   return (
-    <section className="min-w-0">
-      <h2 className="mb-3">Expiring soon</h2>
+    <section className="min-w-0 page-blocks border-line @max-5xl/main:pt-0 @5xl/main:border-l">
+      <h2 className="mb-3">Expired or expiring soon</h2>
       <DataTable
-        inset
         caption="Batches that expire within 90 days or have expired"
         rows={rows}
         rowKey={(row) => row.id}

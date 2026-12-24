@@ -23,7 +23,7 @@ const COLUMNS: Column<Row>[] = [
       <>
         {name}
         <span className="block text-small font-normal text-quiet">{speciality}</span>
-        {!isActive && <StatusBadge tone="quiet">Off the list</StatusBadge>}
+        {!isActive && <StatusBadge tone="quiet">Removed</StatusBadge>}
       </>
     ),
   },

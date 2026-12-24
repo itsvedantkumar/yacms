@@ -170,6 +170,7 @@ export const RECEIPT: PaymentView = {
   payment: PAYMENT,
   patient: LONG_NAME,
   seller: SELLER,
+  billType: BILL.bill.type,
   billNo: BILL.bill.billNo,
   ipNo: null,
 };

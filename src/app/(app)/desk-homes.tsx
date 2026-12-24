@@ -69,7 +69,7 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
         label="Today"
         stats={[
           { href: '/pharmacy', value: low.length, label: 'Medicines running low' },
-          { href: '/pharmacy', value: expiring.length, label: 'Batches expiring soon' },
+          { href: '/pharmacy', value: expiring.length, label: 'Expired or expiring' },
           collected,
         ]}
       />
@@ -77,7 +77,7 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
         mode="stack"
         pane={
           <ShortList
-            title="Expiring soon"
+            title="Expired or expiring soon"
             seeAll="/pharmacy"
             empty="Nothing expires in the next 90 days."
             rows={expiring.map((batch) => ({

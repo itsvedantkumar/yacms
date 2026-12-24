@@ -48,7 +48,7 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
   'doctor.create': ({ subject }) => `Added ${subject} to the doctors`,
   'doctor.update': ({ subject }) => `Changed the details of ${subject}`,
   'doctor.activate': ({ subject }) => `Put ${subject} back on the list of doctors`,
-  'doctor.deactivate': ({ subject }) => `Took ${subject} off the list of doctors`,
+  'doctor.deactivate': ({ subject }) => `Removed ${subject} from the doctors`,
   'sitting.add': ({ subject }) => `Added a sitting for ${subject}`,
   'sitting.update': ({ subject }) => `Changed a sitting of ${subject}`,
   'sitting.remove': ({ subject }) => `Removed a sitting of ${subject}`,

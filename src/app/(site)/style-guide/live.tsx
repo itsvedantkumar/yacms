@@ -67,8 +67,8 @@ export function DoctorChoice() {
 /** A still picture: the real box asks the server, which only answers people signed in. */
 export function SearchStates() {
   const listId = useId();
-  const box = (typed?: string, error?: string) => (
-    <Field label="Patient" error={error}>
+  const box = (typed?: string, error?: string, status?: string) => (
+    <Field label="Patient" error={error} status={status}>
       {(props) => (
         <span className="relative block">
           <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-quiet">
@@ -103,10 +103,7 @@ export function SearchStates() {
       </State>
       <div className="grid gap-px">
         <State label="Empty">{box()}</State>
-        <State label="Nothing found">
-          {box('zz')}
-          <p className="mt-1 text-small text-quiet">No patient found.</p>
-        </State>
+        <State label="Nothing found">{box('zz', undefined, 'No patient found.')}</State>
         <State label="Wrong">{box(undefined, 'Choose the patient.')}</State>
       </div>
     </States>
@@ -150,7 +147,7 @@ export function FormErrorStates() {
         <FormError
           state={{
             ok: false,
-            message: 'Only 4 strips of Cetirizine 10 are left. Sell fewer, or stock in.',
+            message: 'Only 4 strips of Cetirizine 10 are left. Sell fewer, or add stock.',
           }}
         />
       </State>

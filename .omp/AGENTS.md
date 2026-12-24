@@ -63,19 +63,19 @@ export default async function DoctorsPage() {
 }
 ```
 
-| Kind of screen           | Build it with                                                              |
-| ------------------------ | -------------------------------------------------------------------------- |
-| List                     | `Page` with `filters`, a `DataTable`                                       |
-| List with details beside | `<Page flush>`, `<Split mode="sheet" listHref hint pane>`                  |
-| Form                     | `<Page width="form">`                                                      |
-| Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                |
-| Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane            |
-| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet` (`document.tsx`) |
-| Message                  | `MessagePage`                                                              |
+| Kind of screen           | Build it with                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| List                     | `Page` with `filters`, a `DataTable`                                                               |
+| List with details beside | `<Page flush>`, `<Split mode="sheet" listHref hint pane>`                                          |
+| Form                     | `<Page width="form">`: `Panel`s, and the main button below them                                    |
+| Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                                        |
+| Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane (`paneFirst`: above it on a phone) |
+| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet` (`document.tsx`)                         |
+| Message                  | `MessagePage`                                                                                      |
 
-- Other `Page` props: `subtitle`, `badge`, `tabs`, and `actions` for this screen's own buttons. Without `flush` the blocks get their margin and gap.
+- Other `Page` props: `subtitle`, `badge`, `tabs`, `actions` for this screen's own buttons, and `menu` for the menu entry to mark where the address does not start with it (a bill's type). Without `flush` the blocks get their margin and gap.
 - The permission is the one in `src/app/(app)/nav.ts`. `[id]`: `idParam((await params).id)`, then `await orNotFound(getThing(db, actor, id))` (`src/auth/page-access.ts`). `?patient=<id>`: pass `toPatientHit(patient)` to the form.
-- One primary button per screen. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
+- One primary button per screen; that of the header then turns white by itself. `EmptyState` takes its one button as `action`. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
 
 ### Sizes and colours
 
@@ -84,10 +84,15 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 ### Forms, lists, dates
 
 - `useForm(action, { getInput })`, with `useRequestId()` for `createBill`, discharge, payment, refund and stock in. The action is an `authedAction` in `actions.ts` beside the page; schema parts are in `src/domain/form-schemas.ts`. End with `redirect()`, or `refresh()` from `next/cache`.
-- Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (`selectOnPhone` for doctors), `MoneyInput` (holds text; `typedPaise` and `moneyText` in `money-text.ts`). Mark what may stay empty with `optional`. No `required` attribute. `FormError` and `SubmitButton` (`sticky` on a long page) end a form.
+- Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (`selectOnPhone` for doctors), `MoneyInput` (holds text; `typedPaise` and `moneyText` in `money-text.ts`). Mark what may stay empty with `optional`. No `required` attribute. Short boxes stand two in a row in a `FieldGrid`. A passing message goes in `status`, beside the label, where nothing moves for it.
+- `FormError` and `SubmitButton` end a form: in the pane where there is a total, else below the cards. `sticky` keeps the button in reach on a phone, except where an amount must be seen first (discharge).
+- `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
+- An existing bill beside something is `BillPane` (`src/app/(app)/bills/bill-pane.tsx`), so it looks the same everywhere. A label with an amount is `AmountLine`.
 - Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.
 - `SearchBox` routes are `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`), never `GET`: the text would reach the request log. Patients: `RegisterPatientForm`, and `PatientFields` with `patientSchema` to edit.
-- Lists take `empty={<EmptyState …>}` that says what to do next; `BillStatusBadge` for bills, else `StatusBadge`. `DateFilter` puts days in the address (`dayParam` reads them). Format with `format.ts`. `Tabs` go in `Page tabs`.
+- Lists take `empty={<EmptyState …>}` that says what to do next; `BillStatusBadge` for bills, else `StatusBadge`. Red is for errors, expired and out of stock; money still to come is amber.
+- A row opens with `rowHref`, or with `opensDialog` and a button with `rowLinkClass` as its first cell; no blue link then. A blue link in a cell goes somewhere else than the row. Money columns show ₹0; a missing phone is left out of a person's line, and "Not given" in a list of details.
+- `DateFilter` puts days in the address (`dayParam` reads them). Format with `format.ts`. `Tabs` go in `Page tabs`.
 
 ### A new route
 

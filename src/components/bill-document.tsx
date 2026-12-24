@@ -130,7 +130,7 @@ function Totals({ bill }: Pick<BillView, 'bill'>) {
   ];
   const isPlain = bill.discountPaise === 0 && bill.roundOffPaise === 0;
   return (
-    <dl className="mt-3 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
+    <dl className="mt-3 grid gap-1 break-inside-avoid">
       {!isPlain &&
         lines.map(
           ({ label, paise }) =>

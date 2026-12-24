@@ -10,7 +10,8 @@ Menus and headers differed from page to page, and each screen typed its own size
 
 - **Tokens.** The `@theme` block of `src/app/globals.css` is the whole scale of colours, text sizes, corners, shadows and spacing. Named layouts are `@utility` rules in the same file.
 - **One shell.** `src/app/(app)/layout.tsx` draws the menu at the left (a button below 1024 px) and one header, the same on every screen: patient search, "Register" and the main button of the role.
-- **The title is inside the header row.** `Page` takes the columns and rows of the shell by CSS subgrid (`shell`, `shell-page`), so each page owns its title and it still stands in that row.
+- **The title is inside the header row.** `Page` takes the columns and rows of the shell by CSS subgrid (`shell`, `shell-page`), so each page owns its title and it still stands in that row. A phone has no room for it there: the row has the clinic's name, and the title a row of its own below.
+- **One blue button.** The main button of the header is white where `<main>` has a primary button of its own. A CSS rule does it, so no screen can forget it.
 - **Shared parts.** Every signed-in screen is one `Page`. `Split` puts a pane beside the content. Without room, a `sheet` pane replaces the list and a `stack` pane goes below.
 - **Style guide.** `/style-guide` shows the tokens, parts and kinds of page. It needs no login.
 - **Checks against drift.** The lint rule `style/no-drift` rejects sizes and colours outside the tokens. Browser tests check the sizes on every screen (`tokens.spec.ts`) and that the frame does not move (`shell.spec.ts`). A unit test fails when a page has no screen in `tests/e2e/screens.ts`.

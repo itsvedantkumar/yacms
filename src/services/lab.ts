@@ -22,6 +22,7 @@ export type LabJob = {
   labStatus: Exclude<LabStatus, 'report_ready'>;
   /** Still to be paid at the counter; nothing on an IPD account. */
   balancePaise: number;
+  paidPaise: number;
   tests: string[];
   referredBy: string | null;
   patient: PatientSummary;
@@ -38,6 +39,7 @@ export async function labWorklist(db: Db, actor: Actor): Promise<LabJob[]> {
       labStatus: sql<LabJob['labStatus']>`${bills.labStatus}`,
       balancePaise: sql<number>`case when ${bills.onIpdAccount} then 0
         else ${bills.totalPaise} - ${bills.paidPaise} end`.mapWith(Number),
+      paidPaise: bills.paidPaise,
       tests: sql<string[]>`array(select ${billItems.description} from ${billItems}
         where ${billItems.billId} = ${bills.id} order by ${billItems.lineNo})`,
       referredBy: sql<string | null>`coalesce(${doctors.name}, ${bills.prescriberName})`,

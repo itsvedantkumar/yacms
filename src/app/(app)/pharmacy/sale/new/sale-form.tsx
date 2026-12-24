@@ -91,15 +91,18 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
     if (patientIdRef.current === next.id) setAdmission(data ?? null);
   }
 
+  const total = formatINR(bill.totalPaise);
   const payment = (
     <>
       <BillSummary bill={bill} />
-      <DiscountFields
-        value={discount}
-        onChange={setDiscount}
-        error={discountError ?? form.errors.discount}
-        reasonError={form.errors.discountReason}
-      />
+      {lines.length > 0 && (
+        <DiscountFields
+          value={discount}
+          onChange={setDiscount}
+          error={discountError ?? form.errors.discount}
+          reasonError={form.errors.discountReason}
+        />
+      )}
       {admission && (
         <TickBox
           label="Put on IPD account"
@@ -110,7 +113,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
           onChange={(event) => setIsOnAccount(event.target.checked)}
         />
       )}
-      {!isOnAccount && (
+      {bill.totalPaise > 0 && !isOnAccount && (
         <PaymentFields
           duePaise={bill.totalPaise}
           value={payments}
@@ -126,9 +129,11 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
       )}
       <FormError state={form.state} />
       <SubmitButton isPending={form.isPending} sticky>
-        {bill.totalPaise > 0
-          ? `Make bill for ${formatINR(bill.totalPaise)}`
-          : 'Make bill'}
+        {bill.totalPaise === 0
+          ? 'Make bill'
+          : isOnAccount
+            ? `Put ${total} on IPD account`
+            : `Make bill for ${total}`}
       </SubmitButton>
     </>
   );

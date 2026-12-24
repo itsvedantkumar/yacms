@@ -6,7 +6,7 @@ import { Button, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatDateTime } from '@/components/format';
-import { StatusBadge } from '@/components/status-badge';
+import { BillStatusBadge } from '@/components/status-badge';
 import { sendAction } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import type { LabJob } from '@/services/lab';
@@ -58,6 +58,7 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
           caption="Lab bills waiting for a sample or a report, oldest first"
           rows={jobs}
           rowKey={(job) => job.id}
+          rowHref={(job) => `/bills/${job.id}`}
           empty={
             <EmptyState title="Nothing is waiting">
               A new lab bill appears here until its report is ready.
@@ -66,11 +67,9 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
           columns={[
             {
               header: 'Patient',
-              cell: ({ id, patient }) => (
+              cell: ({ patient }) => (
                 <>
-                  <Link href={`/bills/${id}`} className={linkClass}>
-                    {patient.name}
-                  </Link>
+                  {patient.name}
                   <div className="text-small font-normal text-quiet tabular-nums">
                     {patient.uhid}, {ageAndSex(patient)}
                   </div>
@@ -98,9 +97,14 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
                 <div className="flex flex-col items-start gap-1 phone:items-end">
                   <LabStatusBadge status={job.labStatus} />
                   {job.balancePaise > 0 && (
-                    <StatusBadge tone="bad">
-                      {`${formatINR(job.balancePaise)} not paid`}
-                    </StatusBadge>
+                    <span className="flex flex-wrap items-center gap-x-2 phone:justify-end">
+                      <BillStatusBadge
+                        bill={{ ...job, status: 'issued', onIpdAccount: false }}
+                      />
+                      <span className="text-small whitespace-nowrap tabular-nums">
+                        {formatINR(job.balancePaise)} to pay
+                      </span>
+                    </span>
                   )}
                 </div>
               ),

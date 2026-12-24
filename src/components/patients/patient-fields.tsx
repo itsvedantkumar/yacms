@@ -2,7 +2,7 @@
 
 import type { patients } from '@/db/schema';
 import { ChoiceCards } from '../choice-cards';
-import { TextField } from '../field';
+import { FieldGrid, TextField } from '../field';
 import { SEX_LABELS } from '../format';
 
 type Sex = (typeof patients.$inferSelect)['sex'];
@@ -52,6 +52,15 @@ export function PatientFields({ value, onChange, errors, short = false }: Props)
   });
   // Only a small child's age is told in months.
   const hasMonths = /^\s*[0-2]\s*$/.test(value.years) || value.months || errors.months;
+  const phone = (
+    <TextField
+      label="Phone number"
+      optional
+      type="tel"
+      maxLength={16}
+      {...text('phone')}
+    />
+  );
   return (
     <>
       <TextField label="Name" maxLength={100} autoCapitalize="words" {...text('name')} />
@@ -63,7 +72,7 @@ export function PatientFields({ value, onChange, errors, short = false }: Props)
         onChange={(sex) => onChange({ ...value, sex })}
         error={errors.sex}
       />
-      <div className="grid grid-cols-2 gap-x-3 gap-y-5">
+      <FieldGrid onPhone>
         <TextField
           label="Age in years"
           hint="For a baby type 0, then the months."
@@ -81,23 +90,21 @@ export function PatientFields({ value, onChange, errors, short = false }: Props)
             {...text('months')}
           />
         )}
-      </div>
-      <TextField
-        label="Phone number"
-        optional
-        type="tel"
-        maxLength={16}
-        {...text('phone')}
-      />
-      {!short && (
+      </FieldGrid>
+      {short ? (
+        phone
+      ) : (
         <>
-          <TextField
-            label="Date of birth"
-            optional
-            hint="If the exact date is known. The age is then worked out from it."
-            type="date"
-            {...text('dob')}
-          />
+          <FieldGrid>
+            {phone}
+            <TextField
+              label="Date of birth"
+              optional
+              hint="If the exact date is known. It gives the age."
+              type="date"
+              {...text('dob')}
+            />
+          </FieldGrid>
           <TextField
             label="Guardian's name"
             optional

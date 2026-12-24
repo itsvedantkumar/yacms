@@ -101,7 +101,7 @@ async function assertNameIsFree(
   throw new ValidationError(
     same.isActive
       ? 'This is already on the list.'
-      : 'This was taken off the list. Put it back instead.',
+      : 'This was removed. Put it back instead.',
     'name'
   );
 }

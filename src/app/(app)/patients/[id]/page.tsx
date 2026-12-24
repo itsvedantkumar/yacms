@@ -48,7 +48,7 @@ export default async function PatientPage({ params, searchParams }: Props) {
   return (
     <Page
       title={patient.name}
-      badge={stay && <StatusBadge tone="warn">Admitted now</StatusBadge>}
+      badge={stay && <StatusBadge tone="good">Admitted now</StatusBadge>}
       subtitle={
         <span className="tabular-nums">{`${patient.uhid}, ${ageAndSex(patient)}`}</span>
       }
@@ -110,7 +110,7 @@ function Balance({
   );
 }
 
-/** What this desk does next for the patient. */
+/** What this desk does next for the patient; the first is what it does all day. */
 function Jobs({
   actor,
   patientId,
@@ -142,8 +142,8 @@ function Jobs({
       label: 'Statement',
     },
   ].filter((job) => job !== false);
-  return jobs.map(({ href, label }) => (
-    <LinkButton key={href} href={href}>
+  return jobs.map(({ href, label }, i) => (
+    <LinkButton key={href} href={href} variant={i === 0 ? 'primary' : 'secondary'}>
       {label}
     </LinkButton>
   ));

@@ -11,10 +11,10 @@ type Props = Omit<ComponentProps<'input'>, 'id' | 'type'> & {
 };
 
 /** With a button to show what was typed. */
-export function PasswordField({ label, error, hint, ...input }: Props) {
+export function PasswordField({ label, error, hint, autoFocus, ...input }: Props) {
   const [isShown, setIsShown] = useState(false);
   return (
-    <Field {...{ label, error, hint }}>
+    <Field {...{ label, error, hint, autoFocus }}>
       {(props) => (
         <div className="relative">
           <input

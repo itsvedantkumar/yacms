@@ -426,7 +426,7 @@ const SCREENS = [
   {
     name: 'Phone',
     from: 'Below 768 px (48 rem)',
-    text: 'The menu opens with a button. A table becomes a list of blocks. The main button stays at the bottom.',
+    text: 'The menu opens with a button, and the title has a line of its own below the header. A table becomes a list of blocks. The main button stays at the bottom.',
   },
   {
     name: 'Tablet',

@@ -430,6 +430,7 @@ test('getPayment gives the receipt its bill or admission number', async () => {
     payment: { receiptNo: paid.receiptNo, receivedByName: front.name },
     patient: { id: patientId },
     seller: { name: 'Test Clinic' },
+    billType: 'opd',
     billNo,
     ipNo: null,
   });
@@ -438,6 +439,7 @@ test('getPayment gives the receipt its bill or admission number', async () => {
   const admission = await admit();
   const taken = await deposit(admission.id, 5_000);
   expect(await getPayment(db, front, taken.paymentId)).toMatchObject({
+    billType: null,
     billNo: null,
     ipNo: admission.ipNo,
   });

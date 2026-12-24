@@ -147,7 +147,7 @@ describe('expiry dates', () => {
   });
 
   test.each(['', '13/27', '00/27', '27', '02/271', 'Feb 27'])('%s is refused', (typed) =>
-    expect(() => parseExpiry(typed)).toThrow('Write the month and year, like 02/2027.')
+    expect(() => parseExpiry(typed)).toThrow('Enter the month and year, like 02/2027.')
   );
 
   test('shows as on the pack', () => expect(formatExpiry('2027-02-28')).toBe('02/2027'));

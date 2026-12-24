@@ -16,6 +16,32 @@ export function useIsHydrated(): boolean {
 }
 
 /**
+ * Whether someone uses a box outside this part of the page, such as the search in the
+ * header, which is there before the rest. A part that has just loaded leaves them there.
+ */
+export function isTypingElsewhere(part: Element | null): boolean {
+  const active = document.activeElement;
+  return Boolean(active?.matches('input, select, textarea') && !part?.contains(active));
+}
+
+/**
+ * What to give a control as `autoFocus`; `ref` is the element around it. Never the
+ * attribute in the HTML of the server: Safari obeys that when the page arrives in parts,
+ * also while someone types in another box, and the next letters land in the wrong one.
+ */
+export function useAutoFocus(
+  ref: RefObject<HTMLElement | null>,
+  autoFocus = false
+): boolean {
+  const isHydrated = useIsHydrated();
+  useEffect(() => {
+    if (isHydrated || !autoFocus || isTypingElsewhere(ref.current)) return;
+    ref.current!.querySelector<Control>('input, select, textarea')!.focus();
+  }, [isHydrated, autoFocus, ref]);
+  return isHydrated && autoFocus;
+}
+
+/**
  * On a slow connection people type before the scripts of the page have loaded. The box
  * shows that text, but React never heard of it and would wipe it at the next change.
  * This hook types it again, once, for every control inside `ref`.

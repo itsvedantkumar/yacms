@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
@@ -54,7 +54,7 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   test.slow();
   const name = unique('Sunita');
   await admit(page, name);
-  await expect(page.getByText('Admitted', { exact: true })).toBeVisible();
+  await expect(page.getByText('Admitted now', { exact: true })).toBeVisible();
 
   // One charge after the other, without leaving the keyboard.
   await expect(page.getByLabel('Service')).toBeFocused();
@@ -90,14 +90,14 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   await expect(daySums(page)).toHaveText([/₹3,700$/]);
 
   await takeDeposit(page, '1000');
-  await expect(amountOf(page, 'Balance due')).toHaveText('₹2,700');
+  await expect(amountOf(page, 'To pay so far')).toHaveText('₹2,700');
   await expectNoSidewaysScroll(page);
 
   await page.getByRole('link', { name: 'Print interim bill' }).click();
   const paper = page.getByRole('article');
   await expect(paper).toContainText('This is not the final bill.');
   await expect(paper).toContainText('Total so far₹3,700');
-  await expect(paper).toContainText('Balance due₹2,700');
+  await expect(paper).toContainText('To pay so far₹2,700');
   await expect(paper).not.toContainText('Ambulance');
   await expectNoSidewaysScroll(page);
   await page.getByRole('link', { name: 'Back' }).click();
@@ -214,7 +214,7 @@ test('on a small screen the balance is above the charges and leads to the money'
   await admit(page, unique('Usha'));
   await addCharge(page, /^Room/, '2');
   const deposit = page.getByRole('button', { name: 'Take deposit' });
-  const toMoney = page.getByRole('link', { name: 'Balance due ₹3,000' });
+  const toMoney = page.getByRole('link', { name: 'To pay so far ₹3,000' });
 
   await page.setViewportSize({ width: 393, height: 700 });
   await expect(deposit).not.toBeInViewport();
@@ -241,7 +241,8 @@ test('deposits above the total are a refund, and cancelling reopens the stay', a
   unique,
 }) => {
   test.slow();
-  await admit(page, unique('Mohan'));
+  const name = unique('Mohan');
+  await admit(page, name);
   const stay = page.url();
   await page.goto(`${stay}/discharge`);
   await expect(page.getByText('There is nothing to bill yet')).toBeVisible();
@@ -252,7 +253,16 @@ test('deposits above the total are a refund, and cancelling reopens the stay', a
   await expect(amountOf(page, 'Deposit left')).toHaveText('₹1,500');
   await expect(page.getByRole('button', { name: 'Refund deposit' })).toBeHidden();
 
-  await page.getByRole('link', { name: 'Discharge' }).click();
+  // In the list, money of the patient is not mixed with money to pay.
+  await page.goto('/ipd');
+  const inList = page
+    .getByRole('table', { name: 'Admitted patients' })
+    .getByRole('row', { name });
+  await expect(inList.locator('[data-label="Deposit left"]')).toHaveText('₹1,500');
+  await expect(inList.locator('[data-label="To pay"]')).toHaveText('');
+  await inList.getByRole('link', { name }).click();
+
+  await page.getByRole('link', { name: 'Discharge', exact: true }).click();
   await expect(amountOf(page, 'Refund due')).toHaveText('₹1,500');
   await expect(page.getByLabel('Amount received')).toBeHidden();
   await page.getByRole('button', { name: 'Discharge and make final bill' }).click();
@@ -268,14 +278,37 @@ test('deposits above the total are a refund, and cancelling reopens the stay', a
   await expect(owner.getByText('Reason: Charge missing')).toBeVisible();
 
   await owner.goto(stay);
-  await expect(owner.getByText('Admitted', { exact: true })).toBeVisible();
+  await expect(owner.getByText('Admitted now', { exact: true })).toBeVisible();
   await owner.getByRole('button', { name: 'Refund deposit' }).click();
   const refund = owner.getByRole('dialog', { name: 'Refund deposit' });
   await expect(refund.getByLabel('Amount given back')).toHaveValue('1500');
   await refund.getByLabel('Reason').fill('Paid too much');
   await refund.getByRole('button', { name: 'Refund money' }).click();
   await expect(refund).toBeHidden();
-  await expect(amountOf(owner, 'Balance due')).toHaveText('₹0');
+  await expect(amountOf(owner, 'To pay so far')).toHaveText('₹0');
+});
+
+test('on a phone the balance comes before the button that discharges', async ({
+  page,
+  unique,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await admit(page, unique('Usha'));
+  for (const service of [/^Room/, /^Nursing/, /^IV fluids/, /^Oxygen/]) {
+    await addCharge(page, service);
+  }
+  await page.goto(`${page.url()}/discharge`);
+  const submit = page.getByRole('button', { name: 'Discharge and make final bill' });
+  await expect(submit).toBeEnabled();
+  await expect(submit).not.toBeInViewport();
+  // Says how much at once, and goes there.
+  await page.getByRole('link', { name: /^Balance due ₹2,650/ }).click();
+  const total = page.getByRole('region', { name: 'Money' }).getByText('₹2,650').first();
+  await expect(total).toBeInViewport();
+  const y = async (part: Locator) => (await part.boundingBox())!.y;
+  const amount = page.getByLabel('Amount received');
+  expect(await y(total)).toBeLessThan(await y(amount));
+  expect(await y(amount)).toBeLessThan(await y(submit));
 });
 
 test('someone who is admitted cannot be admitted again', async ({ page, unique }) => {

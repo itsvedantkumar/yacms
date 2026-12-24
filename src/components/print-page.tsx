@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Page } from './page';
 import { PrintButton } from './print-button';
 
-type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters'> & {
+type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters' | 'menu'> & {
   /** A `PaperSheet`, such as `BillDocument`. */
   children: ReactNode;
 };

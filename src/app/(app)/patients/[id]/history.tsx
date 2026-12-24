@@ -151,7 +151,7 @@ function Bills({ bills }: { bills: BillRow[] }) {
         {
           header: 'Balance',
           isNumber: true,
-          cell: (bill) => (bill.balancePaise > 0 ? formatINR(bill.balancePaise) : null),
+          cell: (bill) => formatINR(bill.balancePaise),
         },
       ]}
     />
@@ -187,7 +187,7 @@ function Admissions({
             dischargedAt ? (
               formatDay(istDate(dischargedAt))
             ) : (
-              <StatusBadge tone="warn">Admitted now</StatusBadge>
+              <StatusBadge tone="good">Admitted now</StatusBadge>
             ),
         },
         {

@@ -8,6 +8,7 @@ import { Split } from '@/components/split';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { getVisit, listOpd, type OpdDoctor } from '@/services/appointments';
+import { getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
 import { dayLabel } from './day-label';
 import { DoctorDay } from './doctor-day';
@@ -46,15 +47,12 @@ export default async function OpdPage({ searchParams }: Props) {
     <div className="-mx-gutter -mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-line px-gutter py-3">
       <div className="max-md:w-full">
         <DateFilter action="/opd" date={date}>
-          {/* One child, because the boxes are placed by their number on a phone. */}
-          <div className="contents">
-            {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
-            {date !== today && (
-              <LinkButton href={doctor ? opdHref({ doctor: doctor.id }) : '/opd'}>
-                Back to today
-              </LinkButton>
-            )}
-          </div>
+          {date !== today && (
+            <LinkButton href={doctor ? opdHref({ doctor: doctor.id }) : '/opd'}>
+              Back to today
+            </LinkButton>
+          )}
+          {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
         </DateFilter>
       </div>
       <LinkButton href="/opd/bill/new" className="max-md:w-full">
@@ -78,6 +76,7 @@ export default async function OpdPage({ searchParams }: Props) {
   const services = visit
     ? await listServices(db, actor, 'opd', { activeOnly: true })
     : [];
+  const bill = visit?.bill ? await getBill(db, actor, visit.bill.id) : null;
   return (
     <Page {...page}>
       <Split
@@ -89,6 +88,7 @@ export default async function OpdPage({ searchParams }: Props) {
             <VisitPane
               key={visit.id}
               visit={visit}
+              bill={bill}
               services={services}
               today={today}
               isAway={doctor.isAway}

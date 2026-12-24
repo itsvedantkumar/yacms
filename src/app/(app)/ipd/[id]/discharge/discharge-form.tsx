@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
+import { AmountLine } from '@/components/amount-line';
 import { BillSummary, previewBill } from '@/components/bill-summary';
 import { DiscountFields, NO_DISCOUNT } from '@/components/discount-fields';
 import { FormError } from '@/components/form-error';
@@ -11,7 +12,7 @@ import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
 import type { BillLine } from '@/domain/billing';
-import { AmountLine } from '../amount-line';
+import { balanceLabel, MONEY_ID, MoneyLink } from '../money-link';
 import { discharge } from './actions';
 
 type Props = {
@@ -50,7 +51,7 @@ export function DischargeForm({
       <Split
         mode="stack"
         pane={
-          <>
+          <section id={MONEY_ID} aria-label="Money" className="space-y-5">
             <Panel className="space-y-3">
               <div className="space-y-1">
                 <BillSummary bill={bill} />
@@ -58,7 +59,7 @@ export function DischargeForm({
                   <>
                     <AmountLine label="Deposits" paise={-depositsPaise} />
                     <AmountLine
-                      label={duePaise < 0 ? 'Refund due' : 'Balance due'}
+                      label={balanceLabel(duePaise, false)}
                       paise={Math.abs(duePaise)}
                       isResult
                     />
@@ -91,12 +92,16 @@ export function DischargeForm({
               </Notice>
             )}
             <FormError state={form.state} />
-            <SubmitButton isPending={form.isPending} sticky>
-              Discharge and make final bill
-            </SubmitButton>
-          </>
+            {/* Not `sticky`: on a phone the balance and the payment come before it. */}
+            <div data-pane-foot>
+              <SubmitButton isPending={form.isPending}>
+                Discharge and make final bill
+              </SubmitButton>
+            </div>
+          </section>
         }
       >
+        <MoneyLink balancePaise={duePaise} isOpen={false} />
         {children}
       </Split>
     </form>

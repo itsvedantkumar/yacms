@@ -12,6 +12,7 @@ import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
 import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
+import { isTypingElsewhere } from '@/components/use-early-input';
 import { useForm, useRequestId } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import { saveLabBill } from './actions';
@@ -69,7 +70,8 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
   const testBoxRef = useRef<HTMLInputElement>(null);
   const patientId = patient?.id;
   useEffect(() => {
-    if (patientId !== undefined) testBoxRef.current?.focus();
+    const box = testBoxRef.current;
+    if (patientId !== undefined && !isTypingElsewhere(box)) box?.focus();
   }, [patientId]);
 
   function toggle(id: number) {
@@ -85,18 +87,15 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
   const total = formatINR(bill.totalPaise);
   const payment = (
     <>
-      <h2>This bill</h2>
-      <ChosenTests tests={chosen} onRemove={toggle} />
+      {chosen.length > 0 && <ChosenTests tests={chosen} onRemove={toggle} />}
+      <BillSummary bill={bill} />
       {chosen.length > 0 && (
-        <>
-          <BillSummary bill={bill} />
-          <DiscountFields
-            value={discount}
-            onChange={setDiscount}
-            error={discountError ?? form.errors.discount}
-            reasonError={form.errors.discountReason}
-          />
-        </>
+        <DiscountFields
+          value={discount}
+          onChange={setDiscount}
+          error={discountError ?? form.errors.discount}
+          reasonError={form.errors.discountReason}
+        />
       )}
       {admission.error && (
         <p role="alert" className="text-small text-danger">
@@ -114,7 +113,7 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
           />
         </div>
       )}
-      {chosen.length > 0 && !onIpdAccount && (
+      {bill.totalPaise > 0 && !onIpdAccount && (
         <PaymentFields
           duePaise={bill.totalPaise}
           value={payments}
@@ -124,11 +123,11 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
       )}
       <FormError state={form.state} />
       <SubmitButton isPending={form.isPending} sticky>
-        {chosen.length === 0
-          ? 'Save lab bill'
+        {bill.totalPaise === 0
+          ? 'Make bill'
           : onIpdAccount
             ? `Put ${total} on IPD account`
-            : `Save lab bill, ${total}`}
+            : `Make bill for ${total}`}
       </SubmitButton>
     </>
   );
@@ -172,7 +171,6 @@ function ChosenTests({
   tests: LabTest[];
   onRemove: (id: number) => void;
 }) {
-  if (tests.length === 0) return <p className="text-quiet">No tests chosen yet.</p>;
   return (
     <ul aria-label="Chosen tests" className="divide-y divide-line border-b border-line">
       {tests.map(({ id, name, pricePaise }) => (

@@ -134,6 +134,7 @@ describe('the worklist', () => {
     });
     expect(await inWorklist(counter)).toMatchObject({
       balancePaise: 20_000,
+      paidPaise: 10_000,
       referredBy: 'Dr Outside',
     });
     await makeAdmission(db, { patientId, doctorId, createdBy: front.id });

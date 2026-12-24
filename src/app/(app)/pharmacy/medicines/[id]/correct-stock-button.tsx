@@ -25,16 +25,17 @@ export function CorrectStockButton(props: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
   const { batch, isExpired } = props;
+  const words = isExpired && batch.qtyOnHand > 0 ? 'Take out' : 'Correct stock';
   return (
     <>
       <Button
         variant="quiet"
         // As high as a finger needs, without making the row higher; the words are in line.
         className="-mx-3 -my-1.5 phone:-my-2.5"
-        aria-label={`Correct stock of batch ${batch.batchNo}`}
+        aria-label={`${words} of batch ${batch.batchNo}`}
         onClick={() => setIsOpen(true)}
       >
-        {isExpired && batch.qtyOnHand > 0 ? 'Take out' : 'Correct'}
+        {words}
       </Button>
       {isOpen && (
         <Dialog title={`Correct stock of batch ${batch.batchNo}`} onClose={close}>

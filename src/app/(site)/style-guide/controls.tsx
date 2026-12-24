@@ -1,8 +1,15 @@
 import Link from 'next/link';
+import { BillPane } from '@/app/(app)/bills/bill-pane';
 import { Button, LinkButton, linkClass, TextButton } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { DateFilter } from '@/components/date-filter';
-import { SelectField, TextAreaField, TextField } from '@/components/field';
+import {
+  FieldError,
+  FieldGrid,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '@/components/field';
 import { MODE_CHOICES } from '@/components/format';
 import type { IconName } from '@/components/icon';
 import { inputClass } from '@/components/input-class';
@@ -10,6 +17,7 @@ import { PasswordField } from '@/components/password-field';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
 import { DoctorChoice, MoneyStates, PaymentDemo, SearchStates } from './live';
+import { BILL } from './samples';
 import { Specimen, State, States } from './specimen';
 
 const BUTTONS: {
@@ -23,7 +31,7 @@ const BUTTONS: {
   {
     variant: 'primary',
     name: 'Main button',
-    use: 'The next step of a screen or dialog. Never two of them side by side.',
+    use: 'The next step of a screen or dialog, and the only blue button on it.',
     words: 'New visit',
     working: 'Saving…',
     icon: 'add',
@@ -209,11 +217,43 @@ export function Fields() {
               error="Enter all 10 digits of the phone number."
             />
           </State>
+          <State label="Wrong, typing in it">
+            <TextField
+              label="Phone number"
+              defaultValue="90000"
+              inputMode="tel"
+              error="Enter all 10 digits of the phone number."
+              data-force="focus"
+            />
+          </State>
+          <State label="Something just happened">
+            <TextField label="PIN code" defaultValue="411001" status="Pune" />
+          </State>
           <State label="Off">
             <TextField label="Patient ID" defaultValue="PT-000028" disabled />
           </State>
           <State label="For a day">
             <TextField label="Date of birth" type="date" defaultValue="1992-03-14" />
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Short boxes side by side"
+        code="FieldGrid"
+        use="Two in a row, each half as wide as the form. On a phone only numbers stay side by side."
+      >
+        <States columns={2}>
+          <State label="One below the other on a phone">
+            <FieldGrid>
+              <TextField label="Next of kin" defaultValue="Mahesh Specimen" />
+              <TextField label="Phone number" defaultValue="9000000031" inputMode="tel" />
+            </FieldGrid>
+          </State>
+          <State label="Side by side on a phone too">
+            <FieldGrid onPhone>
+              <TextField label="Packs" defaultValue="10" inputMode="numeric" />
+              <TextField label="Units in a pack" defaultValue="15" inputMode="numeric" />
+            </FieldGrid>
           </State>
         </States>
       </Specimen>
@@ -403,6 +443,18 @@ export function Choices() {
           <State label="Off and ticked">
             <TickBox label="Room, one day" end="₹1,500" disabled defaultChecked />
           </State>
+          <State label="Wrong">
+            <fieldset
+              aria-label="Lab tests"
+              aria-invalid
+              aria-describedby="tests-error"
+              className="space-y-2"
+            >
+              <TickBox label="Complete blood count" end="₹350" />
+              <TickBox label="Blood sugar" end="₹80" />
+              <FieldError id="tests-error">Choose at least one test.</FieldError>
+            </fieldset>
+          </State>
           <State label="A long name">
             <TickBox
               label="Minor procedure room, with nursing and all material that is used"
@@ -429,12 +481,25 @@ export function Search() {
 
 export function Payment() {
   return (
-    <Specimen
-      name="Collect a fee"
-      code="BillSummary, DiscountFields, PaymentFields, CashCheck"
-      use="Try it: remove the discount, split the payment, or type the cash the patient gives."
-    >
-      <PaymentDemo />
-    </Specimen>
+    <>
+      <Specimen
+        name="Collect a fee"
+        code="BillSummary, DiscountFields, PaymentFields, CashCheck"
+        use="Try it: remove the discount, split the payment, or type the cash the patient gives."
+      >
+        <PaymentDemo />
+      </Specimen>
+      <Specimen
+        name="A saved bill"
+        code="BillPane"
+        use="Beside the OPD list, beside pending payments and on the bill itself, always in this order. The next step is blue; what is rarely needed comes last."
+      >
+        <div inert className="max-w-auth bg-page p-gutter">
+          <BillPane view={BILL}>
+            <Button variant="danger">Cancel bill</Button>
+          </BillPane>
+        </div>
+      </Specimen>
+    </>
   );
 }

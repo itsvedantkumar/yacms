@@ -68,7 +68,7 @@ const TEMPLATES: { name: string; code: string; use: string; drawing: ReactNode }
   {
     name: 'Record',
     code: 'Page',
-    use: 'One patient, bill or stay: what it is first, what happened below.',
+    use: 'One patient, bill or stay: what it is first, what happened below. On a phone, the pane of a bill stands above its lines (paneFirst).',
     drawing: (
       <>
         <Box x={88} y={36} width={106} height={44} />
@@ -115,9 +115,10 @@ const TEMPLATES: { name: string; code: string; use: string; drawing: ReactNode }
     use: 'Not found, not allowed, something went wrong: what happened, and one way on.',
     drawing: (
       <>
-        <Bar x={88} y={38} width={150} />
-        <Bar x={88} y={48} width={110} />
-        <Main x={88} y={64} width={40} />
+        <rect x={88} y={36} width={218} height={62} rx={4} className="fill-page" />
+        <Bar x={167} y={46} width={60} strong />
+        <Bar x={152} y={58} width={90} />
+        <Main x={177} y={73} width={40} />
       </>
     ),
   },

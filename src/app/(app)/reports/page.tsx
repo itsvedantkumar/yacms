@@ -14,8 +14,8 @@ const REPORTS = [
   },
   {
     href: '/reports/doctors',
-    title: 'Doctor collection',
-    text: "What each doctor billed, the doctor's share and the clinic's share",
+    title: "Doctors' share",
+    text: "What each doctor billed, paid or not, the doctor's share and the clinic's share",
   },
   {
     href: '/reports/audit',
