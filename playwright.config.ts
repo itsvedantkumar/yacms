@@ -20,6 +20,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // One server and one database behind all tests; PGlite answers one query at a time.
   workers: 3,
+  expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL, locale: 'en-IN', trace: 'retain-on-failure' },
   projects: [
@@ -35,23 +36,23 @@ export default defineConfig({
   webServer: LIVE_BASE_URL
     ? undefined
     : {
-        command: [
-          'rm -rf .data/e2e',
-          'tsx scripts/migrate.ts',
-          'tsx scripts/seed-e2e.ts',
-          `next start -p ${PORT}`,
-        ].join(' && '),
-        url: `${baseURL}/api/health`,
-        // Always a server with a fresh seed, never one that happens to be running.
-        reuseExistingServer: false,
-        timeout: 120_000,
-        env: {
-          // Set even when empty, so that `.env.local` cannot fill them in.
-          DATABASE_URL,
-          DATABASE_URL_UNPOOLED: '',
-          PGLITE_DIR,
-          APP_URL: baseURL,
-          DEMO_BANNER: '1',
-        },
+      command: [
+        'rm -rf .data/e2e',
+        'tsx scripts/migrate.ts',
+        'tsx scripts/seed-e2e.ts',
+        `next start -p ${PORT}`,
+      ].join(' && '),
+      url: `${baseURL}/api/health`,
+      // Always a server with a fresh seed, never one that happens to be running.
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        // Set even when empty, so that `.env.local` cannot fill them in.
+        DATABASE_URL,
+        DATABASE_URL_UNPOOLED: '',
+        PGLITE_DIR,
+        APP_URL: baseURL,
+        DEMO_BANNER: '1',
       },
+    },
 });

@@ -114,8 +114,6 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
   }
 
   const { errors, isPending } = form;
-  // "Please check the marked fields" goes when what was missing is there.
-  const isFixed = (errors.patientId && patient) || (errors.sittingId && sitting);
   return (
     <form onSubmit={onSubmit}>
       <Split
@@ -135,7 +133,7 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
               </p>
             )}
             {sitting && <FeeFields fee={fee} errors={errors} isCollected={withFee} />}
-            {!isFixed && <FormError state={form.state} />}
+            <FormError state={form.state} />
             <div data-pane-foot className="grid gap-2">
               <SubmitButton
                 sticky

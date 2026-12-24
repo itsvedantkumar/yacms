@@ -45,7 +45,7 @@ test('the handler gets db, actor and parsed input from a form or an object', asy
 });
 
 test('a handler may return nothing', async () => {
-  const action = authedAction('patient.create', schema, async () => {});
+  const action = authedAction('patient.create', schema, async () => { });
   expect(await action(IDLE, good)).toEqual({ ok: true });
 });
 
@@ -54,7 +54,7 @@ test('the function is marked', () => {
 });
 
 test('the wrong role is refused before the input is looked at', async () => {
-  const handler = vi.fn(async () => {});
+  const handler = vi.fn(async () => { });
   const action = authedAction('user.manage', schema, handler);
   const { message } = new ForbiddenError();
   expect(await action(IDLE, form({}))).toEqual({ ok: false, message });
@@ -65,7 +65,7 @@ test('bad input gives one plain message per field', async () => {
   const state = await throwing(null)(IDLE, form({ name: '', age: '200' }));
   expect(state).toEqual({
     ok: false,
-    message: 'Please check the marked fields.',
+    message: 'Not saved yet. Check the form and save it again.',
     fieldErrors: { name: 'Enter the name.', age: 'Please check this.' },
   });
 });
@@ -83,7 +83,7 @@ test('domain errors reach the user as written', async () => {
 });
 
 test('an unexpected error is hidden and logged by id, without its text', async () => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const log = vi.spyOn(console, 'error').mockImplementation(() => { });
   const secret = new Error('Failed query\nparams: Asha,9876543210', {
     cause: Object.assign(new Error('Asha'), { code: '23505', constraint: 'x_unique' }),
   });
@@ -109,8 +109,8 @@ test('a redirect passes through, from the handler and from the login check', asy
 });
 
 test('only own-account actions work with a temporary password', async () => {
-  await authedAction('patient.create', schema, async () => {})(IDLE, good);
+  await authedAction('patient.create', schema, async () => { })(IDLE, good);
   expect(requireUser).toHaveBeenLastCalledWith({ allowTemporaryPassword: false });
-  await authedAction('own-account', schema, async () => {})(IDLE, good);
+  await authedAction('own-account', schema, async () => { })(IDLE, good);
   expect(requireUser).toHaveBeenLastCalledWith({ allowTemporaryPassword: true });
 });

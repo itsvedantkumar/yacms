@@ -32,7 +32,7 @@ const COLUMNS = {
   1: 'grid',
   2: 'grid grid-cols-2',
   // Each as wide as its word needs: three equal columns would cut off "Female".
-  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-2',
+  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-1.5',
 };
 /** With a text at the end, two do not fit next to each other on a phone. */
 const TWO_WITH_END = 'grid sm:grid-cols-2';
@@ -95,9 +95,9 @@ export function ChoiceCards<Value extends string>({
               disabled={choice.disabled}
               {...(onChange
                 ? {
-                    checked: value === choice.value,
-                    onChange: () => onChange(choice.value),
-                  }
+                  checked: value === choice.value,
+                  onChange: () => onChange(choice.value),
+                }
                 : { defaultChecked: defaultValue === choice.value })}
               className="size-5 shrink-0 appearance-none rounded-full border-2 border-edge bg-surface checked:border-6 checked:border-accent focus-visible:outline-none disabled:border-line-strong disabled:bg-page"
             />

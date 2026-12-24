@@ -47,7 +47,7 @@ export function Page({
   const heading = (
     <h1
       title={title}
-      className={`min-w-0 wrap-break-word md:truncate ${back ? '' : 'max-md:line-clamp-2 max-md:leading-5'}`}
+      className={`min-w-0 wrap-break-word max-md:leading-5 md:truncate ${back ? '' : 'max-md:line-clamp-2'}`}
     >
       {title}
     </h1>

@@ -88,7 +88,8 @@ export function authedAction<Schema extends z.ZodType, Data = undefined>(
 
 function inputErrors(error: z.ZodError) {
   const fieldErrors: Record<string, string> = {};
-  let message = 'Please check the marked fields.';
+  // Hidden while a field is marked (globals.css), so it is read once that one is corrected.
+  let message = 'Not saved yet. Check the form and save it again.';
   for (const issue of error.issues) {
     if (issue.path.length === 0) message = issue.message;
     else fieldErrors[issue.path.join('.')] ??= issue.message;

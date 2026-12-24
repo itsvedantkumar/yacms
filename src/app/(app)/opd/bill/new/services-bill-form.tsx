@@ -14,7 +14,7 @@ import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
 import type { Service } from '@/services/catalog';
 import { makeServicesBill } from '../../actions';
-import { itemLines, NO_ITEMS, NO_LINES_ERROR, toBillLines } from '../../items';
+import { itemLines, NO_ITEMS, toBillLines } from '../../items';
 import { ItemsFields } from '../../items-fields';
 
 type Props = {
@@ -51,9 +51,6 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
   });
   // About the items as a whole: there are none, or the doctor is missing.
   const { lines: linesError, ...errors } = form.errors;
-  // "Please check the marked fields" goes when what was missing is there.
-  const isFixed =
-    (errors.patientId && patient) || (linesError === NO_LINES_ERROR && lines.length > 0);
 
   return (
     <form onSubmit={form.onSubmit}>
@@ -76,7 +73,7 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
                 errors={errors}
               />
             )}
-            {!isFixed && <FormError state={form.state} />}
+            <FormError state={form.state} />
             <SubmitButton isPending={form.isPending} sticky>
               Make bill
             </SubmitButton>
