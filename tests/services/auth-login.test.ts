@@ -71,6 +71,15 @@ test('the username may be typed with capitals and spaces around it', async () =>
   await expect(login(PASSWORD, ` ${username.toUpperCase()} `)).resolves.toBeTruthy();
 });
 
+test('spaces around the password do not count, those inside do', async () => {
+  await expect(login(`  ${PASSWORD} \n`)).resolves.toBeTruthy();
+  await expect(login(PASSWORD.replaceAll(' ', ''))).rejects.toThrow(WRONG);
+
+  const owner = { id: userId, role: 'owner', name: 'Owner' } as const;
+  await resetPassword(db, owner, { userId, password: ' new horse 22 ' });
+  await expect(login('new horse 22')).resolves.toBeTruthy();
+});
+
 test('unknown user, wrong password, inactive user and bad username look the same', async () => {
   const scrypt = vi.spyOn(crypto, 'scrypt');
   await expect(login('nope', 'nobody')).rejects.toThrow(WRONG);

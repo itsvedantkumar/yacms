@@ -206,7 +206,7 @@ test('strangers failing at sign-in cannot stop someone changing their password',
   await expect(changePassword(PASSWORD, 'a better secret')).resolves.toBeTruthy();
 });
 
-test.each([PASSWORD, 'short', 'meera meera'])(
+test.each([PASSWORD, `${PASSWORD} `, 'short', 'short     ', 'meera meera'])(
   'the new password %j is refused',
   async (newPassword) => {
     await expect(changePassword(PASSWORD, newPassword)).rejects.toMatchObject({

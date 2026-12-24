@@ -162,7 +162,7 @@ export async function changeOwnPassword(
   if (!(await verifyPassword(currentPassword, oldHash))) throw wrongPassword();
   await attemptSucceeded(db, attemptId);
   assertPasswordRules(newPassword, username, 'newPassword');
-  if (newPassword === currentPassword) {
+  if (newPassword.trim() === currentPassword.trim()) {
     throw new ValidationError(
       'Choose a password different from the current one.',
       'newPassword'
