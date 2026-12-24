@@ -167,13 +167,22 @@ test('a stolen device cookie gives five tries in 15 minutes, from all addresses'
   for (let i = 0; i < 5; i++) {
     await expect(loginWith('phone', `far away ${i}`, 'nope')).rejects.toThrow(WRONG);
   }
-  await expect(loginWith('phone', 'clinic')).rejects.toThrow(LOCKED);
-  await expect(login(PASSWORD, username, 'clinic')).resolves.toBeTruthy();
+  await expect(loginWith('phone', 'far away 5')).rejects.toThrow(LOCKED);
 
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 14 * 60_000 });
   await expect(loginWith('phone', 'elsewhere')).rejects.toThrow(LOCKED);
   vi.setSystemTime(Date.now() + 2 * 60_000);
   await expect(loginWith('phone', 'elsewhere')).resolves.toBeTruthy();
+});
+
+// The computer at the front desk has one cookie for all who sign in there.
+test('a stolen device cookie does not lock staff out where they work', async () => {
+  await loginWith('shared computer', 'clinic');
+  for (let i = 0; i < 5; i++) {
+    await expect(loginWith('shared computer', 'far away', 'nope')).rejects.toThrow(WRONG);
+  }
+  await expect(loginWith('shared computer', 'far away')).rejects.toThrow(LOCKED);
+  await expect(loginWith('shared computer', 'clinic')).resolves.toBeTruthy();
 });
 
 // Several connections at once: shows a race only with TEST_DATABASE_URL.

@@ -63,9 +63,10 @@ export async function signIn(
  * until it is proven right. That way guesses sent at the same time count each other.
  * It treats a username the same whether or not it exists.
  *
- * A stranger's guesses must not keep staff out. In a browser where this user has signed in
- * before, only the failures of this user in that browser count. In another browser, but at
- * an address where the user has signed in lately, only that address's failures count.
+ * A stranger's guesses must not keep staff out. A browser where this user has signed in
+ * before has five tries of its own. When they are used up, also by someone with a copy of its
+ * cookie, it counts as any other browser: at an address where the user has signed in lately,
+ * only that address's failures count.
  */
 export async function startAttempt(
   db: Db,
@@ -96,8 +97,11 @@ export async function startAttempt(
     const isRefused = async () => {
       if (deviceHash) {
         const inBrowser = and(ofUser, eq(loginAttempts.deviceHash, deviceHash));
-        if ((await count(true, KNOWN_DEVICE_MS, inBrowser)) > 0) {
-          return (await failures(inBrowser)) >= MAX_PER_USERNAME;
+        if (
+          (await count(true, KNOWN_DEVICE_MS, inBrowser)) > 0 &&
+          (await failures(inBrowser)) < MAX_PER_USERNAME
+        ) {
+          return false;
         }
       }
       const ofUserHere = and(ofUser, atAddress);

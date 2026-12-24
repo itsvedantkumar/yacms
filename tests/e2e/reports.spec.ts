@@ -204,6 +204,8 @@ test.describe('the owner', () => {
     // Other tests write in the log too, so the entry may be on a later page.
     const open = async (sentence: string) => {
       const entry = page.getByRole('link', { name: sentence, exact: true });
+      // WebKit reports "Load failed" for a page that is left while its parts still load.
+      await page.waitForLoadState('networkidle');
       await page.goto('/reports/audit');
       await expect(async () => {
         if (await entry.isVisible()) return;
