@@ -23,7 +23,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "user:create": "tsx scripts/create-user.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "vercel-build": "npm run check && npm run db:migrate && npm run seed:demo && next build"
+    "vercel-build": "npm run check && npm run db:migrate && npm run seed:demo && tsx scripts/build.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

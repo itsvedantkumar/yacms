@@ -35,16 +35,22 @@ test('signed out, a page redirects to login and remembers where', () => {
   );
 });
 
-test.each(['/login', '/r/abc', '/style-guide', '/api/health', '/robots.txt'])(
-  '%s is public',
-  (path) => {
-    expect(visit(path).headers.get('location')).toBeNull();
-  }
-);
+test.each([
+  '/login',
+  '/setup',
+  '/r/abc',
+  '/style-guide',
+  '/welcome',
+  '/api/health',
+  '/robots.txt',
+])('%s is public', (path) => {
+  expect(visit(path).headers.get('location')).toBeNull();
+});
 
 test.each([
   '/',
   '/login2',
+  '/setup/x',
   '/reports',
   '/r',
   '/api/health/x',
@@ -52,6 +58,26 @@ test.each([
   '/choose-password',
 ])('%s is not public', (path) => {
   expect(visit(path).headers.get('location')).toContain('/login?next=');
+});
+
+test('only the public demo shows the front page to a new visitor, and only at /', () => {
+  const shown = (path: string, cookie?: string) =>
+    visit(path, cookie).headers.get('x-middleware-rewrite');
+  expect(shown('/')).toBeNull();
+
+  vi.stubEnv('DEMO_PUBLIC', '1');
+  expect(shown('/')).toBe('http://localhost:3000/welcome');
+  const response = visit('/');
+  expect(response.headers.get('location')).toBeNull();
+  const policy = response.headers.get('content-security-policy');
+  expect(policy).toContain("'nonce-");
+  expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(
+    policy
+  );
+
+  expect(shown('/', 'clinic_session=x')).toBeNull();
+  expect(shown('/patients')).toBeNull();
+  expect(visit('/patients').headers.get('location')).toContain('/login?next=');
 });
 
 test('a server action is left to its own login check, a page visit is not', () => {

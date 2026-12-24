@@ -34,7 +34,7 @@ type Handler<Schema extends z.ZodType, Data> = (context: {
 }) => Promise<{ message?: string; data?: Data } | void>;
 
 /**
- * Builds every server action except login. In an `actions.ts` with 'use server':
+ * Builds every server action except signing in and setup. In an `actions.ts` with 'use server':
  *
  *   export const savePatient = authedAction('patient.create', schema,
  *     async ({ db, actor, input }) => {
@@ -86,7 +86,8 @@ export function authedAction<Schema extends z.ZodType, Data = undefined>(
   return Object.assign(action, { __authed: true as const });
 }
 
-function inputErrors(error: z.ZodError) {
+/** Marks every field that has a problem. */
+export function inputErrors(error: z.ZodError): ActionState<never> {
   const fieldErrors: Record<string, string> = {};
   // Hidden while a field is marked (globals.css), so it is read once that one is corrected.
   let message = 'Not saved yet. Check the form and save it again.';

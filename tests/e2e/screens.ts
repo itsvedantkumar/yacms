@@ -20,8 +20,10 @@ export type Screen = {
  */
 export const OTHER_ROUTES = [
   '/login',
+  '/setup',
   '/r/[token]',
   '/style-guide',
+  '/welcome',
   '/nothing-here',
 ] as const;
 
@@ -276,6 +278,26 @@ export const SCREENS: Screen[] = [
     role: 'owner',
     path: '/settings/staff',
   },
+];
+
+/** Those of a clinic that is being set up, which only `setup.spec.ts` can open. */
+export const SETUP_SCREENS: Screen[] = [
+  { name: 'setup', route: '/setup', role: null, path: '/setup' },
+  { name: 'home-empty', route: '/', role: 'owner', path: '/' },
+  { name: 'opd-empty', route: '/opd', role: 'owner', path: '/opd' },
+  { name: 'patients-empty', route: '/patients', role: 'owner', path: '/patients' },
+  {
+    name: 'settings-new',
+    route: '/settings/clinic',
+    role: 'owner',
+    path: '/settings/clinic',
+  },
+];
+
+/** Those of the public demo, which only `demo-public.spec.ts` can open. */
+export const DEMO_SCREENS: Screen[] = [
+  { name: 'welcome', route: '/welcome', role: null, path: '/welcome' },
+  { name: 'login-demo', route: '/login', role: null, path: '/login' },
 ];
 
 export async function openScreen(page: Page, { path }: Screen): Promise<void> {

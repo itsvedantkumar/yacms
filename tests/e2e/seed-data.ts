@@ -1,7 +1,8 @@
 /** What `scripts/seed-e2e.ts` puts in the database and the specs rely on. */
 
 export const USERS = {
-  owner: { username: 'owner1', password: 'e2e-password-owner', name: 'Omkar Example' },
+  // As in the public demo, whose sign-in without a password must not work here.
+  owner: { username: 'owner', password: 'e2e-password-boss', name: 'Omkar Example' },
   front_desk: {
     username: 'front1',
     password: 'e2e-password-desk',
@@ -14,6 +15,17 @@ export const USERS = {
 /** The Playwright projects. Each has its own bills, because the specs change them. */
 export const PROJECTS = ['chromium', 'webkit'] as const;
 export type Project = (typeof PROJECTS)[number];
+
+/** Of the server that starts without a login, for `setup.spec.ts`. */
+export const SETUP_CODE = 'e2e-setup-code-1';
+
+/** Of the server that is a public demo, for `demo-public.spec.ts`. Nobody types these. */
+export const DEMO_PASSWORDS = {
+  DEMO_PW_OWNER: 'e2e-demo-password-1',
+  DEMO_PW_FRONTDESK: 'e2e-demo-password-2',
+  DEMO_PW_PHARMACY: 'e2e-demo-password-3',
+  DEMO_PW_LAB: 'e2e-demo-password-4',
+};
 
 export const EXPIRED_TOKEN = 'e2e-expired-link';
 

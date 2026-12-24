@@ -2,9 +2,8 @@
  * Everything that differs from one clinic to the next before its first deploy. This is
  * the only file a new clinic edits.
  *
- * The names and the ID prefix are only the first values: once the database exists, the
- * owner changes them in Settings. Pages that open without a login (sign in, expired
- * links, the browser tab) always show `clinicName` from here.
+ * The names and the ID prefix are only the first values: the owner chooses them on the
+ * setup page and changes them in Settings.
  */
 export const clinicConfig: ClinicConfig = {
   clinicName: 'Your Clinic',

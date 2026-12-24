@@ -1,6 +1,7 @@
 import { type Actor, assertCan } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { clinicSettings } from '@/db/schema';
+import { assertNotPublicDemo } from '@/domain/demo';
 import { ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
 
@@ -18,6 +19,7 @@ export async function updateSettings(
   input: ClinicDetails
 ): Promise<void> {
   assertCan(actor, 'settings.manage');
+  assertNotPublicDemo();
   const details: ClinicDetails = {
     ...input,
     clinicGstin: cleanGstin(input.clinicGstin, 'clinicGstin'),

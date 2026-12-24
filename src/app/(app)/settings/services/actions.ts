@@ -3,9 +3,9 @@
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
-import { idSchema, rupeesSchema } from '@/domain/form-schemas';
+import { idSchema, rupeesSchema, textSchema } from '@/domain/form-schemas';
 import { createService, setServiceActive, updateService } from '@/services/catalog';
-import { checkboxSchema, optionalTextSchema, textSchema } from '../form-schemas';
+import { checkboxSchema, optionalTextSchema } from '../form-schemas';
 
 /** Ten lakh rupees: more than that is a slip of the finger. */
 const MAX_PRICE_PAISE = 100_000_000;

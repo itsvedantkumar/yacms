@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Actor, Role } from '@/auth/permissions';
 import type { Db } from '@/db/client';
+import { clinicSettings } from '@/db/schema';
 import { istDate, istDayRange } from '@/domain/dates';
+import { DEMO_USERNAMES } from '@/domain/demo';
 import {
   addCharge,
   admitPatient,
@@ -25,7 +27,7 @@ import { createService, type ServiceDept } from '@/services/catalog';
 import { addSittings, createDoctor, getDoctor } from '@/services/doctors';
 import { setLabStatus } from '@/services/lab';
 import { createPatient, type Patient } from '@/services/patients';
-import { getSettings, updateSettings } from '@/services/settings';
+import { getSettings } from '@/services/settings';
 import {
   adjustStock,
   type DeliveryRow,
@@ -52,11 +54,15 @@ const PAST_DAYS = 7;
 /** Years of age. */
 const CHILD_UNTIL = 13;
 
+/**
+ * `resetDemo` knows the public demo by these. After a change here it refuses to erase what
+ * the older version made, until that database is emptied by hand.
+ */
 export const STAFF = {
-  owner: { username: 'owner', fullName: 'Omkar Example' },
-  front_desk: { username: 'frontdesk', fullName: 'Meera Example' },
-  pharmacy: { username: 'pharmacy', fullName: 'Farah Example' },
-  lab: { username: 'lab', fullName: 'Lalit Example' },
+  owner: { username: DEMO_USERNAMES.owner, fullName: 'Omkar Example' },
+  front_desk: { username: DEMO_USERNAMES.front_desk, fullName: 'Meera Example' },
+  pharmacy: { username: DEMO_USERNAMES.pharmacy, fullName: 'Farah Example' },
+  lab: { username: DEMO_USERNAMES.lab, fullName: 'Lalit Example' },
 } as const satisfies Record<Role, { username: string; fullName: string }>;
 
 /** What becomes of a visit. `later` leaves the fee to be collected. */
@@ -391,8 +397,8 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
   };
 
   const settings = await getSettings(db, owner);
-  await updateSettings(db, owner, {
-    ...settings,
+  // Not through `updateSettings`, which is switched off in the public demo.
+  await db.update(clinicSettings).set({
     address: settings.address || '12 Example Road, Sample Nagar 000000',
     phone: settings.phone || '90000 00000',
     drugLicenceNo: settings.drugLicenceNo || 'DEMO-20B-00000',

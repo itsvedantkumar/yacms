@@ -1,9 +1,30 @@
 import { defineConfig, devices } from '@playwright/test';
+import { DEMO_PASSWORDS, SETUP_CODE } from './tests/e2e/seed-data';
 
 const PORT = 3210;
+const SETUP_URL = 'http://localhost:3211';
+const DEMO_URL = 'http://localhost:3212';
 const { DATABASE_URL = '', LIVE_BASE_URL, SHOTS } = process.env;
 const baseURL = LIVE_BASE_URL || `http://localhost:${PORT}`;
-const PGLITE_DIR = DATABASE_URL ? '' : '.data/e2e';
+
+const SETUP_SPEC = 'setup.spec.ts';
+const DEMO_SPEC = 'demo-public.spec.ts';
+// `screens` takes pictures for people to look at, which is not a check: `SHOTS=1`.
+const testIgnore = [SETUP_SPEC, DEMO_SPEC, ...(SHOTS ? [] : ['screens.spec.ts'])];
+const laptop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } };
+
+/** `next start` at this address, once the scripts have made its database. */
+function server(url: string, scripts: string[], env: Record<string, string>) {
+  return {
+    command: [...scripts, `next start -p ${new URL(url).port}`].join(' && '),
+    url: `${url}/api/health`,
+    // Always a server with a fresh seed, never one that happens to be running.
+    reuseExistingServer: false,
+    timeout: 240_000,
+    // Set even when empty, so that `.env.local` cannot fill them in.
+    env: { DATABASE_URL_UNPOOLED: '', APP_URL: url, DEMO_PUBLIC: '', ...env },
+  };
+}
 
 /**
  * `npm run build` first: the tests run against `next start` with a fresh database.
@@ -14,11 +35,9 @@ const PGLITE_DIR = DATABASE_URL ? '' : '.data/e2e';
  */
 export default defineConfig({
   testDir: 'tests/e2e',
-  // Takes pictures for people to look at, which is not a check: `SHOTS=1`.
-  testIgnore: SHOTS ? [] : 'screens.spec.ts',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  // One server and one database behind all tests; PGlite answers one query at a time.
+  // One database behind nearly all tests, and PGlite answers one query at a time.
   workers: 3,
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
@@ -26,33 +45,55 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      testIgnore,
+      use: laptop,
     },
     {
       name: 'webkit',
+      testIgnore,
       use: { ...devices['iPhone 14'], viewport: { width: 393, height: 852 } },
+    },
+    {
+      // A clinic nobody has set up yet, on a server of its own.
+      name: 'setup',
+      testMatch: SETUP_SPEC,
+      use: { ...laptop, baseURL: SETUP_URL },
+    },
+    {
+      // The public demo, with its front page and its sign-in without a password.
+      name: 'demo',
+      testMatch: DEMO_SPEC,
+      use: { ...laptop, baseURL: DEMO_URL },
     },
   ],
   webServer: LIVE_BASE_URL
     ? undefined
-    : {
-        command: [
-          'rm -rf .data/e2e',
-          'tsx scripts/migrate.ts',
-          'tsx scripts/seed-e2e.ts',
-          `next start -p ${PORT}`,
-        ].join(' && '),
-        url: `${baseURL}/api/health`,
-        // Always a server with a fresh seed, never one that happens to be running.
-        reuseExistingServer: false,
-        timeout: 120_000,
-        env: {
-          // Set even when empty, so that `.env.local` cannot fill them in.
-          DATABASE_URL,
-          DATABASE_URL_UNPOOLED: '',
-          PGLITE_DIR,
-          APP_URL: baseURL,
-          DEMO_BANNER: '1',
-        },
-      },
+    : [
+        server(
+          baseURL,
+          ['rm -rf .data/e2e', 'tsx scripts/migrate.ts', 'tsx scripts/seed-e2e.ts'],
+          {
+            DATABASE_URL,
+            PGLITE_DIR: DATABASE_URL ? '' : '.data/e2e',
+            DEMO_BANNER: '1',
+          }
+        ),
+        server(SETUP_URL, ['rm -rf .data/e2e-setup', 'tsx scripts/migrate.ts'], {
+          DATABASE_URL: '',
+          PGLITE_DIR: '.data/e2e-setup',
+          DEMO_BANNER: '',
+          SETUP_CODE,
+        }),
+        server(
+          DEMO_URL,
+          ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
+          {
+            DATABASE_URL: '',
+            PGLITE_DIR: '.data/e2e-demo',
+            DEMO_BANNER: '1',
+            DEMO_PUBLIC: '1',
+            ...DEMO_PASSWORDS,
+          }
+        ),
+      ],
 });

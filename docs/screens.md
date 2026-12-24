@@ -132,13 +132,15 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Outside the menu
 
-| Route              | Who may open it                        | Its one job                      |
-| ------------------ | -------------------------------------- | -------------------------------- |
-| `/login`           | anyone                                 | Sign in                          |
-| `/choose-password` | only a login with a temporary password | Replace it, before anything else |
-| `/r/[token]`       | anyone with the link, for 30 days      | Show one shared bill             |
-| `/style-guide`     | anyone                                 | Show the design system           |
-| `/robots.txt`      | anyone                                 | Tell search engines not to index |
+| Route              | Who may open it                                                   | Its one job                                                                           |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `/login`           | anyone                                                            | Sign in; in the public demo also one button for each role                             |
+| `/choose-password` | only a login with a temporary password                            | Replace it, before anything else                                                      |
+| `/setup`           | anyone, until the first login exists; saving needs the setup code | Name the clinic and make the owner's login                                            |
+| `/welcome`         | anyone, only in the public demo (404 elsewhere)                   | Say what the app is; the public demo shows it at `/` to signed-out visitors           |
+| `/r/[token]`       | anyone with the link, for 30 days                                 | Show one shared bill                                                                  |
+| `/style-guide`     | anyone                                                            | Show the design system                                                                |
+| `/robots.txt`      | anyone                                                            | Tell search engines not to index; the public demo lets them index the front page only |
 
 ## Addresses used by the app (not screens)
 
