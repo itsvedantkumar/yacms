@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expectAccessible, expectOnScale } from './checks';
-import { expect, expectNoSidewaysScroll, main, openMenu, test } from './fixtures';
+import { expect, main, openMenu, test } from './fixtures';
 import { openScreen, SETUP_SCREENS } from './screens';
 import { SETUP_CODE } from './seed-data';
-import { shoot } from './shoot';
+import { expectGoodScreen } from './shoot';
 
 /*
  * A clinic from its first visit on, against a server of its own whose database has no
@@ -13,16 +12,6 @@ test.describe.configure({ mode: 'serial' });
 
 const CLINIC = 'Sunrise Clinic';
 const PASSWORD = 'a-long-first-password';
-
-async function check(page: Page, name: string) {
-  await expectAccessible(page);
-  await expectOnScale(page);
-  for (const width of [393, 820, 1280]) {
-    await page.setViewportSize({ width, height: 852 });
-    await expectNoSidewaysScroll(page);
-  }
-  if (process.env.SHOTS) await shoot(page, name, test.info().project.name);
-}
 
 async function fill(page: Page) {
   await page.getByLabel('Setup code').fill(SETUP_CODE);
@@ -56,7 +45,7 @@ test('a new site leads to the setup page, and the public addresses work', async 
   await page.goto('/');
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up your clinic');
-  await check(page, 'setup');
+  await expectGoodScreen(page, 'setup');
 
   for (const [address, status] of [
     ['/api/health', 200],
@@ -103,7 +92,7 @@ test('with the right code every empty field is marked', async ({ page }) => {
   await expect(page.getByText('Choose a password.')).toBeVisible();
   await expect(page.getByLabel('Clinic name')).toBeFocused();
   await expect(page.getByLabel('Setup code')).toHaveValue(SETUP_CODE);
-  await check(page, 'setup-errors');
+  await expectGoodScreen(page, 'setup-errors');
 });
 
 test('the right code makes the owner, and a page left open is then refused', async ({
@@ -141,6 +130,6 @@ for (const screen of SETUP_SCREENS.filter(({ role }) => role)) {
   test(`${screen.name} works for a clinic without any records`, async ({ page }) => {
     await signIn(page);
     await openScreen(page, screen);
-    await check(page, screen.name);
+    await expectGoodScreen(page, screen.name);
   });
 }

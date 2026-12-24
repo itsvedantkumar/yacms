@@ -1,0 +1,123 @@
+import type { Page } from '@playwright/test';
+import { DEPLOY_URL } from '../../src/app/(site)/welcome/site';
+import { expect, main, openMenu, test } from './fixtures';
+import { DEMO_SCREENS, openScreen } from './screens';
+import { expectGoodScreen } from './shoot';
+
+/*
+ * The public demo, against a server of its own that has `DEMO_PUBLIC=1`. One address may
+ * open it 20 times in 15 minutes, so these tests sign in only where they need to.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const BANNER = 'Public demo. Everything here is made up and erased every night.';
+const SWITCHED_OFF = 'This is switched off in the public demo.';
+
+const PEOPLE = [
+  { button: 'Owner', name: 'Omkar Example', number: 'Collected today' },
+  { button: 'Front desk', name: 'Meera Example', number: 'Fees not collected' },
+  { button: 'Pharmacy', name: 'Farah Example', number: 'Medicines running low' },
+  { button: 'Lab', name: 'Lalit Example', number: 'Samples to take' },
+];
+
+async function enter(page: Page, button: string) {
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+}
+
+test('a new visitor sees the front page, and the two ways on', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page).toHaveTitle('YACMS: clinic software for a small Indian clinic');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Clinic software your front desk can use on day one'
+  );
+  await main(page).getByRole('link', { name: 'Put it online' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Put it online in three steps' })
+  ).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'Continue on Vercel' })).toHaveAttribute(
+    'href',
+    DEPLOY_URL
+  );
+  await main(page).getByRole('link', { name: 'Try the demo' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Try the demo as' })).toBeVisible();
+});
+
+test('every picture of the front page loads, also the one for sharing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const picture of await page.getByRole('img').all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  const share = page.locator('meta[property="og:image"]');
+  const address = await share.getAttribute('content');
+  expect(address).toMatch(/^http:\/\/localhost:3212\//);
+  expect((await page.request.get(address!)).headers()['content-type']).toBe('image/jpeg');
+});
+
+test('search engines may read the front page, and other pages still need a login', async ({
+  page,
+}) => {
+  const robots = await (await page.request.get('/robots.txt')).text();
+  expect(robots).toContain('Allow: /$\n');
+  expect(robots).toContain('Disallow: /\n');
+  await page.goto('/patients');
+  await expect(page).toHaveURL(/\/login\?next=%2Fpatients$/);
+});
+
+for (const { button, name, number } of PEOPLE) {
+  test(`one click signs in as ${button}`, async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Try the demo' }).first().click();
+    await enter(page, button);
+    await expect(page.getByText(BANNER)).toBeVisible();
+    await expect(main(page).getByText(number).first()).toBeVisible();
+    await expect(await openMenu(page)).toContainText(name);
+  });
+}
+
+test('passwords stay as they are, and signing out leads back to the buttons', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await enter(page, 'Owner');
+
+  await page.goto('/change-password');
+  await page.getByLabel('Current password', { exact: true }).fill('whatever it may be');
+  await page.getByLabel('New password', { exact: true }).fill('mine from now on');
+  await page.getByLabel('New password again', { exact: true }).fill('mine from now on');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByText(SWITCHED_OFF)).toBeVisible();
+
+  await page.goto('/settings/staff');
+  await main(page).getByRole('button', { name: 'Lalit Example' }).click();
+  await page.getByRole('button', { name: 'Make a new password' }).click();
+  await expect(page.getByRole('dialog').getByText(SWITCHED_OFF)).toBeVisible();
+
+  await page.goto('/');
+  await (await openMenu(page)).getByRole('button', { name: 'Sign out' }).click();
+  await enter(page, 'Lab');
+});
+
+test('a role that is not one of the four signs nobody in', async ({ page, context }) => {
+  await page.goto('/login');
+  const button = page.getByRole('button', { name: 'Owner', exact: true });
+  await expect(button).toBeEnabled();
+  await button.evaluate((element: HTMLButtonElement) => (element.value = 'admin'));
+  await button.click();
+  await expect(page.getByText('Not found.')).toBeVisible();
+  expect(await context.cookies()).toEqual([]);
+});
+
+for (const screen of DEMO_SCREENS) {
+  test(`${screen.name} can be used by everyone, at every width`, async ({ page }) => {
+    await openScreen(page, screen);
+    await expectGoodScreen(page, screen.name);
+  });
+}

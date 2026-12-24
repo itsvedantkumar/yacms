@@ -235,7 +235,7 @@ test('the form marks every empty field at once', async () => {
   const blank = { clinicName: '', pharmacyName: ' ', fullName: '', username: '' };
   expect(await send({ ...blank, password: '' })).toEqual({
     ok: false,
-    message: 'Please check the marked fields.',
+    message: 'Not saved yet. Check the form and save it again.',
     fieldErrors: {
       clinicName: 'Enter the name of the clinic.',
       pharmacyName: 'Enter the name of the pharmacy.',

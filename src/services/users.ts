@@ -11,6 +11,7 @@ import { type Actor, assertCan, type Role } from '@/auth/permissions';
 import { type Client, createSession } from '@/auth/session';
 import type { Db } from '@/db/client';
 import { loginAttempts, sessions, users } from '@/db/schema';
+import { assertNotPublicDemo } from '@/domain/demo';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
 
@@ -26,6 +27,7 @@ type NewUser = { username: string; fullName: string; role: Role; password: strin
 /** Adds a staff login with a temporary password. */
 export async function createUser(db: Db, actor: Actor, input: NewUser): Promise<number> {
   assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
   return insertUser(db, actor, input);
 }
 
@@ -92,6 +94,7 @@ export async function resetPassword(
   { userId, password }: { userId: number; password: string }
 ): Promise<void> {
   assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
   const { username } = await findUser(db, userId);
   assertPasswordRules(password, username, 'password');
   const passwordHash = await hashPassword(password);
@@ -120,6 +123,7 @@ export async function setActive(
   { userId, isActive }: { userId: number; isActive: boolean }
 ): Promise<void> {
   assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
   await db.transaction(async (tx) => {
     await findUser(tx, userId);
     if (!isActive) await assertNotLastOwner(tx, userId);
@@ -136,6 +140,7 @@ export async function setRole(
   { userId, role }: { userId: number; role: Role }
 ): Promise<void> {
   assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
   await db.transaction(async (tx) => {
     await findUser(tx, userId);
     if (role !== 'owner') await assertNotLastOwner(tx, userId);
@@ -155,6 +160,7 @@ export async function changeOwnPassword(
   { currentPassword, newPassword }: { currentPassword: string; newPassword: string },
   client: Client
 ): Promise<string> {
+  assertNotPublicDemo();
   const { username, passwordHash: oldHash } = await findUser(db, actor.id);
   const attemptId = await startAttempt(db, changeFormKey(username), client.ip);
   const wrongPassword = () =>

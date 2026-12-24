@@ -23,6 +23,7 @@ export const OTHER_ROUTES = [
   '/setup',
   '/r/[token]',
   '/style-guide',
+  '/welcome',
   '/nothing-here',
 ] as const;
 
@@ -291,6 +292,12 @@ export const SETUP_SCREENS: Screen[] = [
     role: 'owner',
     path: '/settings/clinic',
   },
+];
+
+/** Those of the public demo, which only `demo-public.spec.ts` can open. */
+export const DEMO_SCREENS: Screen[] = [
+  { name: 'welcome', route: '/welcome', role: null, path: '/welcome' },
+  { name: 'login-demo', route: '/login', role: null, path: '/login' },
 ];
 
 export async function openScreen(page: Page, { path }: Screen): Promise<void> {

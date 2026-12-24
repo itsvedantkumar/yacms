@@ -34,7 +34,7 @@ type Handler<Schema extends z.ZodType, Data> = (context: {
 }) => Promise<{ message?: string; data?: Data } | void>;
 
 /**
- * Builds every server action except login and setup. In an `actions.ts` with 'use server':
+ * Builds every server action except signing in and setup. In an `actions.ts` with 'use server':
  *
  *   export const savePatient = authedAction('patient.create', schema,
  *     async ({ db, actor, input }) => {

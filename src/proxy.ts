@@ -1,20 +1,31 @@
 import { randomBytes } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { sessionCookieName } from '@/auth/cookie';
+import { isPublicDemo } from '@/domain/demo';
 
-const PUBLIC_PATHS = ['/login', '/setup', '/style-guide', '/api/health', '/robots.txt'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/setup',
+  '/style-guide',
+  '/welcome',
+  '/api/health',
+  '/robots.txt',
+];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the
- * login page. It does not check the cookie: `requireUser` does, on every page.
+ * login page. It does not check the cookie: `requireUser` does, on every page. In the
+ * public demo such a visitor sees the front page at `/`.
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/r/');
+  const isSignedOut = !request.cookies.has(sessionCookieName());
   // The browser cannot follow a redirect from here when it submits a server action.
   // `authedAction` sends it to the login page instead.
   const isAction = request.method === 'POST' && request.headers.has('next-action');
-  if (!isPublic && !isAction && !request.cookies.has(sessionCookieName())) {
+  const isFrontPage = pathname === '/' && isSignedOut && !isAction && isPublicDemo();
+  if (!isPublic && !isAction && isSignedOut && !isFrontPage) {
     const login = new URL('/login', request.url);
     login.searchParams.set('next', pathname + search);
     return NextResponse.redirect(login);
@@ -24,7 +35,9 @@ export function proxy(request: NextRequest): NextResponse {
   // Next.js reads the nonce from the request and puts it on its own scripts.
   const headers = new Headers(request.headers);
   headers.set('Content-Security-Policy', policy);
-  const response = NextResponse.next({ request: { headers } });
+  const response = isFrontPage
+    ? NextResponse.rewrite(new URL('/welcome', request.url), { request: { headers } })
+    : NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', policy);
   return response;
 }

@@ -1,0 +1,312 @@
+import { spawnSync } from 'node:child_process';
+import { eq } from 'drizzle-orm';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { demoSignIn } from '@/app/(auth)/login/actions';
+import LoginPage from '@/app/(auth)/login/page';
+import { signInToDemo } from '@/auth/demo-login';
+import { signIn } from '@/auth/login';
+import type { Actor, Role } from '@/auth/permissions';
+import type { Db } from '@/db/client';
+import {
+  auditLog,
+  clinicSettings,
+  loginAttempts,
+  patients,
+  sessions,
+  users,
+} from '@/db/schema';
+import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { createPatient } from '@/services/patients';
+import { getSettings, updateSettings } from '@/services/settings';
+import {
+  changeOwnPassword,
+  createUser,
+  insertUser,
+  resetPassword,
+  setActive,
+  setRole,
+} from '@/services/users';
+import { clinicConfig } from '../../clinic.config';
+import { resetDemo } from '../../scripts/demo/reset';
+import { seedDemo } from '../../scripts/demo/seed';
+import { STAFF } from '../../scripts/demo/week';
+import { createTestDb, type TestDb } from '../helpers/db';
+import { makePatient, makeUser } from '../helpers/fixtures';
+
+const request = vi.hoisted(() => ({ db: undefined as unknown, setCookie: vi.fn() }));
+vi.mock('@/db/client', () => ({ getDb: async () => request.db }));
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined, set: request.setCookie }),
+}));
+
+const ROLES: Role[] = ['owner', 'front_desk', 'pharmacy', 'lab'];
+const PASSWORD = 'correct horse 1';
+const CLIENT = { ip: '10.0.0.1', userAgent: 'test' };
+const TOO_OFTEN = 'The demo was opened too often from here.';
+const SWITCHED_OFF = 'This is switched off in the public demo.';
+
+let testDb: TestDb;
+let db: Db;
+
+beforeAll(async () => {
+  testDb = await createTestDb();
+  db = testDb.db;
+  request.db = db;
+});
+afterAll(() => testDb.close());
+
+beforeEach(async () => {
+  vi.stubEnv('DEMO_PUBLIC', '1');
+  vi.stubEnv('DEMO_BANNER', '1');
+  request.setCookie.mockReset();
+  await db.execute('truncate users, login_attempts cascade');
+  for (const role of ROLES) await makeUser(db, { role, ...STAFF[role] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+const enter = (role: string, ip = CLIENT.ip) => signInToDemo(db, role, { ...CLIENT, ip });
+const enterTimes = async (count: number, ip?: string) => {
+  for (let i = 0; i < count; i++) await enter('lab', ip);
+};
+async function actorOf(role: Role): Promise<Actor> {
+  const [user] = await db.select().from(users).where(eq(users.role, role));
+  return { id: user!.id, role, name: user!.fullName };
+}
+
+// Signing in without a password
+
+test.each(ROLES)('in the public demo a visitor signs in as %s', async (role) => {
+  expect(await enter(role)).toBeTruthy();
+  const { id } = await actorOf(role);
+  expect(await db.select().from(sessions)).toMatchObject([{ userId: id, ...CLIENT }]);
+  const audit = await db.select().from(auditLog).where(eq(auditLog.userId, id));
+  expect(audit.map(({ action }) => action)).toEqual(['login']);
+});
+
+test.each([undefined, '', '0', 'true'])(
+  'with DEMO_PUBLIC %j nobody signs in without a password',
+  async (value) => {
+    vi.stubEnv('DEMO_PUBLIC', value);
+    for (const role of ROLES) await expect(enter(role)).rejects.toThrow(NotFoundError);
+    expect(await db.$count(sessions)).toBe(0);
+  }
+);
+
+test('only the four made-up people are open, not any other login', async () => {
+  await makeUser(db, { role: 'owner', username: 'asha' });
+  for (const role of [
+    'asha',
+    'frontdesk',
+    'admin',
+    '',
+    'null',
+    'toString',
+    '__proto__',
+  ]) {
+    await expect(enter(role)).rejects.toThrow(NotFoundError);
+  }
+  await db.update(users).set({ isActive: false }).where(eq(users.username, 'lab'));
+  await expect(enter('lab')).rejects.toThrow(NotFoundError);
+  expect(await db.$count(sessions)).toBe(0);
+});
+
+test('one address opens the demo 20 times in 15 minutes', async () => {
+  await enterTimes(20);
+  await expect(enter('owner')).rejects.toThrow(TOO_OFTEN);
+  await expect(enter('owner', 'elsewhere')).resolves.toBeTruthy();
+  expect(await db.$count(sessions)).toBe(21);
+
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 14 * 60_000 });
+  await expect(enter('owner')).rejects.toThrow(TOO_OFTEN);
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  await expect(enter('owner')).resolves.toBeTruthy();
+});
+
+// Several connections at once: shows a race only with TEST_DATABASE_URL.
+test('sign-ins sent at the same time count each other', async () => {
+  await enterTimes(15);
+  const results = await Promise.allSettled(
+    Array.from({ length: 12 }, () => enter('lab'))
+  );
+  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(5);
+});
+
+test('wrong passwords do not keep visitors out, nor visitors those with one', async () => {
+  const password = { username: 'owner', password: 'a wrong guess' };
+  for (let i = 0; i < 6; i++) {
+    await expect(signIn(db, { ...password, ...CLIENT })).rejects.toThrow();
+  }
+  await expect(enter('owner')).resolves.toBeTruthy();
+
+  await insertUser(db, null, {
+    ...{ username: 'asha', fullName: 'Asha', role: 'lab', password: PASSWORD },
+  });
+  await enterTimes(19);
+  const asha = { username: 'asha', password: PASSWORD, ...CLIENT };
+  await expect(signIn(db, asha)).resolves.toBeTruthy();
+});
+
+/** What the browser sends, and gets back. */
+async function press(role: string) {
+  const form = new FormData();
+  form.set('role', role);
+  return demoSignIn({ ok: false }, form);
+}
+
+test('the button leads to Home, and says "Not found." on any other site', async () => {
+  await expect(press('owner')).rejects.toMatchObject({
+    digest: expect.stringMatching(/^NEXT_REDIRECT;\w+;\/;/),
+  });
+  // The cookie of whoever was signed in before goes first.
+  expect(request.setCookie).toHaveBeenCalledTimes(2);
+
+  request.setCookie.mockReset();
+  vi.stubEnv('DEMO_PUBLIC', '');
+  expect(await press('owner')).toEqual({ ok: false, message: 'Not found.' });
+  expect(request.setCookie).not.toHaveBeenCalled();
+});
+
+test('only the public demo shows the buttons', async () => {
+  const html = async () =>
+    renderToStaticMarkup(
+      (await LoginPage({ searchParams: Promise.resolve({}) })) as ReactElement
+    );
+  expect(await html()).toContain('Try the demo as');
+  vi.stubEnv('DEMO_PUBLIC', '');
+  expect(await html()).not.toContain('Try the demo as');
+});
+
+// What would lock the next visitor out, or change the sign-in page
+
+test('accounts and clinic details cannot be changed in the public demo', async () => {
+  const owner = await actorOf('owner');
+  const { id: userId } = await actorOf('lab');
+  const everything = async () => [
+    await db.select().from(users).orderBy(users.id),
+    await db.select().from(clinicSettings),
+  ];
+  const before = await everything();
+  const details = await getSettings(db, owner);
+  const newUser = { username: 'mallory', fullName: 'M', password: PASSWORD };
+  const attempts = {
+    changeOwnPassword: () =>
+      changeOwnPassword(
+        db,
+        owner,
+        { currentPassword: PASSWORD, newPassword: 'another secret' },
+        CLIENT
+      ),
+    resetPassword: () => resetPassword(db, owner, { userId, password: PASSWORD }),
+    setActive: () => setActive(db, owner, { userId, isActive: false }),
+    setRole: () => setRole(db, owner, { userId, role: 'owner' }),
+    createUser: () => createUser(db, owner, { ...newUser, role: 'owner' }),
+    updateSettings: () => updateSettings(db, owner, { ...details, clinicName: 'Rude' }),
+  };
+  for (const [name, attempt] of Object.entries(attempts)) {
+    const error = await attempt().catch((thrown: unknown) => thrown);
+    expect(error, name).toBeInstanceOf(ForbiddenError);
+    expect((error as Error).message, name).toBe(SWITCHED_OFF);
+  }
+  expect(await everything()).toEqual(before);
+  expect(await db.$count(loginAttempts)).toBe(0);
+});
+
+// Erasing it at every build
+
+const passwords = { owner: PASSWORD, front_desk: PASSWORD, pharmacy: PASSWORD };
+
+test('a reset empties the demo, and the seed fills it again', async () => {
+  const actor = await actorOf('front_desk');
+  await makePatient(db, { name: 'Rude Word', createdBy: actor.id });
+  await enter('owner');
+  await db.update(clinicSettings).set({
+    clinicName: 'Rude Name',
+    address: 'Rude Street',
+    clinicGstin: '27AAPFU0939F1ZV',
+    receiptFooter: 'Rude footer',
+  });
+
+  await resetDemo(db);
+  for (const table of [users, sessions, loginAttempts, patients, auditLog]) {
+    expect(await db.$count(table)).toBe(0);
+  }
+  const { clinicName, pharmacyName, uhidPrefix } = clinicConfig;
+  expect(await db.select().from(clinicSettings)).toMatchObject([
+    {
+      ...{ clinicName, pharmacyName, uhidPrefix, address: '', receiptFooter: '' },
+      clinicGstin: null,
+    },
+  ]);
+
+  // Every build does both, on what the one before it left.
+  const now = new Date();
+  const first = await seedDemo(db, { ...passwords, lab: PASSWORD }, now);
+  expect(first!.patients).toBeGreaterThan(25);
+  await createPatient(db, await actorOf('front_desk'), {
+    ...{ name: 'Rude Word', sex: 'other', birth: { years: 30 } },
+  });
+  await resetDemo(db);
+  expect(await seedDemo(db, { ...passwords, lab: PASSWORD }, now)).toEqual(first);
+  expect(await db.$count(patients, eq(patients.name, 'Rude Word'))).toBe(0);
+  for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();
+}, 120_000);
+
+test.each([
+  ['another username', { role: 'lab', username: 'asha' }],
+  // The setup page suggests "owner".
+  ['a real person called owner', { role: 'owner', username: 'owner' }],
+  ['a login that was removed', { role: 'lab', username: 'asha', isActive: false }],
+  ['a namesake of a made-up person', { ...STAFF.lab, role: 'lab', username: 'asha' }],
+] as const)('a clinic with %s is never erased', async (_name, login) => {
+  await db.delete(users).where(eq(users.username, login.username));
+  const { id } = await makeUser(db, { fullName: 'Asha Rao', ...login });
+  await makePatient(db, { createdBy: id });
+  await db.update(clinicSettings).set({ clinicName: 'Asha Clinic' });
+  const count = await db.$count(users);
+
+  await expect(resetDemo(db)).rejects.toThrow('logins of a real clinic');
+  expect(await db.$count(users)).toBe(count);
+  expect(await db.$count(patients)).toBe(1);
+  const [settings] = await db.select().from(clinicSettings);
+  expect(settings!.clinicName).toBe('Asha Clinic');
+});
+
+test.each([
+  { DEMO_PUBLIC: '', DEMO_BANNER: '1' },
+  { DEMO_PUBLIC: '1', DEMO_BANNER: '' },
+])('with %o nothing is erased', async (env) => {
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  await expect(resetDemo(db)).rejects.toThrow('must both be 1');
+  expect(await db.$count(users)).toBe(4);
+});
+
+test.each([
+  ['DEMO_BANNER', { DEMO_BANNER: '' }],
+  ['a password', { DEMO_PW_LAB: '' }],
+])('a build of the public demo without %s stops', (_name, missing) => {
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'scripts/seed-demo.ts'],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        DEMO_PW_OWNER: PASSWORD,
+        DEMO_PW_FRONTDESK: PASSWORD,
+        DEMO_PW_PHARMACY: PASSWORD,
+        DEMO_PW_LAB: PASSWORD,
+        // Should it go on all the same, then not into the database of a developer.
+        PGLITE_DIR: 'memory://',
+        ...missing,
+      },
+    }
+  );
+  expect(stderr).toContain('DEMO_PUBLIC also needs');
+  expect(status).toBe(1);
+});

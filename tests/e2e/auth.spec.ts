@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
@@ -45,8 +46,8 @@ test('a login page left open during an update says so and works after a reload',
   await page.route('**/login', (route) =>
     route.request().method() === 'POST'
       ? route.continue({
-          headers: { ...route.request().headers(), 'next-action': `60${'0'.repeat(40)}` },
-        })
+        headers: { ...route.request().headers(), 'next-action': `60${'0'.repeat(40)}` },
+      })
       : route.continue()
   );
   await page.getByLabel('Username').fill(USERS.lab.username);
@@ -61,6 +62,45 @@ test('a login page left open during an update says so and works after a reload',
   await page.getByLabel('Password', { exact: true }).fill(USERS.lab.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+});
+
+test('a clinic has no front page and no sign-in without a password', async ({
+  page,
+  context,
+}) => {
+  expect((await page.goto('/welcome'))!.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+
+  // The action of the public demo is in every build, so a stranger can send it here.
+  type Actions = { node: Record<string, { exportedName: string }> };
+  const { node: actions }: Actions = JSON.parse(
+    readFileSync('.next/server/server-reference-manifest.json', 'utf8')
+  );
+  const [demoSignIn] = Object.entries(actions).find(
+    ([, { exportedName }]) => exportedName === 'demoSignIn'
+  )!;
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Try the demo as' })).toBeHidden();
+  await page.route('**/login', (route) =>
+    route.request().method() === 'POST'
+      ? route.continue({
+        headers: { ...route.request().headers(), 'next-action': demoSignIn },
+      })
+      : route.continue()
+  );
+  await page.locator('form').evaluate((form) => {
+    const role = Object.assign(document.createElement('input'), { value: 'owner' });
+    role.name = 'role';
+    form.append(role);
+  });
+  // Without these the browser would not send the form at all.
+  await page.getByLabel('Username').fill('anyone');
+  await page.getByLabel('Password', { exact: true }).fill('any password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Not found.')).toBeVisible();
+  expect(await context.cookies()).toEqual([]);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login/);
 });
 
 test('a user signs in and out again', async ({ page }) => {

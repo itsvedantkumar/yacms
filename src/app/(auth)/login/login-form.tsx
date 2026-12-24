@@ -11,7 +11,13 @@ import { login } from './actions';
 
 const send = (previous: ActionState, form: FormData) => sendAction(login, form, previous);
 
-export function LoginForm({ next }: { next: string }) {
+type Props = {
+  next: string;
+  /** Below the buttons of the public demo, which are what most visitors need. */
+  isDemo: boolean;
+};
+
+export function LoginForm({ next, isDemo }: Props) {
   const [state, submit] = useActionState(send, { ok: false });
   const [username, setUsername] = useState('');
   return (
@@ -25,7 +31,7 @@ export function LoginForm({ next }: { next: string }) {
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
-        autoFocus
+        autoFocus={!isDemo}
         value={username}
         onChange={(event) => setUsername(event.target.value)}
       />
@@ -35,7 +41,9 @@ export function LoginForm({ next }: { next: string }) {
         required
         autoComplete="current-password"
       />
-      <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
+      <SubmitButton variant={isDemo ? 'secondary' : 'primary'} pendingLabel="Signing in…">
+        Sign in
+      </SubmitButton>
       <p className="text-small text-quiet">Forgot your password? Ask the owner.</p>
     </form>
   );

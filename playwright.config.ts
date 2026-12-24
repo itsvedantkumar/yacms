@@ -1,14 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
-import { SETUP_CODE } from './tests/e2e/seed-data';
+import { DEMO_PASSWORDS, SETUP_CODE } from './tests/e2e/seed-data';
 
 const PORT = 3210;
 const SETUP_URL = 'http://localhost:3211';
+const DEMO_URL = 'http://localhost:3212';
 const { DATABASE_URL = '', LIVE_BASE_URL, SHOTS } = process.env;
 const baseURL = LIVE_BASE_URL || `http://localhost:${PORT}`;
 
 const SETUP_SPEC = 'setup.spec.ts';
-// Takes pictures for people to look at, which is not a check: `SHOTS=1`.
-const testIgnore = SHOTS ? [SETUP_SPEC] : [SETUP_SPEC, 'screens.spec.ts'];
+const DEMO_SPEC = 'demo-public.spec.ts';
+// `screens` takes pictures for people to look at, which is not a check: `SHOTS=1`.
+const testIgnore = [SETUP_SPEC, DEMO_SPEC, ...(SHOTS ? [] : ['screens.spec.ts'])];
+const laptop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } };
 
 /** `next start` at this address, once the scripts have made its database. */
 function server(url: string, scripts: string[], env: Record<string, string>) {
@@ -17,9 +20,9 @@ function server(url: string, scripts: string[], env: Record<string, string>) {
     url: `${url}/api/health`,
     // Always a server with a fresh seed, never one that happens to be running.
     reuseExistingServer: false,
-    timeout: 120_000,
+    timeout: 240_000,
     // Set even when empty, so that `.env.local` cannot fill them in.
-    env: { DATABASE_URL_UNPOOLED: '', APP_URL: url, ...env },
+    env: { DATABASE_URL_UNPOOLED: '', APP_URL: url, DEMO_PUBLIC: '', ...env },
   };
 }
 
@@ -43,7 +46,7 @@ export default defineConfig({
     {
       name: 'chromium',
       testIgnore,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      use: laptop,
     },
     {
       name: 'webkit',
@@ -54,11 +57,13 @@ export default defineConfig({
       // A clinic nobody has set up yet, on a server of its own.
       name: 'setup',
       testMatch: SETUP_SPEC,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 800 },
-        baseURL: SETUP_URL,
-      },
+      use: { ...laptop, baseURL: SETUP_URL },
+    },
+    {
+      // The public demo, with its front page and its sign-in without a password.
+      name: 'demo',
+      testMatch: DEMO_SPEC,
+      use: { ...laptop, baseURL: DEMO_URL },
     },
   ],
   webServer: LIVE_BASE_URL
@@ -79,5 +84,16 @@ export default defineConfig({
           DEMO_BANNER: '',
           SETUP_CODE,
         }),
+        server(
+          DEMO_URL,
+          ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
+          {
+            DATABASE_URL: '',
+            PGLITE_DIR: '.data/e2e-demo',
+            DEMO_BANNER: '1',
+            DEMO_PUBLIC: '1',
+            ...DEMO_PASSWORDS,
+          }
+        ),
       ],
 });

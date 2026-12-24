@@ -11,6 +11,7 @@ for (const name of [
   'VERCEL_ENV',
   'HEALTH_KEY',
   'DEMO_BANNER',
+  'DEMO_PUBLIC',
   'DEMO_PW_OWNER',
   'DEMO_PW_FRONTDESK',
   'DEMO_PW_PHARMACY',
