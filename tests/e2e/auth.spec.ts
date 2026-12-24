@@ -46,8 +46,8 @@ test('a login page left open during an update says so and works after a reload',
   await page.route('**/login', (route) =>
     route.request().method() === 'POST'
       ? route.continue({
-        headers: { ...route.request().headers(), 'next-action': `60${'0'.repeat(40)}` },
-      })
+          headers: { ...route.request().headers(), 'next-action': `60${'0'.repeat(40)}` },
+        })
       : route.continue()
   );
   await page.getByLabel('Username').fill(USERS.lab.username);
@@ -84,8 +84,8 @@ test('a clinic has no front page and no sign-in without a password', async ({
   await page.route('**/login', (route) =>
     route.request().method() === 'POST'
       ? route.continue({
-        headers: { ...route.request().headers(), 'next-action': demoSignIn },
-      })
+          headers: { ...route.request().headers(), 'next-action': demoSignIn },
+        })
       : route.continue()
   );
   await page.locator('form').evaluate((form) => {
