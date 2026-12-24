@@ -22,10 +22,11 @@ function build() {
   if (DATABASE_URL && !NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) {
     env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = stableKey(DATABASE_URL);
   }
-  const next = spawn('next', ['build'], { stdio: 'inherit', env });
+  // Before the start: a signal in between would stop this script and leave the build running.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => next.kill(signal));
   }
+  const next = spawn('next', ['build'], { stdio: 'inherit', env });
   next.on('exit', (code, signal) => {
     process.exitCode = code ?? 128 + constants.signals[signal!];
   });
