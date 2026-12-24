@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { ROUTES } from '../../src/app/(app)/nav';
 import { expect, main, openMenu, test } from './fixtures';
-import { openScreen, SCREENS } from './screens';
+import { openPath, openScreen, SCREENS } from './screens';
 
 const SIZES = {
   webkit: [{ width: 393, height: 852 }],
@@ -79,7 +79,7 @@ test('the title and the header stay while the page scrolls', async ({ openAs }) 
   const page = await openAs('owner');
   // So low that every page has to scroll.
   await page.setViewportSize({ width: 1280, height: 200 });
-  await page.goto('/');
+  await openPath(page, '/');
   await page.evaluate(() => window.scrollTo(0, 100));
   const { menu, header, title } = await page.evaluate(frame);
   expect([menu!.y, header!.y, title!.y]).toEqual([0, 0, 0]);

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, USERS } from './fixtures';
+import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
 
@@ -132,7 +133,7 @@ test('the choices of sex are side by side on a small phone', async ({ page }) =>
     const all = await places(within);
     expect(all).toEqual(Array(3).fill({ top: all[0]!.top, isOneLine: true }));
   };
-  await page.goto('/patients/new');
+  await openPath(page, '/patients/new');
   await expectOneRow(page.getByRole('radiogroup', { name: 'Sex' }));
   await page.goto('/ipd/new');
   await page.getByRole('button', { name: 'Register new patient' }).click();

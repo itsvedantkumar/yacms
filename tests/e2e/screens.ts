@@ -25,8 +25,11 @@ export const OTHER_ROUTES = [
 
 const inDays = (days: number) => istDate(new Date(Date.now() + days * 86_400_000));
 
-/** The content comes after the frame of the page, whose title is "Loading…" until then. */
-async function openPath(page: Page, path: string) {
+/**
+ * The content comes after the frame of the page, whose title is "Loading…" until then.
+ * For a test that reads or measures at once, and does not first expect something.
+ */
+export async function openPath(page: Page, path: string) {
   await page.goto(path);
   await page.locator('h1:not(:text-is("Loading…"))').first().waitFor();
 }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, test, USERS } from './fixtures';
+import { openPath } from './screens';
 
 /** The row of a `DataTable` that starts with this name. */
 const rowOf = (page: Page, table: string, name: string) =>
@@ -148,7 +149,7 @@ test.describe('the owner', () => {
 
   test('reads in the audit log who did what', async ({ page, openAs, seeded }) => {
     const desk = await openAs('front_desk');
-    await desk.goto(`/bills/${seeded.refundDue}`);
+    await openPath(desk, `/bills/${seeded.refundDue}`);
     const title = await desk.getByRole('heading', { level: 1 }).textContent();
     await desk.getByRole('button', { name: 'Copy link' }).click();
     await expect(desk.getByLabel('Link to this receipt')).toBeVisible();

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
 
@@ -260,7 +261,7 @@ test('a bill with a balance is pending, and opens to be paid', async ({
   openAs,
   seeded,
 }) => {
-  await page.goto(`/bills/${seeded.partPaid}`);
+  await openPath(page, `/bills/${seeded.partPaid}`);
   const billNo = (await page.getByRole('heading', { level: 1 }).innerText()).slice(5);
   await page.goto('/dues');
   const row = page.getByRole('row').filter({ hasText: billNo });
