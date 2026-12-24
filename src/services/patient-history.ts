@@ -98,7 +98,7 @@ export async function patientVisits(
   { patientId, limit }: { patientId: number; limit: number }
 ) {
   assertCan(actor, 'appointment.manage');
-  return db
+  const rows = await db
     .select({
       id: appointments.id,
       date: appointments.date,
@@ -107,6 +107,8 @@ export async function patientVisits(
       visitType: appointments.visitType,
       status: appointments.status,
       doctorName: doctors.name,
+      newFeePaise: doctors.newFeePaise,
+      followUpFeePaise: doctors.followUpFeePaise,
       billId: appointments.billId,
       billNo: bills.billNo,
     })
@@ -117,6 +119,11 @@ export async function patientVisits(
     .where(eq(appointments.patientId, patientId))
     .orderBy(desc(appointments.date), desc(appointments.id))
     .limit(limit);
+  return rows.map(({ newFeePaise, followUpFeePaise, ...visit }) => ({
+    ...visit,
+    /** What the consultation costs now, for a visit without a bill. */
+    feePaise: visit.visitType === 'new' ? newFeePaise : followUpFeePaise,
+  }));
 }
 export type VisitRow = Awaited<ReturnType<typeof patientVisits>>[number];
 

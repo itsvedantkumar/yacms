@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { formatDay } from '../../src/components/format';
+import { istDate } from '../../src/domain/dates';
 import { expect, expectNoSidewaysScroll, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
@@ -100,6 +102,13 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   await expect(paper).toContainText('To pay so far₹2,700');
   await expect(paper).not.toContainText('Ambulance');
   await expectNoSidewaysScroll(page);
+  // What every further sheet begins with, on paper only.
+  const everySheet = paper.locator('thead').first();
+  await expect(everySheet).toBeHidden();
+  await page.emulateMedia({ media: 'print' });
+  await expect(everySheet).toHaveCSS('display', 'table-header-group');
+  await expect(everySheet).toContainText(/Interim bill, ADM\//);
+  await page.emulateMedia({ media: 'screen' });
   await page.getByRole('link', { name: 'Back' }).click();
 
   await page.getByRole('link', { name: 'Discharge' }).click();
@@ -124,6 +133,9 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   await expect(page.getByRole('heading', { name: /^Bill IPD\// })).toBeVisible();
   await expect(amountOf(page, 'Paid')).toHaveText('₹2,500');
   await expect(amountOf(page, 'Balance due')).toHaveText('₹1,000');
+  await page.getByRole('link', { name: 'Print' }).click();
+  await expect(paper).toContainText('Discharged on');
+  await expect(paper).toContainText(`Room, one day ${formatDay(istDate())}`);
 
   await page.goto('/ipd');
   const row = page

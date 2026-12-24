@@ -15,6 +15,7 @@ import {
   ONE_PAYMENT,
   type PaymentDraft,
   PaymentFields,
+  type PaymentInput,
   paymentsInput,
 } from '@/components/payment-fields';
 import { useRequestId } from '@/components/use-form';
@@ -50,7 +51,7 @@ export type VisitFeeDraft = {
     lines: LineDraft[];
     discount: string;
     discountReason: string;
-    payments: (PaymentDraft & { amount: string })[];
+    payments: PaymentInput[];
   };
 };
 
@@ -104,7 +105,10 @@ export function FeeFields({ fee, errors, isCollected = true }: Props) {
       <div className="space-y-1">
         <Panel>
           <LineList lines={[consultation, ...lines]} />
-          <BillSummary bill={bill} label={isCollected ? 'Fee to collect' : 'Fee'} />
+          <BillSummary
+            bill={bill}
+            label={isCollected && bill.totalPaise > 0 ? 'Fee to collect' : 'Fee'}
+          />
         </Panel>
         {isCollected && (
           <TextButton onClick={() => setIsAdding(true)}>

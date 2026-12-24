@@ -59,6 +59,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
   const taxed = isOnAccount ? taxRules.taxedOnIpdAccount : taxRules.taxed;
   const { bill, error: discountError } = previewBill(parts, discount.amount, taxed);
 
+  const paid = isOnAccount || isChecking ? [] : paymentsInput(payments, bill.totalPaise);
   const form = useForm(makeSale, {
     getInput: () => ({
       requestId,
@@ -68,7 +69,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
       lines: lines.map(({ medicine, qty }) => ({ medicineId: medicine.id, qty })),
       discount: discount.amount,
       discountReason: discount.reason,
-      payments: isOnAccount ? [] : paymentsInput(payments, bill.totalPaise),
+      payments: paid,
       expectedTotalPaise: bill.totalPaise,
     }),
     // Without a bill: the stock is not what this screen showed.
@@ -145,6 +146,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
         sticky
         isPending={form.isPending || isChecking}
         pendingLabel={isChecking ? 'One moment…' : 'Saving…'}
+        payments={paid}
       >
         {bill.totalPaise === 0
           ? 'Make bill'
@@ -168,8 +170,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
         </Panel>
         <Panel className="space-y-5">
           <SaleLines
-            // Once the patient is known, the medicines are next.
-            focusKey={patient?.id}
+            autoFocus={initialPatient !== null}
             lines={lines}
             onChange={setLines}
             errors={form.errors}

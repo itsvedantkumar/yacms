@@ -169,7 +169,7 @@ test('front desk', async ({ clinic }) => {
   let ashaDoctor: string;
   let ashaFee: number;
   await clinic.job('a new visit paid in cash, once for two clicks', desk, async () => {
-    await desk.header('New visit', 'New OPD visit');
+    await desk.header('New visit', 'New visit');
     await pickPatient(desk, asha);
     ashaDoctor = await chooseDoctorOfToday(desk);
     await expect(page.getByRole('radio', { name: /^New visit/ })).toBeChecked();
@@ -205,7 +205,7 @@ test('front desk', async ({ clinic }) => {
   const bina = newPerson(clinic, 'Bina');
   let binaBill: Bill;
   await clinic.job('a new visit paid by UPI', desk, async () => {
-    await desk.header('New visit', 'New OPD visit');
+    await desk.header('New visit', 'New visit');
     await registerInForm(desk, bina);
     await chooseDoctor(desk, doctor.name);
     await expectMoney(clinic, till, { UPI: doctor.fee }, async () => {
@@ -270,7 +270,7 @@ test('front desk', async ({ clinic }) => {
     'a visit with an item and a discount, paid in parts',
     desk,
     async () => {
-      await desk.header('New visit', 'New OPD visit');
+      await desk.header('New visit', 'New visit');
       await registerInForm(desk, chitra);
       await chooseDoctor(desk, doctor.name);
       await desk.button('Add item or discount').click();
@@ -324,7 +324,7 @@ test('front desk', async ({ clinic }) => {
       await route.continue();
     });
     try {
-      await desk.header('New visit', 'New OPD visit');
+      await desk.header('New visit', 'New visit');
       await pickPatient(desk, chitra);
       await chooseDoctor(desk, doctor.name);
       const newVisit = page.getByRole('radio', { name: /^New visit/ });
@@ -343,7 +343,7 @@ test('front desk', async ({ clinic }) => {
   });
 
   await clinic.job('start again with a half-filled form', desk, async () => {
-    await desk.open('/opd/new', 'New OPD visit');
+    await desk.open('/opd/new', 'New visit');
     await pickPatient(desk, chitra);
     await startAgain(page, 'New visit');
     await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('');
@@ -353,7 +353,7 @@ test('front desk', async ({ clinic }) => {
   const dev = newPerson(clinic, 'Dev');
   await clinic.job('a visit booked without its fee', desk, async () => {
     const waiting = await homeNumber(till, 'Fees not collected');
-    await desk.header('New visit', 'New OPD visit');
+    await desk.header('New visit', 'New visit');
     await registerInForm(desk, dev);
     await chooseDoctor(desk, doctor.name);
     await expectMoney(clinic, till, {}, async () => {
@@ -382,7 +382,7 @@ test('front desk', async ({ clinic }) => {
     // Two more patients: one still owes the fee, one does not come.
     const [owing, gone] = [newPerson(clinic, 'Owing'), newPerson(clinic, 'Gone')];
     for (const person of [owing, gone]) {
-      await desk.header('New visit', 'New OPD visit');
+      await desk.header('New visit', 'New visit');
       await registerInForm(desk, person);
       await chooseDoctor(desk, doctor.name);
       await desk.button('Book only').click();
@@ -408,7 +408,7 @@ test('front desk', async ({ clinic }) => {
   });
 
   await clinic.job('book a follow-up for tomorrow', desk, async () => {
-    await desk.header('New visit', 'New OPD visit');
+    await desk.header('New visit', 'New visit');
     await pickPatient(desk, chitra);
     await chooseDoctor(desk, doctor.name);
     const book = desk.button(/^Book/).last();
@@ -434,7 +434,7 @@ test('front desk', async ({ clinic }) => {
     const call = desk.main.getByRole('link', { name: `Call ${chitra.phone}` });
     await expect(call).toHaveAttribute('href', `tel:+91${chitra.phone}`);
     const elsewhere = await clinic.secondWindow(desk);
-    await elsewhere.open('/opd/new', 'New OPD visit');
+    await elsewhere.open('/opd/new', 'New visit');
     await chooseDoctor(elsewhere, doctor.name);
     const tomorrow = elsewhere.page.locator(`option[value="${inDays(1)}"]`);
     await expect(tomorrow).toBeDisabled();
@@ -938,7 +938,9 @@ test('pharmacy', async ({ clinic }) => {
     const prescriber = page.getByLabel('Prescribed by');
     await expect(prescriber).toHaveAttribute('aria-invalid', 'true');
     await prescriber.selectOption('Another doctor');
-    await page.getByLabel("Doctor's name").fill('Dr Smoke Outside');
+    await page
+      .getByLabel("Doctor's name and address")
+      .fill('Dr Smoke Outside, 12 Smoke Road');
     await expectMoney(clinic, till, { Cash: 60 }, async () => {
       await desk.button('Make bill for ₹60').click();
       h1Sale = await newBill(desk, 'PH');
@@ -1202,7 +1204,7 @@ test('lab', async ({ clinic }) => {
     await expect(desk.row(bill.no)).toContainText('₹750');
     await expect(desk.row(wardBill.no)).toContainText('₹300');
     await desk.follow(
-      desk.row(bill.no).getByRole('link', { name: patient.name }),
+      desk.row(bill.no).getByRole('link', { name: bill.no }),
       `Bill ${bill.no}`
     );
   });
@@ -1381,7 +1383,7 @@ test('owner', async ({ clinic }) => {
     voucher = await receiptNo(refunds);
     await boss.follow(refunds.getByRole('link').first(), 'Print receipt');
     const paper = boss.main.getByRole('article');
-    await expect(paper).toContainText('Refund Voucher');
+    await expect(paper).toContainText('Refund voucher');
     await expect(paper).toContainText('One Hundred Twenty Rupees Only');
     await pressPrint(boss);
     // What is open again is waited for.
@@ -1423,7 +1425,8 @@ test('owner', async ({ clinic }) => {
     // 620 and 500 were taken, 500 and 120 given back, and 120 taken again.
     expect(sum(own.map(({ amount }) => amount))).toBe(620);
     await checkDayEndFile(boss);
-    const { totals } = await dayEnd(boss);
+    // Of the day on screen: `dayEnd` adds yesterday when the run began before midnight.
+    const { totals } = await readDayEnd(boss);
     await page.getByLabel('Cash counted').fill(String(Math.max(totals.Cash, 0)));
     if (totals.Cash >= 0) {
       await expect(boss.main.getByText('Matches', { exact: true })).toBeVisible();
@@ -1598,7 +1601,7 @@ test('owner', async ({ clinic }) => {
     await expect(
       serviceLine(boss, dressing.name).getByRole('button', { name: /^Put back/ })
     ).toBeVisible();
-    await boss.open('/opd/new', 'New OPD visit');
+    await boss.open('/opd/new', 'New visit');
     await expect(boss.main).not.toContainText(doctor.name);
     await boss.open('/opd/bill/new', 'OPD bill without a visit');
     await expect(boss.main).not.toContainText(dressing.name);
@@ -1616,7 +1619,7 @@ test('owner', async ({ clinic }) => {
       `Added ${dressing.name} to the price list at ₹90`,
       `Changed ${dressing.name} on the price list, now ₹120`,
       `Cancelled bill ${secondBill.no} of ₹500`,
-      `Gave back ₹120 (Cash), voucher ${voucher}`,
+      `Refunded ₹120 (Cash), voucher ${voucher}`,
       `Corrected ₹620 on receipt ${receipt} from Cash to UPI`,
       ...(isPublicDemo
         ? []
@@ -1908,7 +1911,7 @@ async function paidVisit(
   doctor: Doctor,
   addExtras?: () => Promise<void>
 ): Promise<Bill> {
-  await desk.header('New visit', 'New OPD visit');
+  await desk.header('New visit', 'New visit');
   await registerInForm(desk, person);
   await chooseDoctor(desk, doctor.name);
   await addExtras?.();
@@ -1967,7 +1970,11 @@ async function billedToday(till: Desk): Promise<Record<string, number>> {
   );
   const amounts = texts
     .filter((cells) => cells.at(-1)!.includes('₹'))
-    .map((cells) => [cells[0]!, rupeesIn(cells.at(-1)!)] as const);
+    // Below "IPD" stands what its value leaves out.
+    .map((cells) => {
+      const [name] = /^(OPD|IPD|Pharmacy|Lab|Total)/.exec(cells[0]!)!;
+      return [name, rupeesIn(cells.at(-1)!)] as const;
+    });
   return { OPD: 0, IPD: 0, Pharmacy: 0, Lab: 0, ...Object.fromEntries(amounts) };
 }
 

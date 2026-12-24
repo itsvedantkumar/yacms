@@ -10,6 +10,7 @@ import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { BillRow } from '@/services/bills';
 import type { AdmissionRow, VisitRow } from '@/services/patient-history';
+import { FeeBadge } from '../../opd/visit-facts';
 
 type Props = {
   actor: Actor;
@@ -116,10 +117,10 @@ function VisitBill({ visit }: { visit: VisitRow }) {
     return <StatusBadge tone="quiet">Cancelled</StatusBadge>;
   }
   if (visit.billId === null) {
-    return <StatusBadge tone="warn">Fee not collected</StatusBadge>;
+    return <FeeBadge feePaise={visit.feePaise} />;
   }
   return (
-    <Link href={`/bills/${visit.billId}`} className={linkClass}>
+    <Link href={`/bills/${visit.billId}`} className={`${linkClass} whitespace-nowrap`}>
       {visit.billNo}
     </Link>
   );

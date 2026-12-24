@@ -147,6 +147,8 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
                 sticky
                 isPending={isPending || !isTypeKnown}
                 pendingLabel={isPending ? 'Saving…' : 'One moment…'}
+                // Only while the boxes for them are there, above.
+                payments={sitting && isTypeKnown && withFee ? fee.input.payments : []}
               >
                 {isFree ? 'Book visit' : withFee ? 'Book and collect fee' : 'Book only'}
               </SubmitButton>

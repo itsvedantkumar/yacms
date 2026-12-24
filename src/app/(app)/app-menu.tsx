@@ -61,7 +61,9 @@ export function AppMenu(props: Props) {
           <Icon name="menu" size={20} />
         </button>
         {/* On a tablet the title of the page stands here. */}
-        <span className="truncate font-semibold md:hidden">{props.clinicName}</span>
+        <span className="line-clamp-2 min-w-0 text-small font-semibold wrap-break-word md:hidden">
+          {props.clinicName}
+        </span>
       </div>
       <dialog
         ref={drawer}

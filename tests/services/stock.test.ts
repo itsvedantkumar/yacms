@@ -240,7 +240,10 @@ describe('adding stock and selling it', () => {
     const lines = [{ medicineId, qty: 5 }];
     await expect(
       sell({ lines, expectedTotalPaise: 5_000, prescriberName: '  ' })
-    ).rejects.toMatchObject({ field: 'prescriberName' });
+    ).rejects.toMatchObject({
+      field: 'prescriberName',
+      message: expect.stringContaining('or type the name and address'),
+    });
     expect(await stockOf(medicineId)).toBe(100);
   });
 });

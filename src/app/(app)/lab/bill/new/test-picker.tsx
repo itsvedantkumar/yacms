@@ -1,6 +1,6 @@
 'use client';
 
-import { type RefObject, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TextField } from '@/components/field';
 import { TickBox } from '@/components/tick-box';
 import { useEarlyInput } from '@/components/use-early-input';
@@ -13,19 +13,11 @@ type Props = {
   chosenIds: number[];
   onToggle: (id: number) => void;
   error?: string;
-  boxRef: RefObject<HTMLInputElement | null>;
   autoFocus: boolean;
 };
 
 /** The price list to tick from. Typing narrows it, and Enter ticks the only one left. */
-export function TestPicker({
-  tests,
-  chosenIds,
-  onToggle,
-  error,
-  boxRef,
-  autoFocus,
-}: Props) {
+export function TestPicker({ tests, chosenIds, onToggle, error, autoFocus }: Props) {
   const [typed, setTyped] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
   useEarlyInput(listRef);
@@ -44,7 +36,6 @@ export function TestPicker({
   return (
     <div>
       <TextField
-        ref={boxRef}
         label="Tests"
         placeholder={`Type to find one of ${tests.length} tests`}
         maxLength={60}

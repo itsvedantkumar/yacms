@@ -10,9 +10,11 @@ import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay, MODE_CHOICES } from '@/components/format';
 import { Page } from '@/components/page';
 import { PrintButton } from '@/components/print-button';
+import { PrintHead } from '@/components/print-page';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
+import { getPublicClinicName } from '@/services/clinic-name';
 import { type DayEnd, dayEnd } from '@/services/reports';
 import { daysAgo } from '../days';
 import { backToReports, CsvLink, QuickDays } from '../report-links';
@@ -58,6 +60,10 @@ export default async function DayEndPage({ searchParams }: Props) {
       }
       flush
     >
+      <PrintHead
+        name={await getPublicClinicName()}
+        details={[!isOwner && `Taken by ${actor.name}`]}
+      />
       {hasPayments && <Collected key={date} totals={report.totals} isOwner={isOwner} />}
       <div className="page-blocks print:mt-5">
         {!hasPayments && (
@@ -66,7 +72,7 @@ export default async function DayEndPage({ searchParams }: Props) {
           </EmptyState>
         )}
         {isOwner && hasPayments && <ByStaff report={report} />}
-        <BillsMade departments={report.departments} />
+        <BillsMade report={report} />
         <Discounts discounts={report.discounts} />
         <Cancelled cancelled={report.cancelled} />
         {hasPayments && <PaymentList report={report} isOwner={isOwner} />}
@@ -162,7 +168,7 @@ function ByStaff({ report: { staff, totals } }: { report: DayEnd }) {
   );
 }
 
-function BillsMade({ departments }: Pick<DayEnd, 'departments'>) {
+function BillsMade({ report: { departments, linkedPaise } }: { report: DayEnd }) {
   if (departments.length === 0) return null;
   const sum = (key: 'count' | 'discountPaise' | 'totalPaise') =>
     departments.reduce((total, row) => total + row[key], 0);
@@ -176,7 +182,17 @@ function BillsMade({ departments }: Pick<DayEnd, 'departments'>) {
         columns={[
           {
             header: 'Department',
-            cell: (row) => BILL_TYPE_LABELS[row.type],
+            cell: (row) => (
+              <>
+                {BILL_TYPE_LABELS[row.type]}
+                {row.type === 'ipd' && linkedPaise > 0 && (
+                  <div className="text-small font-normal text-quiet">
+                    Without {formatINR(linkedPaise)} of pharmacy and lab bills, which
+                    count on the day they were made
+                  </div>
+                )}
+              </>
+            ),
             total: 'Total',
           },
           {

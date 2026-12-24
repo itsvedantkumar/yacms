@@ -6,6 +6,7 @@ import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDateTime } from '@/components/format';
 import { Page } from '@/components/page';
+import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { type AuditEntry, auditTrail } from '@/services/reports';
 import { backToReports } from '../report-links';
@@ -60,7 +61,7 @@ export default async function AuditPage({ searchParams }: Props) {
 
 function WhatHappened({ entry }: { entry: AuditEntry }) {
   const record = auditHref(entry);
-  const sentence = auditSentence(entry);
+  const sentence = <WholeNumbers>{auditSentence(entry)}</WholeNumbers>;
   const reason = auditReason(entry);
   return (
     <>

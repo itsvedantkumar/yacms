@@ -54,8 +54,10 @@ test('registering by keyboard gives a patient ID and the next jobs', async ({
   await expect(page.getByText(/^[A-Z]+-\d{6}, 34 y, Female$/)).toBeVisible();
   await expect(page.getByText('Nothing here yet')).toBeVisible();
   const id = page.url().split('/').pop();
-  const hrefOf = (label: string) => page.getByRole('link', { name: label, exact: true });
-  await expect(hrefOf('New OPD visit')).toHaveAttribute('href', `/opd/new?patient=${id}`);
+  // The header has a "New visit" too, but not for this patient.
+  const hrefOf = (label: string) =>
+    main(page).getByRole('link', { name: label, exact: true });
+  await expect(hrefOf('New visit')).toHaveAttribute('href', `/opd/new?patient=${id}`);
   await expect(hrefOf('Admit')).toHaveAttribute('href', `/ipd/new?patient=${id}`);
   await expect(hrefOf('Statement')).toHaveAttribute('href', `/statement/${id}`);
   await expect(hrefOf('New sale')).toBeHidden();
@@ -314,7 +316,7 @@ test('pharmacy and lab see their own bills and their own job', async ({
     'href',
     `/pharmacy/sale/new?patient=${patientId}`
   );
-  for (const label of ['New OPD visit', 'Admit', 'Statement', 'Edit details']) {
+  for (const label of ['New visit', 'Admit', 'Statement', 'Edit details']) {
     await expect(pharmacy.getByRole('link', { name: label })).toHaveCount(0);
   }
 

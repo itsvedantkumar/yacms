@@ -240,20 +240,23 @@ describe('patientVisits', () => {
     const patient = await newPatient();
     const visit = { patientId: patient.id, doctorId, sittingId, createdBy: front.id };
     const first = await makeAppointment(db, { ...visit, date: '2026-03-02', tokenNo: 4 });
-    const later = await makeAppointment(db, { ...visit, date: '2026-03-09' });
+    const later = await makeAppointment(db, {
+      ...{ ...visit, date: '2026-03-09', visitType: 'follow_up' },
+    });
     const other = await newPatient();
     await makeAppointment(db, { ...visit, patientId: other.id });
     const { billId, billNo } = await opdBill(patient.id, 0, first.id);
 
     const rows = await patientVisits(db, front, { patientId: patient.id, limit: 10 });
     expect(rows.map((row) => row.id)).toEqual([later.id, first.id]);
-    expect(rows[0]).toMatchObject({ billId: null, billNo: null });
+    expect(rows[0]).toMatchObject({ billId: null, billNo: null, feePaise: 20_000 });
     expect(rows[1]).toMatchObject({
       date: '2026-03-02',
       startTime: '10:00:00',
       tokenNo: 4,
       doctorName: 'Dr Visit',
       visitType: 'new',
+      feePaise: 50_000,
       status: 'booked',
       billId,
       billNo,

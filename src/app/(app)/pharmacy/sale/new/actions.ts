@@ -28,7 +28,8 @@ export const makeSale = authedAction(
     requestId: requestIdSchema,
     patientId: z.number({ error: 'Choose the patient.' }),
     doctorId: idSchema.optional(),
-    prescriberName: z.string().max(100, 'Use at most 100 characters.'),
+    /** With the address, for the Schedule H1 register. */
+    prescriberName: z.string().max(200, 'Use at most 200 characters.'),
     onIpdAccount: z.boolean(),
     lines: z
       .array(z.object({ medicineId: idSchema, qty: quantitySchema }))

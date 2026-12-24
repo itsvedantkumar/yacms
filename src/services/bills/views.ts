@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
+  admissionCharges,
   admissions,
   appointments,
   auditLog,
@@ -14,12 +16,13 @@ import {
   payments,
   users,
 } from '@/db/schema';
-import { istDayRange } from '@/domain/dates';
+import { istDate, istDayRange } from '@/domain/dates';
 import { NotFoundError } from '@/domain/errors';
 import type { BillType } from './insert';
 import type { PaymentMode } from './money';
 
 type Bill = typeof bills.$inferSelect;
+type Item = typeof billItems.$inferSelect;
 
 export const patientSummary = {
   id: patients.id,
@@ -56,7 +59,8 @@ export const correctedFrom = sql<PaymentMode | null>`(
 export type BillView = {
   /** `balancePaise` below zero is money to give back. */
   bill: Bill & { balancePaise: number };
-  items: (typeof billItems.$inferSelect)[];
+  /** `date` is the day of the charge or bill behind a line of a final bill. */
+  items: (Item & { date: string | null })[];
   payments: (typeof payments.$inferSelect & {
     receivedByName: string;
     correctedFrom: PaymentMode | null;
@@ -72,6 +76,8 @@ export type BillView = {
   followUp: { feePaise: number; lastDay: string } | null;
   /** The admission number, on a final or on-account bill. */
   ipNo: string | null;
+  /** On a final bill. A stay that goes on, as after cancelling it, has no last day. */
+  stay: { admittedAt: Date; dischargedAt: Date | null } | null;
   seller: Seller;
   createdByName: string;
 };
@@ -106,6 +112,11 @@ export async function loadBill(db: Db, billId: number): Promise<BillView> {
         when ${appointments.visitType} = 'new' and ${doctors.followUpDays} > 0
         then (${appointments.date} + ${doctors.followUpDays})::text end`,
       ipNo: admissions.ipNo,
+      stay: {
+        admittedAt: admissions.admittedAt,
+        dischargedAt: admissions.dischargedAt,
+        finalBillId: admissions.finalBillId,
+      },
       createdByName: users.fullName,
     })
     .from(bills)
@@ -115,9 +126,11 @@ export async function loadBill(db: Db, billId: number): Promise<BillView> {
     .leftJoin(appointments, eq(appointments.id, bills.appointmentId))
     .leftJoin(admissions, eq(admissions.id, bills.admissionId))
     .where(eq(bills.id, billId));
-  const items = await db
-    .select()
+  const linked = alias(bills, 'linked');
+  const itemRows = await db
+    .select({ item: billItems, linkedAt: linked.createdAt })
     .from(billItems)
+    .leftJoin(linked, eq(linked.id, billItems.linkedBillId))
     .where(eq(billItems.billId, billId))
     .orderBy(asc(billItems.lineNo));
   const paymentRows = await db
@@ -126,17 +139,69 @@ export async function loadBill(db: Db, billId: number): Promise<BillView> {
     .innerJoin(users, eq(users.id, payments.receivedBy))
     .where(eq(payments.billId, billId))
     .orderBy(asc(payments.id));
-  const { bill, followUpFeePaise, followUpLastDay, ...rest } = row!;
+  const { bill, followUpFeePaise, followUpLastDay, stay, ...rest } = row!;
+  const charged = itemRows.filter(({ item }) => item.linkedBillId === null);
+  const chargeDays = await chargeDaysOf(
+    db,
+    bill,
+    charged.map(({ item }) => item)
+  );
   return {
     ...rest,
     bill: { ...bill, balancePaise: balanceOf(bill) },
     followUp: followUpLastDay
       ? { feePaise: followUpFeePaise!, lastDay: followUpLastDay }
       : null,
-    items,
+    stay:
+      bill.type === 'ipd' && stay
+        ? {
+            admittedAt: stay.admittedAt,
+            // The stay may have been closed again, with another bill.
+            dischargedAt: stay.finalBillId === bill.id ? stay.dischargedAt : null,
+          }
+        : null,
+    items: itemRows.map(({ item, linkedAt }) => ({
+      ...item,
+      date: linkedAt ? istDate(linkedAt) : (chargeDays.get(item.id) ?? null),
+    })),
     payments: paymentRows.map(({ payment, ...more }) => ({ ...payment, ...more })),
     seller: await loadSeller(db, bill),
   };
+}
+
+/**
+ * The day of the charge behind each line of a final bill. A line does not say which charge
+ * it is, but the discharge writes a line for every charge there is then, in their order.
+ * Without such a match no day is better than a wrong one.
+ */
+async function chargeDaysOf(
+  db: Db,
+  bill: Bill,
+  lines: Item[]
+): Promise<Map<number, string>> {
+  if (bill.type !== 'ipd' || bill.admissionId === null) return new Map();
+  const all = await db
+    .select()
+    .from(admissionCharges)
+    .where(eq(admissionCharges.admissionId, bill.admissionId))
+    .orderBy(asc(admissionCharges.id));
+  // Charges are fixed until the bill is cancelled; from then on they can change.
+  const charges = all.filter(({ createdAt, removedAt }) =>
+    bill.status === 'cancelled'
+      ? createdAt <= bill.createdAt && (removedAt === null || removedAt > bill.createdAt)
+      : removedAt === null
+  );
+  const isMatch =
+    charges.length === lines.length &&
+    lines.every((line, i) => {
+      const { description, qty, unitPricePaise } = charges[i]!;
+      return (
+        line.description === description &&
+        line.qty === qty &&
+        line.unitPricePaise === unitPricePaise
+      );
+    });
+  return new Map(isMatch ? lines.map((line, i) => [line.id, charges[i]!.chargedOn]) : []);
 }
 
 /** Nothing is owed on a cancelled bill, or on one that the final bill will settle. */

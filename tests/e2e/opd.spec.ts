@@ -4,6 +4,7 @@ import {
   expect,
   expectNoSidewaysScroll,
   main,
+  patientIsChecked,
   startAgain,
   startFor,
   test,
@@ -212,7 +213,7 @@ test('"New visit" in the header leaves nothing of the patient before', async ({
   await page.goto('/opd/new');
   await registerPatient(page, before);
   // The patient is in the address, and is not in the next one.
-  await startFor(page, before, 'New OPD visit');
+  await startFor(page, before, 'New visit');
   await fillIn();
   await startAgain(page, 'New visit');
   await expectEmpty();
@@ -244,8 +245,7 @@ test('a known patient is booked and pays without the mouse', async ({
   await page.goto('/opd/new');
   await registerPatient(page, name);
 
-  // WebKit reports "Load failed" for a page that is left while its parts still load.
-  await page.waitForLoadState('networkidle');
+  await patientIsChecked(page);
   await page.goto('/opd/new');
   await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
   await page.keyboard.type(name);
@@ -291,6 +291,14 @@ test('a visit booked without its fee waits for it in the list', async ({
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(booked(page)).toBeVisible();
   await expect(page.getByText('Fee not collected')).toBeVisible();
+  // The next step is blue, and the button of the header white beside it.
+  const colour = (link: Locator) =>
+    link.evaluate((button) => getComputedStyle(button).backgroundColor);
+  const newVisit = page.getByRole('banner').getByRole('link', { name: 'New visit' });
+  expect(await colour(newVisit)).toBe('rgb(255, 255, 255)');
+  expect(await colour(page.getByRole('link', { name: 'Collect fee' }))).not.toBe(
+    'rgb(255, 255, 255)'
+  );
 
   await page.getByRole('link', { name: 'See the OPD list' }).click();
   const row = rowOf(page, name);
@@ -342,7 +350,7 @@ test('a sitting that fills up meanwhile is refused, until a visit is cancelled',
     await other.getByRole('button', { name: 'Book only' }).click();
     await expect(booked(other)).toBeVisible();
     await other.getByRole('link', { name: 'New visit' }).click();
-    await expect(other.getByRole('heading', { name: 'New OPD visit' })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'New visit' })).toBeVisible();
   }
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(

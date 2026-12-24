@@ -90,6 +90,12 @@ test('doctors show their free places, and each visit without a bill leads to its
   const waiting = await book('Asha Waiting', free);
   await book('Ravi Cancelled', free, 'cancelled');
   await book('Meena Waiting', full);
+  // Nobody has to pay for a visit to this doctor.
+  const { id: doctorId } = await makeDoctor(db, { name: 'Dr Charity', newFeePaise: 0 });
+  await book('Zoya Without', {
+    doctorId,
+    sittingId: (await makeSitting(db, { doctorId })).id,
+  });
 
   const html = await htmlOf(FrontDeskHome, desk);
   const [doctorRow] = rowWith(html, 'Dr Free');
@@ -101,8 +107,12 @@ test('doctors show their free places, and each visit without a bill leads to its
   expect(visitRow).toContain(`href="/opd?visit=${waiting.id}"`);
   expect(visitRow).toContain('₹500');
   expect(rowWith(html, 'Ravi Cancelled')).toEqual([]);
+  expect(rowWith(html, 'Dr Charity')).toHaveLength(1);
+  expect(rowWith(html, 'Zoya Without')).toEqual([]);
 
-  expect(await htmlOf(OwnerHome, owner)).not.toContain('Getting started');
+  const ownerHtml = await htmlOf(OwnerHome, owner);
+  expect(ownerHtml).not.toContain('Getting started');
+  expect(ownerHtml).toContain('2 fees not collected');
 });
 
 test('the owner sees the sum and number of all unpaid bills, and the five oldest', async () => {

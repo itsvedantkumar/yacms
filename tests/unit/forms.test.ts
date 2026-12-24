@@ -1,9 +1,15 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { previewBill } from '@/components/bill-summary';
 import { dayParam } from '@/components/date-filter';
 import { NEW_PATIENT } from '@/components/patients/patient-fields';
 import { patientSchema } from '@/components/patients/patient-schema';
-import { ONE_PAYMENT, paymentsInput } from '@/components/payment-fields';
+import {
+  ONE_PAYMENT,
+  type PaymentInput,
+  paymentsInput,
+} from '@/components/payment-fields';
+import { PaymentLine } from '@/components/payment-line';
 import { optionalRupeesSchema, paymentSchema, rupeesSchema } from '@/domain/form-schemas';
 
 test('typed rupees become paise, and a wrong amount says how to type it', () => {
@@ -53,6 +59,30 @@ test('nothing received sends no payment, and a wrong amount still reaches the se
   expect(paymentsInput([{ ...cash!, amount: '0.00' }], 50_000)).toEqual([]);
   expect(paymentsInput([{ ...cash!, amount: '' }], 50_000)).toEqual([]);
   expect(paymentsInput([{ ...cash!, amount: '5x' }], 50_000)).toHaveLength(1);
+});
+
+test('the line above a main button says the sum and every mode, and nothing without money', () => {
+  const lineFor = (payments: PaymentInput[]) =>
+    renderToStaticMarkup(PaymentLine({ id: 'line', payments }))
+      .replace(/<[^>]*>/g, '|')
+      .split('|')
+      .filter(Boolean);
+  const cash = { mode: 'cash' as const, reference: '' };
+  expect(lineFor([{ ...cash, amount: '500' }])).toEqual([
+    'Payment: ₹500, Cash',
+    '₹500',
+    'Cash',
+  ]);
+  const upi = { ...cash, mode: 'upi' as const, amount: '200.50' };
+  const modes = 'UPI\u00a0₹200.50, Cash\u00a0₹300';
+  expect(lineFor([upi, { ...cash, amount: '300' }])).toEqual([
+    `Payment: ₹500.50, ${modes}`,
+    '₹500.50',
+    modes,
+  ]);
+  expect(lineFor([])).toEqual([]);
+  // Not an amount yet.
+  expect(lineFor([{ ...cash, amount: '5x' }])).toEqual([]);
 });
 
 test('the preview leaves out a discount that is too large and says so', () => {

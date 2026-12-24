@@ -7,7 +7,7 @@ import type { Visit } from '@/services/appointments';
 import type { Service } from '@/services/catalog';
 import { collectVisitFee } from './actions';
 import { FeeFields, useVisitFee } from './fee-fields';
-import { VISIT_TYPE_LABELS } from './visit-facts';
+import { FeeBadge, VISIT_TYPE_LABELS } from './visit-facts';
 
 /** For a visit that was booked without its fee. The bill then takes its place. */
 export function CollectFeeForm({
@@ -25,13 +25,22 @@ export function CollectFeeForm({
   const form = useForm(collectVisitFee, {
     getInput: () => ({ appointmentId: visit.id, ...fee.input }),
   });
+  // Until an item is added.
+  const isFree = visit.feePaise === 0 && fee.lines.length === 0;
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
+      {isFree && (
+        <div>
+          <FeeBadge feePaise={visit.feePaise} />
+        </div>
+      )}
       <FeeFields fee={fee} errors={form.errors} />
       <FormError state={form.state} />
-      <SubmitButton isPending={form.isPending} sticky>
-        Collect fee
-      </SubmitButton>
+      {!isFree && (
+        <SubmitButton isPending={form.isPending} sticky payments={fee.input.payments}>
+          Collect fee
+        </SubmitButton>
+      )}
     </form>
   );
 }

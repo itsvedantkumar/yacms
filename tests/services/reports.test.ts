@@ -466,7 +466,7 @@ test('the log says what was changed and why, newest first', async () => {
   await cancelBill(db, owner, { billId, reason: 'Entered twice', refundMode: 'cash' });
 
   const [refund, cancel] = (await auditTrail(db, owner, { page: 1 })).entries;
-  expect(auditSentence(refund!)).toMatch(/^Gave back ₹1,000 \(Cash\), voucher RCP\//);
+  expect(auditSentence(refund!)).toMatch(/^Refunded ₹1,000 \(Cash\), voucher RCP\//);
   expect(refund).toMatchObject({ byName: owner.name, reason: 'Entered twice' });
   expect(auditSentence(cancel!)).toBe(`Cancelled bill ${billNo} of ₹1,000`);
   expect(cancel).toMatchObject({ billId, reason: 'Entered twice' });

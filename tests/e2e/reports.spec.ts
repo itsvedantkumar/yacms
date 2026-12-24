@@ -29,7 +29,7 @@ async function openStatement(page: Page, billId: number, days = '') {
   const patientId = (await link.getAttribute('href'))!.split('/').pop();
   await page.goto(`/statement/${patientId}${days}`);
   await expect(
-    page.getByRole('article').getByRole('heading', { name: 'Patient Statement' })
+    page.getByRole('article').getByRole('heading', { name: 'Patient statement' })
   ).toBeVisible();
 }
 
@@ -284,7 +284,9 @@ test.describe('the front desk', () => {
     await expect(paper).toContainText('Now admitted');
     await expect(paper).toContainText('Pharmacy and lab on account₹550');
     await expect(paper).toContainText(`Deposits${formatINR(-2000_00)}`);
-    await expect(paper).toContainText('Total due₹0');
+    // Nothing is finished yet, so there is no total of nothing.
+    await expect(paper).not.toContainText('Total due');
+    await expect(paper).toContainText('Deposit left₹1,450');
   });
 
   test('chooses the days of a statement', async ({ page, seeded }) => {

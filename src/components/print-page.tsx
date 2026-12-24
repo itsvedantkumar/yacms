@@ -7,6 +7,33 @@ type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters' | 'm
   children: ReactNode;
 };
 
+/**
+ * First on a screen that is printed as it is, such as a report: on paper, whose it is. On
+ * the screen the menu says it.
+ */
+export function PrintHead({
+  name,
+  details = [],
+}: {
+  name: string;
+  /** Each a line of its own. Empty ones are left out. */
+  details?: (string | null | false)[];
+}) {
+  return (
+    <div className="hidden print:block">
+      <p className="font-semibold">{name}</p>
+      {details.map(
+        (detail) =>
+          detail && (
+            <p key={detail} className="text-small whitespace-pre-line text-quiet">
+              {detail}
+            </p>
+          )
+      )}
+    </div>
+  );
+}
+
 /** A print page: the paper, and around it what stays off the paper. */
 export function PrintPage({ children, ...page }: Props) {
   return (

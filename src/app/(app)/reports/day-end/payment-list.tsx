@@ -28,26 +28,24 @@ export function PaymentList({ report, isOwner }: { report: DayEnd; isOwner: bool
           {
             header: 'Receipt',
             cell: (payment) => (
-              <Link
-                href={`/payments/${payment.id}/print`}
-                className={`${linkClass} whitespace-nowrap`}
-              >
-                {payment.receiptNo}
-              </Link>
+              <div className="whitespace-nowrap">
+                <Link href={`/payments/${payment.id}/print`} className={linkClass}>
+                  {payment.receiptNo}
+                </Link>
+                {/* Not in a column of its own, so that all of it fits on A5. */}
+                <div className="text-small font-normal text-quiet">
+                  {formatClock(payment.createdAt)}
+                </div>
+              </div>
             ),
             total: 'Total',
-          },
-          {
-            header: 'Time',
-            className: 'whitespace-nowrap',
-            cell: (payment) => formatClock(payment.createdAt),
           },
           {
             header: 'Patient',
             cell: (payment) => (
               <>
                 {payment.patientName}
-                <div className="text-small">
+                <div className="text-small whitespace-nowrap">
                   <PaidFor payment={payment} />
                 </div>
               </>

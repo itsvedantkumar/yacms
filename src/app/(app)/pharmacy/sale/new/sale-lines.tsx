@@ -25,15 +25,15 @@ type Props = {
   lines: SaleLine[];
   onChange: (lines: SaleLine[]) => void;
   errors: Record<string, string>;
-  /** Moves the focus to the search box when it changes, unless it is empty. */
-  focusKey?: number;
+  /** Starts in the search box, because the patient is known already. */
+  autoFocus: boolean;
 };
 
 /**
  * Search, quantity, Enter, search again: the hands stay on the keyboard. Each medicine
  * is one line that says which batch to take from the shelf.
  */
-export function SaleLines({ lines, onChange, errors: sentErrors, focusKey }: Props) {
+export function SaleLines({ lines, onChange, errors: sentErrors, autoFocus }: Props) {
   const searchRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   // An object, so that picking the same medicine again also moves the focus.
@@ -55,9 +55,8 @@ export function SaleLines({ lines, onChange, errors: sentErrors, focusKey }: Pro
 
   const focusSearch = () => searchRef.current?.querySelector('input')?.focus();
   useEffect(() => {
-    if (focusKey === undefined || isTypingElsewhere(searchRef.current)) return;
-    focusSearch();
-  }, [focusKey]);
+    if (autoFocus && !isTypingElsewhere(searchRef.current)) focusSearch();
+  }, [autoFocus]);
   useEffect(() => {
     if (!picked) return;
     const box = listRef.current?.querySelector<HTMLInputElement>(

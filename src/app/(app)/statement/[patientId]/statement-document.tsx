@@ -14,6 +14,7 @@ import {
   MODE_LABELS,
 } from '@/components/format';
 import { billStatus } from '@/components/status-badge';
+import { WholeNumbers } from '@/components/whole-numbers';
 import { formatDays } from '@/app/(app)/reports/days';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -28,10 +29,13 @@ type Props = {
 
 /** Every bill and payment of one patient on paper, with one total due. */
 export function StatementDocument({ view, days, by }: Props) {
-  const { patient, seller, balancePaise, totalDuePaise } = view;
+  const { patient, seller, admission, balancePaise, totalDuePaise } = view;
+  // Beside a stay that is not billed yet, "Total due ₹0" reads as if nothing were to pay.
+  const hasTotal = !admission || view.billedPaise > 0 || view.paidPaise > 0;
+  const about = { patient, paper: 'Patient statement' };
   return (
-    <PaperSheet>
-      <SellerHeader seller={seller} title="Patient Statement" />
+    <PaperSheet about={about}>
+      <SellerHeader seller={seller} title="Patient statement" />
       <Facts
         facts={[
           ...patientFacts(patient),
@@ -42,16 +46,19 @@ export function StatementDocument({ view, days, by }: Props) {
       />
       <Bills bills={view.bills} />
       <Payments payments={view.payments} />
-      <Totals view={view} />
-      {view.admission && <CurrentAdmission admission={view.admission} />}
-      {totalDuePaise !== balancePaise && (
-        <p className="mt-3 font-semibold">
-          With the bills of other days, the{' '}
-          {totalDuePaise < 0 ? 'refund due' : 'total due'} is{' '}
-          {formatINR(Math.abs(totalDuePaise))}.
-        </p>
-      )}
-      <PaperFooter by={`Prepared by ${by}`} seller={seller} />
+      {/* On one sheet, so that no line of it stands alone on the next. */}
+      <div className="break-inside-avoid">
+        {hasTotal && <Totals view={view} />}
+        {admission && <CurrentAdmission admission={admission} hasTotal={hasTotal} />}
+        {totalDuePaise !== balancePaise && (
+          <p className="mt-3 font-semibold">
+            With the bills of other days, the{' '}
+            {totalDuePaise < 0 ? 'refund due' : 'total due'} is{' '}
+            {formatINR(Math.abs(totalDuePaise))}.
+          </p>
+        )}
+        <PaperFooter by={`Prepared by ${by}`} seller={seller} about={about} />
+      </div>
     </PaperSheet>
   );
 }
@@ -60,10 +67,11 @@ const HEAD = 'py-1.5 text-paper-small font-semibold';
 const NUMBER = 'pl-2 text-right whitespace-nowrap tabular-nums md:pl-3';
 const ROW = 'break-inside-avoid border-b border-paper-line align-top';
 const DETAIL = 'text-paper-small text-paper-quiet';
-/** On a phone a number breaks at a slash rather than push the amounts off the paper. */
-const RECORD_NO = 'wide:whitespace-nowrap';
 /** The padding makes it easier to tap and moves nothing. */
-const RECORD = `-my-3 py-3 underline underline-offset-2 ${RECORD_NO}`;
+const RECORD = '-my-3 py-3 whitespace-nowrap underline underline-offset-2';
+/** On a phone the amounts stand below the number: side by side there is no room for all. */
+const BILL_ROW = 'phone:grid phone:grid-cols-3';
+const BILL_CELL = 'phone:col-span-full phone:pb-0';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -82,16 +90,21 @@ function Bills({ bills }: Pick<Statement, 'bills'>) {
       {bills.length === 0 ? (
         <p>No bills in this period.</p>
       ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="border-b border-black text-left">
-              <th className={HEAD}>Bill</th>
-              <th className={`${HEAD} ${NUMBER}`}>Total</th>
-              <th className={`${HEAD} ${NUMBER}`}>Paid</th>
-              <th className={`${HEAD} ${NUMBER}`}>Balance</th>
+        // The roles are spelled out for the phone, as in `DataTable`.
+        <table role="table" className="w-full border-collapse phone:block">
+          <thead role="rowgroup" className="phone:block">
+            <tr role="row" className={`border-b border-black text-left ${BILL_ROW}`}>
+              <th role="columnheader" className={`${HEAD} ${BILL_CELL}`}>
+                Bill
+              </th>
+              {['Total', 'Paid', 'Balance'].map((label) => (
+                <th key={label} role="columnheader" className={`${HEAD} ${NUMBER}`}>
+                  {label}
+                </th>
+              ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="phone:block">
             {bills.map((bill) => (
               <BillLine key={bill.id} bill={bill} />
             ))}
@@ -105,8 +118,8 @@ function Bills({ bills }: Pick<Statement, 'bills'>) {
 function BillLine({ bill }: { bill: Bill }) {
   const struck = bill.status === 'cancelled' ? 'text-paper-quiet line-through' : '';
   return (
-    <tr className={ROW}>
-      <td className="py-1.5">
+    <tr role="row" className={`${ROW} ${BILL_ROW}`}>
+      <td role="cell" className={`py-1.5 ${BILL_CELL}`}>
         <Link href={`/bills/${bill.id}`} className={`${RECORD} ${struck}`}>
           {bill.billNo}
         </Link>
@@ -115,9 +128,15 @@ function BillLine({ bill }: { bill: Bill }) {
           {billNote(bill)}
         </div>
       </td>
-      <td className={`py-1.5 ${NUMBER} ${struck}`}>{formatINR(bill.totalPaise)}</td>
-      <td className={`py-1.5 ${NUMBER}`}>{formatINR(bill.paidPaise)}</td>
-      <td className={`py-1.5 ${NUMBER}`}>{formatINR(bill.balancePaise)}</td>
+      <td role="cell" className={`py-1.5 ${NUMBER} ${struck}`}>
+        {formatINR(bill.totalPaise)}
+      </td>
+      <td role="cell" className={`py-1.5 ${NUMBER}`}>
+        {formatINR(bill.paidPaise)}
+      </td>
+      <td role="cell" className={`py-1.5 ${NUMBER}`}>
+        {formatINR(bill.balancePaise)}
+      </td>
     </tr>
   );
 }
@@ -140,26 +159,19 @@ function Payments({ payments }: Pick<Statement, 'payments'>) {
         <thead>
           <tr className="border-b border-black text-left">
             <th className={HEAD}>Receipt</th>
-            <th className={HEAD}>For</th>
             <th className={`${HEAD} ${NUMBER}`}>Amount</th>
           </tr>
         </thead>
         <tbody>
           {payments.map((payment) => (
             <tr key={payment.id} className={ROW}>
-              <td className="py-1.5 pr-3">
+              <td className="py-1.5">
                 <Link href={`/payments/${payment.id}/print`} className={RECORD}>
                   {payment.receiptNo}
                 </Link>
                 <div className={DETAIL}>
-                  {formatDay(istDate(payment.createdAt))},{' '}
-                  {payment.kind === 'refund' && 'Refund by '}
-                  {MODE_LABELS[payment.mode]}
+                  <WholeNumbers>{paymentNote(payment)}</WholeNumbers>
                 </div>
-              </td>
-              <td className={`py-1.5 ${RECORD_NO}`}>
-                {payment.billNo ?? payment.ipNo}
-                {payment.billNo === null && <div className={DETAIL}>Deposit</div>}
               </td>
               <td className={`py-1.5 ${NUMBER}`}>{formatINR(payment.amountPaise)}</td>
             </tr>
@@ -168,6 +180,20 @@ function Payments({ payments }: Pick<Statement, 'payments'>) {
       </table>
     </Section>
   );
+}
+
+function paymentNote({
+  createdAt,
+  kind,
+  mode,
+  billNo,
+  ipNo,
+}: Statement['payments'][number]): string {
+  return [
+    formatDay(istDate(createdAt)),
+    `${kind === 'refund' ? 'Refund by ' : ''}${MODE_LABELS[mode]}`,
+    billNo === null ? `deposit for ${ipNo}` : `for ${billNo}`,
+  ].join(', ');
 }
 
 type Line = { label: string; paise: number };
@@ -194,39 +220,46 @@ const dueLine = (paise: number, due: string, over: string): Line =>
   paise < 0 ? { label: over, paise: -paise } : { label: due, paise };
 
 function Totals({ view }: { view: Statement }) {
-  const { departments, billedPaise, paidPaise, balancePaise } = view;
+  const { departments, billedPaise, paidPaise, balancePaise, admission } = view;
   return (
-    <div className="break-inside-avoid">
-      <Section title="Total">
-        <Sums
-          lines={[
-            ...departments.map(({ type, totalPaise }) => ({
-              label: BILL_TYPE_LABELS[type],
-              paise: totalPaise,
-            })),
-            ...(departments.length > 1
-              ? [{ label: 'All bills', paise: billedPaise }]
-              : []),
-            { label: 'Paid', paise: -paidPaise },
-          ]}
-          result={dueLine(balancePaise, 'Total due', 'Refund due')}
-        />
-      </Section>
-    </div>
+    <Section title={admission ? 'Total of finished bills' : 'Total'}>
+      <Sums
+        lines={[
+          ...departments.map(({ type, totalPaise }) => ({
+            label: BILL_TYPE_LABELS[type],
+            paise: totalPaise,
+          })),
+          ...(departments.length > 1 ? [{ label: 'All bills', paise: billedPaise }] : []),
+          { label: 'Paid', paise: -paidPaise },
+        ]}
+        result={
+          admission
+            ? dueLine(
+                balancePaise,
+                'Due on finished bills',
+                'Refund due on finished bills'
+              )
+            : dueLine(balancePaise, 'Total due', 'Refund due')
+        }
+      />
+    </Section>
   );
 }
 
 function CurrentAdmission({
   admission,
+  hasTotal,
 }: {
   admission: NonNullable<Statement['admission']>;
+  /** The total of the finished bills stands above. */
+  hasTotal: boolean;
 }) {
   return (
-    <div className="mt-4 break-inside-avoid border border-black px-3 pb-3 *:mt-2">
+    <div className="mt-4 border border-black px-3 pb-3 *:mt-2">
       <Section title={`Now admitted, ${admission.ipNo}`}>
         <p className={DETAIL}>
-          Since {formatDateTime(admission.admittedAt)}. Not yet billed, so not in the
-          total above.
+          Since {formatDateTime(admission.admittedAt)}. Not yet billed
+          {hasTotal && ', so not in the total above'}.
         </p>
         <Sums
           lines={[

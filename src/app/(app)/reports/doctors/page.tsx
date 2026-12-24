@@ -5,8 +5,10 @@ import { DateFilter } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Page } from '@/components/page';
 import { PrintButton } from '@/components/print-button';
+import { PrintHead } from '@/components/print-page';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
+import { getPublicClinicName } from '@/services/clinic-name';
 import { doctorWise } from '@/services/reports';
 import { daysParam, formatDays, monthDays } from '../days';
 import { backToReports, CsvLink, QuickDays } from '../report-links';
@@ -46,6 +48,7 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
         </>
       }
     >
+      <PrintHead name={await getPublicClinicName()} />
       <DataTable
         caption="Amount billed and shares by doctor"
         rows={doctors}

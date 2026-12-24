@@ -21,7 +21,7 @@ import type { HeaderActions } from './nav';
 /** At the top right of every screen, always the same; the title left of it is `Page`'s. */
 export function AppHeader({ actions }: { actions: HeaderActions }) {
   return (
-    <header data-shell="header" className="shell-bar z-20 pr-3 md:pr-gutter print:hidden">
+    <header data-shell="header" className="shell-bar z-20 pr-2 md:pr-gutter print:hidden">
       <HeaderTools actions={actions} />
     </header>
   );
@@ -52,7 +52,14 @@ export function HeaderTools({
         </StartButton>
       )}
       {primary && (
-        <StartButton href={primary.href} hasTyped={hasTyped} icon="add" variant="primary">
+        <StartButton
+          href={primary.href}
+          hasTyped={hasTyped}
+          icon="add"
+          variant="primary"
+          // Narrow and without the plus sign on a phone: the clinic's name needs the room.
+          className="max-md:px-2 max-md:*:hidden"
+        >
           {primary.label}
         </StartButton>
       )}

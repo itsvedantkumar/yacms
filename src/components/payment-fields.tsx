@@ -16,6 +16,8 @@ export type PaymentDraft = {
   amount: string | null;
   reference: string;
 };
+/** As an action gets it; `paymentSchema` reads it. */
+export type PaymentInput = PaymentDraft & { amount: string };
 const NEW_PAYMENT: PaymentDraft = { mode: 'cash', amount: null, reference: '' };
 /** The first value for `useState`: all of it in cash. */
 export const ONE_PAYMENT: PaymentDraft[] = [NEW_PAYMENT];
@@ -112,7 +114,7 @@ const sayChange = (paise: number) =>
   );
 
 /** The `payments` of the action's input, read by `z.array(paymentSchema)`. */
-export function paymentsInput(value: PaymentDraft[], duePaise: number) {
+export function paymentsInput(value: PaymentDraft[], duePaise: number): PaymentInput[] {
   const amounts = shownAmounts(value, duePaise);
   return value
     .map((row, i) => ({ ...row, amount: amounts[i]!.trim() }))

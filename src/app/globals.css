@@ -411,6 +411,23 @@
   max-height: calc(100dvh - 1.5rem);
 }
 
+/* A background that is printed also when the browser leaves out backgrounds. */
+@utility print-exact {
+  print-color-adjust: exact;
+}
+
+/* Only on paper from Safari, which alone knows this font and repeats no table head on the
+   next sheet. */
+@utility safari-paper {
+  display: none;
+
+  @media print {
+    @supports (font: -apple-system-body) {
+      display: block;
+    }
+  }
+}
+
 /* Across a cancelled bill. */
 @utility watermark {
   position: absolute;
@@ -474,6 +491,14 @@
   }
   html:has([data-sticky-button]) {
     scroll-padding-bottom: calc(var(--spacing-control) + 40px);
+  }
+  /* And for the amount above it. A field that gets the focus is shown with the hint or
+     the error below it. */
+  body:has([data-sticky-button] [data-payment-line]) {
+    padding-bottom: calc(var(--spacing-control) + 70px);
+  }
+  html:has([data-sticky-button] [data-payment-line]) {
+    scroll-padding-bottom: calc(var(--spacing-control) + 120px);
   }
 }
 

@@ -52,7 +52,7 @@ Who owns what, and how each part fails:
 - Open sittings for a doctor and date: active sittings on that weekday, doctor not away, booked count below the maximum, date from today to today + 30 days. Today's sittings stay open until midnight. Full or closed sittings are listed greyed with the reason ("Full 20/20", "Doctor away") and cannot be chosen.
 - Booking gives the next token number for that sitting and date (starts at 1; cancelled tokens are not reused). A patient cannot be booked twice in the same sitting and date.
 - Visit type is `follow_up` when the patient's latest non-cancelled appointment of type `new` with the same doctor is dated within the doctor's follow-up window before the visit date, else `new`; staff can switch it, and a follow-up booked outside the window is in the audit log. The fee follows the type. A Rs 0 follow-up still makes a bill (the token slip).
-- "Book and collect fee" (default for today) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button.
+- "Book and collect fee" (default for today) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button. A visit that costs nothing shows "No fee" and is not counted as waiting. On a phone the amount and the payment mode stand above the main button that records them.
 - OPD bill lines: the consultation, services from the OPD price list, and "Other item" (free text + amount).
 - A visit can be moved until its day (India time) is over, not later: it may have been used, and its bill would then pay for a second one. Someone who did not come gets a new visit, and the owner refunds the old bill or the desk gives a discount with a reason.
 
@@ -60,6 +60,7 @@ Who owns what, and how each part fails:
 - Admit: patient, admitting doctor, room / bed (free text), attendant name and phone. One open admission per patient. Gets an `ADM` number.
 - During the stay: add charges (IPD price-list service with quantity, or "Other item"; a service flagged "doctor fee" requires choosing the doctor); remove a charge with a reason; take deposits (each gets an `RCP` receipt); pharmacy and lab can put bills "on IPD account".
 - "Interim bill" is a printable, unnumbered running statement: charges, on-account pharmacy and lab bills, deposits, balance.
+- The final bill prints the admission number, when the stay began and ended, and the day of each charge, pharmacy bill and lab bill. The days are read from the admission: a bill line stores none. If the lines are not those of the charges, they print without a day.
 - "Discharge and make final bill" creates one `IPD` bill: a line per charge, plus one non-discountable `linked_bill` line per on-account pharmacy / lab bill (description "Pharmacy bill PH/26-27/000045", amount = that bill's total). Deposits attach to the final bill as payments; the form takes a discount and a final payment. If deposits exceed the total the bill shows "Refund due ₹X" and the owner records the refund. No charges can be added after discharge.
 - Owner cancelling a final bill reopens the admission, turns its payments back into deposits and frees the on-account bills. An on-account bill already inside a final bill cannot be cancelled on its own (`Cancel the IPD final bill first.`).
 - Room days are entered by hand as a quantity; the admission page shows "Days admitted: N" as a guide.
@@ -68,27 +69,27 @@ Who owns what, and how each part fails:
 - Medicine: name, manufacturer, HSN (default `3004`), GST rate (default 5%), Schedule H1 flag, unit word (default `tablet`), reorder level.
 - Stock comes in as a batch: batch number, expiry (month and year, stored as the last day of that month), units per pack, pack MRP, packs received, supplier. Stock is counted in units.
 - A sale line is a medicine and a quantity in units. The server picks batches earliest-expiry-first among non-expired batches with stock, splitting across batches into several bill lines when needed. Not enough stock: `Only N <unit> of <name> in stock.` Expired batches are never sold.
-- Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor or typed name).
+- Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor, or a typed name and address).
 - Pay at the counter, or put it on the IPD account (offered only when the patient is currently admitted, and then ticked already).
 - Stock adjustment (damage, count correction, expiry write-off) needs a reason and is logged. Cancelling a pharmacy bill returns its stock.
 - Pharmacy home shows "Running low" (total on hand at or below reorder level) and "Expired or expiring soon" (batches expired or expiring within 90 days, with stock).
-- Schedule H1 register: date range; columns date, bill number, patient, prescriber, medicine, batch, quantity.
+- Schedule H1 register: date range; columns date, bill number, patient, prescriber, medicine, batch, quantity. A clinic doctor is marked "at this clinic"; on paper the head has the names of the pharmacy and the clinic, their address and the drug licence number.
 
 **Lab**
 - Lab tests are price-list services with department `lab`. A lab bill is a patient plus ticked tests; pay at the counter or put on the IPD account.
 - Each lab bill has a status: `sample_pending` → `sample_taken` → `report_ready`. The lab worklist shows bills not yet `report_ready`, oldest first, with one button for the next step. No result values are stored.
 
 **Receipts and sharing**
-- `/bills/[id]/print` and `/payments/[id]/print` are print layouts (single column, 148 mm wide, no `@page` size so A4 and A5 both work) with a "Print" button calling `window.print()`.
+- `/bills/[id]/print` and `/payments/[id]/print` are print layouts (single column, 148 mm wide, no `@page` size so A4 and A5 both work) with a "Print" button calling `window.print()`. Every further sheet of a bill, interim bill or statement begins with the patient's name and ID and the bill or admission number, and the total stays with all that is below it. Safari repeats nothing from sheet to sheet, so its prints say it once more at the end.
 - A bill print shows: seller name, address, phone, GST number and drug licence number (when set), document title, bill number, date and time, patient name, patient ID, age / sex, doctor, token number (OPD), lines, discount, tax summary by rate (when taxed), round off, total, amount in words (`to-words`, locale `en-IN`), each payment with mode and date, balance, "Billed by <staff name>", the footer text from Settings.
 - "Send on WhatsApp" creates a share link and opens `https://wa.me/91<phone>?text=<message>`; message: `<clinic name>: receipt <bill no> for ₹<total>. View: <appUrl>/r/<token>`. Shown only when the patient has a phone number. "Copy link" does the same without WhatsApp.
 - A share link is 32 random bytes (base64url); only its SHA-256 is stored; it expires after 30 days. `/r/<token>` shows that one bill's print layout without login, with `Cache-Control: private, no-store`. Unknown token: 404. Expired: a page saying `This link has expired. Please ask the clinic for a fresh copy.`
 
 **Statement and reports**
-- Patient statement (`/statement/[patientId]`, optional date range, printable): every bill (date, number, department, total, paid, balance, status), every payment and refund, totals by department, total due. Cancelled bills are shown struck through and left out of totals. `linked_bill` lines are left out of the IPD department total so nothing is counted twice. A current admission is shown in its own box: running charges, deposits, not yet billed.
+- Patient statement (`/statement/[patientId]`, optional date range, printable): every bill (date, number, department, total, paid, balance, status), every payment and refund, totals by department, total due. Cancelled bills are shown struck through and left out of totals. `linked_bill` lines are left out of the IPD department total so nothing is counted twice. A current admission is shown in its own box: running charges, deposits, not yet billed. Beside it the total is headed "Total of finished bills", and left out while there are none.
 - Balance due for a patient = sum of `total − paid` over issued bills that are not on an IPD account.
 - Pending payments (`/dues`): issued bills with a balance, oldest first.
-- Day-end collection (`/reports/day-end`, date defaults to today): per staff member and mode, payments minus refunds; totals; bills made and their value per department; discounts given; cancelled bills. A non-owner sees only their own row ("My collection today").
+- Day-end collection (`/reports/day-end`, date defaults to today): per staff member and mode, payments minus refunds; totals; bills made and their value per department (that of IPD is without the pharmacy and lab bills in the final bills, and says so); discounts given; cancelled bills. A non-owner sees only their own row ("My collection today").
 - Doctor-wise (`/reports/doctors`, date range): per doctor, count and amount of bill lines carrying that doctor on issued bills, doctor's share `Math.round(amount × share_bp / 10000)` using the share stored on the line at billing time, and the clinic's share.
 - Day-end, doctor-wise and dues each have a "Download CSV" link. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'`.
 - Audit log (`/reports/audit`, owner), newest first, 50 a page: logins, failed logins, user changes, settings changes, changed patient details (which ones, not what they say), cancellations, moved visits (old and new date, bill number), follow-ups that no new visit allows, refunds, added and changed medicines (Schedule H1 mark, GST rate and "no longer sold" with the old and new value), stock received (batch, units, MRP), stock adjustments, charge removals, share links. An entry leads to the page of its record.
@@ -104,7 +105,7 @@ Who owns what, and how each part fails:
 - A banner `Demo. Do not enter real patient details.` shows on every screen when env `DEMO_BANNER=1`. In the public demo (`DEMO_PUBLIC=1` as well) it reads `Public demo. Everything here is made up and erased every night.`
 
 **Look and wording **
-- Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New OPD visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
+- Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
 - Light theme only, system font stack, 17 px base text, controls at least 44 px tall, one primary button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Unpaid, Cancelled, On IPD account), never colour alone.
 - Every list has an empty state that says what to do next; every section has `loading.tsx` and `error.tsx` (`Something went wrong. Nothing was saved. Please try again.`).
 
@@ -198,7 +199,7 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 |---|---|---|
 | All | `/login`, `/choose-password`, `/change-password` | Sign in; replace a temporary password; change password |
 | All | `/` | Home for the signed-in role: search box, big buttons for that desk's jobs, today's numbers |
-| Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, visits, bills, admissions, buttons: New OPD visit, Admit, Statement), edit |
+| Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, visits, bills, admissions, buttons: New visit, Admit, Statement), edit |
 | Front desk | `/opd`, `/opd/new` | Today's OPD by doctor and sitting with tokens and fee status, date picker, "Doctor away"; new visit (patient, doctor, sitting, visit type, extra items, payment) |
 | Front desk | `/opd/[id]/move` | Move a booked visit, until its day is over, to another open sitting of the same doctor; the bill moves along |
 | Front desk | `/opd/sittings/[id]/print` | A sitting's list on paper: token, name, age and fee status |

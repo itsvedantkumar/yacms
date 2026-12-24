@@ -15,7 +15,10 @@ export function AccountBills({ bills }: { bills: AdmissionView['accountBills'] }
         rowHref={(bill) => `/bills/${bill.id}`}
         empty={null}
         columns={[
-          { header: 'Bill', cell: (bill) => bill.billNo },
+          {
+            header: 'Bill',
+            cell: (bill) => <span className="whitespace-nowrap">{bill.billNo}</span>,
+          },
           { header: 'Type', cell: (bill) => BILL_TYPE_LABELS[bill.type] },
           { header: 'Date', cell: (bill) => formatDateTime(bill.createdAt) },
           {
@@ -41,7 +44,12 @@ export function Payments({ payments }: { payments: AdmissionView['payments'] }) 
         rowHref={(payment) => `/payments/${payment.id}/print`}
         empty={null}
         columns={[
-          { header: 'Receipt', cell: (payment) => payment.receiptNo },
+          {
+            header: 'Receipt',
+            cell: (payment) => (
+              <span className="whitespace-nowrap">{payment.receiptNo}</span>
+            ),
+          },
           {
             header: 'Mode',
             cell: ({ kind, mode }) =>

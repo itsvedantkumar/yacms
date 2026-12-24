@@ -1,5 +1,6 @@
 import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
+import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
@@ -7,7 +8,7 @@ import { formatINR } from '@/domain/money';
 import type { OpdDoctor, Visit } from '@/services/appointments';
 import { countBooked, patientsAre } from './booked';
 import { opdHref } from './opd-href';
-import { PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
+import { FeeBadge, PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
 
 type Props = {
   doctor: OpdDoctor;
@@ -45,9 +46,7 @@ export function DoctorDay({ doctor, date, isPast, visitId }: Props) {
               {taken > 0 && (
                 <LinkButton
                   href={`/opd/sittings/${sitting.id}/print?date=${date}`}
-                  variant="quiet"
                   icon="print"
-                  className="-mr-3"
                 >
                   Print list
                 </LinkButton>
@@ -90,7 +89,7 @@ function VisitTable({
       rowHref={hrefOf}
       isCurrent={(visit) => visit.id === visitId}
       isStruck={(visit) => visit.status === 'cancelled'}
-      empty={<p className="text-quiet">No visits booked.</p>}
+      empty={<EmptyState title="No visits booked" />}
       columns={[
         {
           header: 'Token',
@@ -155,7 +154,11 @@ function VisitTable({
   );
 }
 
-function VisitStatus({ visit: { status, bill, cancelReason } }: { visit: Visit }) {
+function VisitStatus({
+  visit: { status, bill, cancelReason, feePaise },
+}: {
+  visit: Visit;
+}) {
   if (status === 'cancelled') {
     return (
       <>
@@ -168,5 +171,5 @@ function VisitStatus({ visit: { status, bill, cancelReason } }: { visit: Visit }
     );
   }
   if (bill) return <BillStatusBadge bill={bill} />;
-  return <StatusBadge tone="warn">Fee not collected</StatusBadge>;
+  return <FeeBadge feePaise={feePaise} />;
 }

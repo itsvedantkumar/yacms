@@ -9,7 +9,7 @@ export function PaymentDocument({ view }: { view: PaymentView }) {
   const isRefund = payment.kind === 'refund';
   return (
     <PaperSheet>
-      <SellerHeader seller={seller} title={isRefund ? 'Refund Voucher' : 'Receipt'} />
+      <SellerHeader seller={seller} title={isRefund ? 'Refund voucher' : 'Receipt'} />
       <Facts
         facts={[
           { label: isRefund ? 'Voucher no.' : 'Receipt no.', value: payment.receiptNo },

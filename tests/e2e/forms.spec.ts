@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test, USERS } from './fixtures';
+import { istDate } from '../../src/domain/dates';
+import { expectAccessible } from './checks';
+import { expect, patientIsChecked, test, USERS } from './fixtures';
 import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
@@ -204,6 +206,20 @@ test('the choices of sex are equally wide and side by side on a small phone', as
   await expectOneRow(page.getByRole('dialog').getByRole('radiogroup', { name: 'Sex' }));
 });
 
+/** Nothing lies over the field with the focus. */
+const expectFocusInView = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => {
+        const field = document.activeElement!;
+        const { top, bottom, left } = field.getBoundingClientRect();
+        return [top + 1, bottom - 1].every((y) =>
+          field.contains(document.elementFromPoint(left + 9, y))
+        );
+      })
+    )
+    .toBe(true);
+
 test('the fixed main button never covers the field with the focus', async ({
   openAs,
 }) => {
@@ -212,19 +228,110 @@ test('the fixed main button never covers the field with the focus', async ({
   await page.getByLabel('Clinic name').focus();
   for (let i = 0; i < 9; i++) {
     await page.keyboard.press('Tab');
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const field = document.activeElement!;
-          const { top, bottom, left } = field.getBoundingClientRect();
-          return [top, bottom].every((y) =>
-            field.contains(
-              document.elementFromPoint(left + 9, (y + (top + bottom) / 2) / 2)
-            )
-          );
-        })
-      )
-      .toBe(true);
+    await expectFocusInView(page);
+  }
+});
+
+test('on a phone the amount and mode stand above the button that records them', async ({
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  const page = await openAs('owner');
+  await page.setViewportSize({ width: 393, height: 852 });
+  const bar = page.locator('[data-sticky-button]');
+  const button = bar.getByRole('button');
+  const amount = page.getByLabel('Amount received');
+  const expectLine = async (paid: string, modes: string) => {
+    await expect(button).toHaveAccessibleDescription(`Payment: ${paid}, ${modes}`);
+    for (const text of [paid, modes]) {
+      await expect(bar.getByText(text, { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+  };
+
+  await page.goto('/opd/new');
+  await expect(button).toHaveText('Book and collect fee');
+  await expect(bar).not.toContainText('₹');
+  await page.getByRole('button', { name: 'Register new patient' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Register new patient' });
+  await dialog.getByLabel('Name').fill(unique('Shown'));
+  await dialog.getByText('Female', { exact: true }).click();
+  await dialog.getByLabel('Age in years').fill('34');
+  await dialog.getByRole('button', { name: 'Register patient' }).click();
+  const doctors = page.getByRole('combobox', { name: 'Doctor' });
+  const doctor = doctors.locator('option', { hasText: 'Dr Test Two' });
+  await doctors.selectOption(await doctor.getAttribute('value'));
+  // The boxes for them are still below the screen.
+  await expect(amount).not.toBeInViewport();
+  await expectLine('₹500', 'Cash');
+  await page.getByRole('radio', { name: 'UPI' }).check();
+  await amount.fill('200');
+  await expectLine('₹200', 'UPI');
+  await page.getByRole('button', { name: 'Split the payment' }).click();
+  await expectLine('₹500', 'UPI ₹200, Cash ₹300');
+  await expectAccessible(page);
+  // The line makes the bar taller, and the page leaves room for all of it.
+  await page.getByLabel('Reference number').focus();
+  await expectFocusInView(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(bar.getByText('UPI ₹200, Cash ₹300', { exact: true })).toBeHidden();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.getByLabel('Date').selectOption(istDate(new Date(Date.now() + 86_400_000)));
+  await expect(button).toHaveText('Book only');
+  await expect(bar).not.toContainText('₹');
+  await button.click();
+  await page.getByRole('link', { name: 'Collect fee' }).click();
+  await expect(button).toHaveText('Collect fee');
+  await expectLine('₹500', 'Cash');
+
+  await page.goto('/opd/bill/new');
+  await page.getByRole('checkbox', { name: 'ECG' }).check();
+  await expectLine('₹300', 'Cash');
+  await page.goto('/lab/bill/new');
+  await page.getByRole('checkbox', { name: 'Urine routine' }).check();
+  await expectLine('₹120', 'Cash');
+  await page.goto('/pharmacy/sale/new');
+  await page.getByRole('combobox', { name: 'Medicine' }).fill('Paracetamol 500');
+  await page.getByRole('option', { name: 'Paracetamol 500' }).click();
+  await expect(bar).not.toContainText('Cash');
+  await page.getByLabel('Quantity of Paracetamol 500').fill('10');
+  await expectLine('₹100', 'Cash');
+});
+
+test('after the patient comes the next field, not the button that removes them', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  const patient = page.getByRole('combobox', { name: 'Patient' });
+  // A list on a phone, else the first of the cards.
+  const doctor = page
+    .getByRole('combobox', { name: 'Doctor' })
+    .or(page.getByRole('radio', { name: /^Dr / }))
+    .filter({ visible: true })
+    .first();
+  for (const [path, next] of [
+    ['/opd/new', doctor],
+    ['/opd/bill/new', page.getByRole('checkbox').first()],
+    ['/ipd/new', page.getByLabel('Doctor', { exact: true })],
+  ] as const) {
+    const name = unique('Next');
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Register new patient' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Register new patient' });
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByText('Female', { exact: true }).click();
+    await dialog.getByLabel('Age in years').fill('34');
+    await dialog.getByLabel('Age in years').press('Enter');
+    await expect(page.getByRole('group', { name: 'Patient' })).toContainText(name);
+    await expect(next, path).toBeFocused();
+
+    await page.getByRole('button', { name: 'Change' }).click();
+    await expect(patient).toBeFocused();
+    await patient.fill(name);
+    await page.getByRole('option', { name }).click();
+    await expect(next, path).toBeFocused();
+    await patientIsChecked(page);
   }
 });
 

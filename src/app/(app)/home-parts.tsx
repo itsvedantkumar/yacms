@@ -114,12 +114,14 @@ function Places({ doctor }: { doctor: OpdDoctor }) {
   return `${booked} of ${limit}`;
 }
 
-/** The number of booked visits, and those of them without a bill. */
+/** The number of booked visits, and those of them whose fee is still to be collected. */
 export function visitsOf(doctors: OpdDoctor[]) {
   const sittings = doctors.flatMap((doctor) => doctor.sittings);
   const unpaid = sittings
     .flatMap(({ visits }) => visits)
-    .filter(({ status, bill }) => status === 'booked' && bill === null);
+    .filter(
+      ({ status, bill, feePaise }) => status === 'booked' && bill === null && feePaise > 0
+    );
   return { booked: countBooked(sittings), unpaid };
 }
 

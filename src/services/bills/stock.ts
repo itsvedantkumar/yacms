@@ -45,7 +45,7 @@ export async function takeStock(
     }
     if (medicine.scheduleH1 && !hasPrescriber) {
       throw new ValidationError(
-        `${medicine.name} is a Schedule H1 medicine. Choose or type the doctor who prescribed it.`,
+        `${medicine.name} is a Schedule H1 medicine. Choose the doctor who prescribed it, or type the name and address.`,
         'prescriberName'
       );
     }

@@ -123,7 +123,7 @@ function Jobs({
   const jobs = [
     can(actor, 'appointment.manage') && {
       href: `/opd/new?patient=${patientId}`,
-      label: 'New OPD visit',
+      label: 'New visit',
     },
     can(actor, 'admission.manage') &&
       (stay

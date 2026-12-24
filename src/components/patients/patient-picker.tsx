@@ -16,16 +16,41 @@ type Props = {
   autoFocus?: boolean;
 };
 
+/** The first field that can be used below this part of a form; of radio buttons, the chosen one. */
+function fieldAfter(part: HTMLElement): HTMLElement | undefined {
+  const fields = part
+    .closest('form')!
+    .querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input, select, textarea'
+    );
+  const after = [...fields].filter(
+    (field) =>
+      part.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      !field.disabled &&
+      // Some choices are cards on a laptop and a list on a phone; one of the two is hidden.
+      field.getClientRects().length > 0
+  );
+  const next = after[0];
+  if (next?.type !== 'radio') return next;
+  const chosen = after.find(
+    (field) => field.name === next.name && (field as HTMLInputElement).checked
+  );
+  return chosen ?? next;
+}
+
 /** Finds a patient, or registers a new one without leaving the screen. */
 export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
   const [typed, setTyped] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
-  // The box and the "Change" button replace each other; the focus moves along.
+  // The box and the patient replace each other, and the focus moves along: to the next
+  // field, not to "Change", where Enter would take the patient out again.
   const [wasChanged, setWasChanged] = useState(false);
+  const chosenRef = useRef<HTMLDivElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (value && wasChanged) changeRef.current?.focus();
+    if (!value || !wasChanged) return;
+    (fieldAfter(chosenRef.current!) ?? changeRef.current!).focus();
   }, [value, wasChanged]);
 
   function change(patient: PatientHit | null) {
@@ -37,7 +62,7 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
 
   if (value) {
     return (
-      <div role="group" aria-label="Patient">
+      <div ref={chosenRef} role="group" aria-label="Patient">
         <p className="mb-1.5 text-small font-medium">Patient</p>
         <div className="flex items-center justify-between gap-3">
           <PatientLines patient={value} />
