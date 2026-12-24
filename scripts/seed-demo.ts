@@ -2,11 +2,10 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { getDb } from '@/db/client';
 import { isPublicDemo } from '@/domain/demo';
-import { resetDemo } from './demo/reset';
-import { seedDemo } from './demo/seed';
+import { resetDemo, seedDemo } from './demo/seed';
 
 // Runs in every Vercel build, so anything but an unused demo clinic is left alone. Only the
-// public demo (`DEMO_PUBLIC=1`) is erased first, and `resetDemo` refuses a real clinic.
+// public demo (`DEMO_PUBLIC=1`) is erased and made again, and that refuses a real clinic.
 const { DEMO_BANNER, DEMO_PW_OWNER, DEMO_PW_FRONTDESK, DEMO_PW_PHARMACY, DEMO_PW_LAB } =
   process.env;
 const isDemo = DEMO_BANNER === '1';
@@ -14,11 +13,7 @@ const isDemo = DEMO_BANNER === '1';
 if (isDemo && DEMO_PW_OWNER && DEMO_PW_FRONTDESK && DEMO_PW_PHARMACY && DEMO_PW_LAB) {
   const db = await getDb();
   try {
-    if (isPublicDemo()) {
-      await resetDemo(db);
-      console.log('seed-demo: erased the public demo');
-    }
-    const made = await seedDemo(db, {
+    const made = await (isPublicDemo() ? resetDemo : seedDemo)(db, {
       owner: DEMO_PW_OWNER,
       front_desk: DEMO_PW_FRONTDESK,
       pharmacy: DEMO_PW_PHARMACY,

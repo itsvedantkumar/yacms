@@ -29,8 +29,8 @@ import {
   setRole,
 } from '@/services/users';
 import { clinicConfig } from '../../clinic.config';
-import { resetDemo } from '../../scripts/demo/reset';
-import { seedDemo } from '../../scripts/demo/seed';
+import { eraseDemo } from '../../scripts/demo/reset';
+import { resetDemo } from '../../scripts/demo/seed';
 import { STAFF } from '../../scripts/demo/week';
 import { createTestDb, type TestDb } from '../helpers/db';
 import { makePatient, makeUser } from '../helpers/fixtures';
@@ -219,9 +219,14 @@ test('accounts and clinic details cannot be changed in the public demo', async (
 
 // Erasing it at every build
 
-const passwords = { owner: PASSWORD, front_desk: PASSWORD, pharmacy: PASSWORD };
+const passwords = {
+  owner: PASSWORD,
+  front_desk: PASSWORD,
+  pharmacy: PASSWORD,
+  lab: PASSWORD,
+};
 
-test('a reset empties the demo, and the seed fills it again', async () => {
+test('a reset erases what visitors left and makes the demo again', async () => {
   const actor = await actorOf('front_desk');
   await makePatient(db, { name: 'Rude Word', createdBy: actor.id });
   await enter('owner');
@@ -232,29 +237,49 @@ test('a reset empties the demo, and the seed fills it again', async () => {
     receiptFooter: 'Rude footer',
   });
 
-  await resetDemo(db);
-  for (const table of [users, sessions, loginAttempts, patients, auditLog]) {
-    expect(await db.$count(table)).toBe(0);
-  }
-  const { clinicName, pharmacyName, uhidPrefix } = clinicConfig;
-  expect(await db.select().from(clinicSettings)).toMatchObject([
-    {
-      ...{ clinicName, pharmacyName, uhidPrefix, address: '', receiptFooter: '' },
-      clinicGstin: null,
-    },
-  ]);
-
-  // Every build does both, on what the one before it left.
   const now = new Date();
-  const first = await seedDemo(db, { ...passwords, lab: PASSWORD }, now);
-  expect(first!.patients).toBeGreaterThan(25);
+  const first = await resetDemo(db, passwords, now);
+  expect(first.patients).toBeGreaterThan(25);
+  expect(await db.$count(patients)).toBe(first.patients);
+  for (const table of [sessions, loginAttempts]) expect(await db.$count(table)).toBe(0);
+  const { clinicName, pharmacyName, uhidPrefix } = clinicConfig;
+  const [settings] = await db.select().from(clinicSettings);
+  expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix });
+  expect(JSON.stringify(settings)).not.toMatch(/Rude|27AAPFU0939F1ZV/);
+
+  // The next build does it again, on what this one left.
   await createPatient(db, await actorOf('front_desk'), {
     ...{ name: 'Rude Word', sex: 'other', birth: { years: 30 } },
   });
-  await resetDemo(db);
-  expect(await seedDemo(db, { ...passwords, lab: PASSWORD }, now)).toEqual(first);
+  expect(await resetDemo(db, passwords, now)).toEqual(first);
   expect(await db.$count(patients, eq(patients.name, 'Rude Word'))).toBe(0);
   for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();
+}, 120_000);
+
+// Visitors would find a demo without logins otherwise, for as long as a build takes.
+test('the old demo stays until the whole new one is there', async () => {
+  const actor = await actorOf('front_desk');
+  await makePatient(db, { name: 'From yesterday', createdBy: actor.id });
+  const expectOldDemo = async () => {
+    expect(await db.select({ name: patients.name }).from(patients)).toEqual([
+      { name: 'From yesterday' },
+    ]);
+    for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();
+  };
+
+  await expect(resetDemo(db, { ...passwords, lab: 'short' })).rejects.toThrow('Password');
+  await expectOldDemo();
+
+  // Now it fails half way through the copy, after the new people are in.
+  await db.execute(
+    "alter table patients add constraint only_old check (name = 'From yesterday')"
+  );
+  try {
+    await expect(resetDemo(db, passwords)).rejects.toThrow('Failed query');
+  } finally {
+    await db.execute('alter table patients drop constraint only_old');
+  }
+  await expectOldDemo();
 }, 120_000);
 
 test.each([
@@ -270,7 +295,7 @@ test.each([
   await db.update(clinicSettings).set({ clinicName: 'Asha Clinic' });
   const count = await db.$count(users);
 
-  await expect(resetDemo(db)).rejects.toThrow('logins of a real clinic');
+  await expect(db.transaction(eraseDemo)).rejects.toThrow('logins of a real clinic');
   expect(await db.$count(users)).toBe(count);
   expect(await db.$count(patients)).toBe(1);
   const [settings] = await db.select().from(clinicSettings);
@@ -282,7 +307,7 @@ test.each([
   { DEMO_PUBLIC: '1', DEMO_BANNER: '' },
 ])('with %o nothing is erased', async (env) => {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-  await expect(resetDemo(db)).rejects.toThrow('must both be 1');
+  await expect(db.transaction(eraseDemo)).rejects.toThrow('must both be 1');
   expect(await db.$count(users)).toBe(4);
 });
 
