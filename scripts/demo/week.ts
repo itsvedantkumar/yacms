@@ -3,7 +3,7 @@ import type { Actor, Role } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { clinicSettings } from '@/db/schema';
 import { istDate, istDayRange } from '@/domain/dates';
-import { DEMO_USERNAMES } from '@/domain/demo';
+import { DEMO_STAFF } from '@/domain/demo';
 import {
   addCharge,
   admitPatient,
@@ -53,17 +53,6 @@ const DAY = 24 * HOUR;
 const PAST_DAYS = 7;
 /** Years of age. */
 const CHILD_UNTIL = 13;
-
-/**
- * `resetDemo` knows the public demo by these. After a change here it refuses to erase what
- * the older version made, until that database is emptied by hand.
- */
-export const STAFF = {
-  owner: { username: DEMO_USERNAMES.owner, fullName: 'Omkar Example' },
-  front_desk: { username: DEMO_USERNAMES.front_desk, fullName: 'Meera Example' },
-  pharmacy: { username: DEMO_USERNAMES.pharmacy, fullName: 'Farah Example' },
-  lab: { username: DEMO_USERNAMES.lab, fullName: 'Lalit Example' },
-} as const satisfies Record<Role, { username: string; fullName: string }>;
 
 /** What becomes of a visit. `later` leaves the fee to be collected. */
 type Outcome =
@@ -384,7 +373,7 @@ type OpenDoctor = { id: number; sittings: { id: number; weekday: number }[] };
 /** Staff, doctors, price lists and stock. */
 async function openClinic(db: Db, passwords: Record<Role, string>, today: string) {
   const makeStaff = async (role: Role): Promise<Actor> => {
-    const user = { ...STAFF[role], role, password: passwords[role] };
+    const user = { ...DEMO_STAFF[role], role, password: passwords[role] };
     const id = await insertUser(db, null, { ...user, mustChangePassword: false });
     return { id, role, name: user.fullName };
   };

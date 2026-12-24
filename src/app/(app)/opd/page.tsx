@@ -103,7 +103,12 @@ export default async function OpdPage({ searchParams }: Props) {
           date={date}
           isPast={date < today}
         />
-        <DoctorDay doctor={doctor} date={date} visitId={visit?.id} />
+        <DoctorDay
+          doctor={doctor}
+          date={date}
+          isPast={date < today}
+          visitId={visit?.id}
+        />
       </Split>
     </Page>
   );

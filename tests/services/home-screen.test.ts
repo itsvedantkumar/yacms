@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { FrontDeskHome, LabHome, PharmacyHome } from '@/app/(app)/desk-homes';
@@ -7,6 +8,7 @@ import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { doctorLeaves } from '@/db/schema';
 import { istDate } from '@/domain/dates';
+import { createBill } from '@/services/bills';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -15,6 +17,7 @@ import {
   makeDoctor,
   makeMedicine,
   makePatient,
+  makeService,
   makeSitting,
 } from '../helpers/fixtures';
 
@@ -100,6 +103,25 @@ test('doctors show their free places, and each visit without a bill leads to its
   expect(rowWith(html, 'Ravi Cancelled')).toEqual([]);
 
   expect(await htmlOf(OwnerHome, owner)).not.toContain('Getting started');
+});
+
+test('the owner sees the sum and number of all unpaid bills, and the five oldest', async () => {
+  const { id: serviceId } = await makeService(db, { pricePaise: 10_000 });
+  for (let i = 1; i <= 7; i++) {
+    const { id: patientId } = await makePatient(db, {
+      ...{ name: `Debtor ${i}`, createdBy: desk.id },
+    });
+    await createBill(db, desk, {
+      ...{ requestId: randomUUID(), type: 'opd', patientId, discountPaise: 0 },
+      lines: [{ kind: 'service', serviceId, qty: i }],
+      payments: [],
+    });
+  }
+  const html = await htmlOf(OwnerHome, owner);
+  expect(rowWith(html, 'Debtor')).toHaveLength(5);
+  expect(rowWith(html, 'Debtor 5')).toHaveLength(1);
+  expect(html).toContain('7 bills');
+  expect(html).toContain('₹2,800');
 });
 
 test('a list with a full screen of its own shows five rows', async () => {

@@ -1,5 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import {
+  expect,
+  expectNoSidewaysScroll,
+  main,
+  startAgain,
+  startFor,
+  test,
+} from './fixtures';
 
 test.use({ role: 'pharmacy' });
 
@@ -122,6 +129,60 @@ test('a sale needs no mouse', async ({ page, unique }) => {
   }).toPass({ intervals: [0] });
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: /^Bill PH\// })).toBeVisible();
+});
+
+test('"New sale" in the header leaves nothing of the customer before', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  const [before, next] = [unique('Before'), unique('Next')];
+  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const expectEmpty = async () => {
+    await expect(patientBox).toBeFocused();
+    await expect(patientBox).toHaveValue('');
+    await expect(page.getByText(before)).toHaveCount(0);
+    await expect(page.getByLabel(/^Quantity of/)).toHaveCount(0);
+    await expect(page.getByLabel('Amount received')).toHaveCount(0);
+    await expect(page.getByLabel('Discount (₹)')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Make bill', exact: true })
+    ).toBeVisible();
+  };
+  await page.goto('/pharmacy/sale/new');
+  await registerPatient(page, before);
+
+  // The patient is in the address, and is not in the next one.
+  await startFor(page, before, 'New sale');
+  await addLine(page, 'Paracetamol 500', '20');
+  await page.getByRole('button', { name: 'Add discount' }).click();
+  await page.getByLabel('Discount (₹)').fill('30');
+  await page.getByLabel('Reason for discount').fill('Regular');
+  await page.getByLabel('Amount received').fill('111');
+  await startAgain(page, 'New sale');
+  await expectEmpty();
+
+  // The patient was found by hand, so the address says nothing.
+  await patientBox.fill(before);
+  await page.getByRole('option', { name: before }).click();
+  await addLine(page, 'Paracetamol 500', '20');
+  await startAgain(page, 'New sale');
+  await expectEmpty();
+
+  // Nothing typed yet, so there is nothing to ask.
+  await startFor(page, before, 'New sale');
+  const header = page.getByRole('banner');
+  await header.getByRole('link', { name: 'New sale' }).click();
+  await expectEmpty();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await registerPatient(page, next);
+  await addLine(page, 'Paracetamol 500', '10');
+  await page.getByRole('button', { name: 'Make bill for ₹100' }).click();
+  await expect(page.getByRole('heading', { name: /^Bill PH\// })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: next })).toBeVisible();
+  await expect(main(page)).not.toContainText(before);
+  await expect(main(page)).not.toContainText('Regular');
 });
 
 test('the total is right across batches with different prices', async ({

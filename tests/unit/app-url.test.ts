@@ -34,3 +34,38 @@ test.each([
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   expect(appUrl()).toBe(expected);
 });
+
+test.each([
+  'http://clinic.example',
+  'HTTP://clinic.example',
+  'clinic.example',
+  'https://clinic.example',
+])('on the internet %s counts as https', (typed) => {
+  vi.stubEnv('APP_URL', typed);
+  expect(appUrl()).toBe('https://clinic.example');
+});
+
+test.each([
+  ['http://203.0.113.5', 'https://203.0.113.5'],
+  ['http://10.example.com', 'https://10.example.com'],
+  ['http://localhost.example.com', 'https://localhost.example.com'],
+  ['http://172.32.0.1:3000', 'https://172.32.0.1:3000'],
+])('%s only looks like the own network', (typed, expected) => {
+  vi.stubEnv('APP_URL', typed);
+  expect(appUrl()).toBe(expected);
+});
+
+// With https forced on them nobody could sign in there.
+test.each([
+  'http://localhost:3000',
+  'http://localhost:3000/',
+  'http://127.0.0.1:3210',
+  'http://clinic-pc:3000',
+  'http://clinic-pc.local',
+  'http://192.168.1.5:3000',
+  'http://10.0.0.7',
+  'http://172.16.0.1',
+])('%s stays as it is', (typed) => {
+  vi.stubEnv('APP_URL', typed);
+  expect(appUrl()).toBe(typed);
+});

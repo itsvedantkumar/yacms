@@ -9,7 +9,7 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `clinic_settings`   | One row: clinic and pharmacy details, GST numbers, licence number, patient ID letters, receipt footer     |
 | `users`             | Staff logins: username, name, role, password hash, active or not                                          |
 | `sessions`          | Signed-in browsers (only a hash of the cookie is stored)                                                  |
-| `login_attempts`    | Sign-in tries, used to lock out repeated wrong passwords                                                  |
+| `login_attempts`    | Sign-in tries, used to lock out repeated wrong passwords; `device_hash` tells browsers apart (hash only)  |
 | `audit_log`         | Who did what: sign-ins, staff and settings changes, cancellations, refunds, stock corrections and similar |
 | `doctors`           | Name, speciality, fees, follow-up days, share percentage                                                  |
 | `doctor_sittings`   | Weekly OPD sessions: weekday, times, patient limit                                                        |

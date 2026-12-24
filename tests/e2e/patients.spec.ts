@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, startAgain, test } from './fixtures';
 import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
@@ -139,6 +139,76 @@ test('someone who is not found is registered with the name searched for', async 
   await page.getByRole('link', { name: 'Register new patient' }).click();
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
   await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
+});
+
+test('"Register" in the header leaves nothing of the patient before', async ({
+  page,
+  unique,
+}) => {
+  const searched = unique('Searched');
+  const name = page.getByLabel('Name', { exact: true });
+  await page.goto(`/patients/new?q=${encodeURIComponent(searched)}`);
+  await expect(name).toHaveValue(searched);
+  await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
+  await page.getByRole('banner').getByRole('link', { name: 'Register' }).click();
+  await expect(name).toHaveValue('');
+  await expect(name).toBeFocused();
+
+  await fill(page, { name: searched, phone: randomPhone() });
+  await startAgain(page, 'Register');
+  await expect(name).toHaveValue('');
+  await expect(page.getByLabel('Age in years')).toHaveValue('');
+  await expect(page.getByLabel('Phone number')).toHaveValue('');
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+});
+
+/** As a link, or Back past a few pages, would do it: without loading the page again. */
+async function goInApp(page: Page, path: string) {
+  await page.evaluate((to) => {
+    // Next.js puts it there for tools, without a type.
+    const { next } = window as unknown as { next: { router: { push: typeof open } } };
+    next.router.push(to);
+  }, path);
+}
+
+test('a form that starts with someone from the address starts again for another', async ({
+  openAs,
+}) => {
+  test.slow();
+  const page = await openAs('owner');
+  const idOf = async (list: string, name: string) => {
+    await page.goto(list);
+    const link = main(page).getByRole('link', { name }).first();
+    return (await link.getAttribute('href'))!.split('/').pop()!;
+  };
+  const [asha, ravi] = [
+    { name: 'Asha Example', id: await idOf('/patients?q=9800000001', 'Asha Example') },
+    { name: 'Ravi Sample', id: await idOf('/patients?q=9800000002', 'Ravi Sample') },
+  ];
+  const chosen = page.getByRole('group', { name: 'Patient' });
+  for (const path of [
+    '/opd/new',
+    '/opd/bill/new',
+    '/ipd/new',
+    '/pharmacy/sale/new',
+    '/lab/bill/new',
+  ]) {
+    await page.goto(`${path}?patient=${asha.id}`);
+    await expect(chosen).toContainText(asha.name);
+    await goInApp(page, `${path}?patient=${ravi.id}`);
+    await expect(chosen).toContainText(ravi.name);
+    await expect(main(page)).not.toContainText(asha.name);
+  }
+
+  const [first, second] = ['Paracetamol 500', 'Cough syrup'];
+  const stockIn = async (name: string) =>
+    `/pharmacy/stock-in?medicine=${await idOf('/pharmacy/medicines', name)}`;
+  const [one, two] = [await stockIn(first), await stockIn(second)];
+  await page.goto(one);
+  await expect(page.getByRole('group', { name: first })).toBeVisible();
+  await goInApp(page, two);
+  await expect(page.getByRole('group', { name: second })).toBeVisible();
+  await expect(page.getByRole('group', { name: first })).toHaveCount(0);
 });
 
 test('only the age of a small child is asked in months', async ({ page, unique }) => {

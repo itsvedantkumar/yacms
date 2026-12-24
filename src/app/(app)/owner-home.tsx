@@ -14,18 +14,20 @@ import {
   collectedToday,
   collectionByDay,
 } from '@/services/home-numbers';
-import { dues } from '@/services/patient-history';
-import { DoctorsToday, type Home, ShortList, visitsOf } from './home-parts';
+import { dues, duesTotal } from '@/services/patient-history';
+import { DoctorsToday, type Home, SHORT, ShortList, visitsOf } from './home-parts';
 
 export const OwnerHome: Home = async ({ db, actor }) => {
-  const [collected, days, departments, unpaid, doctors, admitted] = await Promise.all([
-    collectedToday(db, actor),
-    collectionByDay(db, actor, 7),
-    collectedByType(db, actor),
-    dues(db, actor),
-    listOpd(db, actor, { date: istDate() }),
-    admittedNow(db, actor),
-  ]);
+  const [collected, days, departments, due, oldest, doctors, admitted] =
+    await Promise.all([
+      collectedToday(db, actor),
+      collectionByDay(db, actor, 7),
+      collectedByType(db, actor),
+      duesTotal(db, actor),
+      dues(db, actor, { limit: SHORT }),
+      listOpd(db, actor, { date: istDate() }),
+      admittedNow(db, actor),
+    ]);
   const isNew = doctors.length === 0 && (await listDoctors(db, actor)).length === 0;
   const visits = visitsOf(doctors);
   return (
@@ -44,9 +46,9 @@ export const OwnerHome: Home = async ({ db, actor }) => {
           },
           {
             href: '/dues',
-            value: formatINR(unpaid.reduce((sum, bill) => sum + bill.balancePaise, 0)),
+            value: formatINR(due.paise),
             label: 'Pending payments',
-            detail: unpaid.length === 1 ? '1 bill' : `${unpaid.length} bills`,
+            detail: due.count === 1 ? '1 bill' : `${due.count} bills`,
           },
           {
             href: '/opd',
@@ -68,7 +70,7 @@ export const OwnerHome: Home = async ({ db, actor }) => {
               title="Pending payments"
               seeAll="/dues"
               empty="No bill is waiting for money."
-              rows={unpaid.map((bill) => ({
+              rows={oldest.map((bill) => ({
                 key: bill.id,
                 href: `/bills/${bill.id}`,
                 name: bill.patientName,

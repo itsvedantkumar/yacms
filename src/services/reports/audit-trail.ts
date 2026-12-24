@@ -30,7 +30,23 @@ type Detail = {
   /** Before a correction. */
   fromMode?: string;
   role?: string;
-};
+  /** Of a moved visit. */
+  fromDate?: string;
+  toDate?: string;
+  billNo?: string;
+  followUpDays?: number;
+  /** The names of the changed columns. */
+  fields?: string[];
+  /** Before and after a change of a medicine; only what was changed. */
+  from?: MedicineRules;
+  to?: MedicineRules;
+  /** Of a delivery. */
+  batchNo?: string;
+  units?: number;
+  packSize?: number;
+  packMrpPaise?: number;
+} & MedicineRules;
+type MedicineRules = { scheduleH1?: boolean; gstRateBp?: number; isActive?: boolean };
 
 export type AuditEntry = {
   id: number;
@@ -43,6 +59,10 @@ export type AuditEntry = {
   billId: number | null;
   paymentId: number | null;
   admissionId: number | null;
+  /** For a visit too. */
+  patientId: number | null;
+  /** For stock too. */
+  medicineId: number | null;
   /** For an admission, or a charge on it. */
   ipNo: string | null;
   /** For stock: what is counted, such as tablets. */
@@ -76,6 +96,8 @@ export async function auditTrail(
       billId: bills.id,
       paymentId: payments.id,
       admissionId: admissions.id,
+      patientId: patients.id,
+      medicineId: medicines.id,
       ipNo: admissions.ipNo,
       unit: medicines.unit,
       subject: sql<string | null>`coalesce(${bills.billNo}, ${payments.receiptNo},
@@ -100,7 +122,10 @@ export async function auditTrail(
       )
     )
     .leftJoin(appointments, isAbout('appointment', appointments.id))
-    .leftJoin(patients, eq(patients.id, appointments.patientId))
+    .leftJoin(
+      patients,
+      or(isAbout('patient', patients.id), eq(patients.id, appointments.patientId))
+    )
     .leftJoin(doctorSittings, isAbout('sitting', doctorSittings.id))
     .leftJoin(
       doctors,
@@ -108,7 +133,10 @@ export async function auditTrail(
     )
     .leftJoin(services, isAbout('service', services.id))
     .leftJoin(medicineBatches, isAbout('batch', medicineBatches.id))
-    .leftJoin(medicines, eq(medicines.id, medicineBatches.medicineId))
+    .leftJoin(
+      medicines,
+      or(isAbout('medicine', medicines.id), eq(medicines.id, medicineBatches.medicineId))
+    )
     .leftJoin(
       stockMovements,
       and(

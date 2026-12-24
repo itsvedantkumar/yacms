@@ -2,6 +2,8 @@ import { eq } from 'drizzle-orm';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { hashDevice } from '@/auth/device';
+import { signIn } from '@/auth/login';
 import type { Db } from '@/db/client';
 import { auditLog, clinicSettings, loginAttempts, sessions, users } from '@/db/schema';
 import { createTestDb, type TestDb } from '../helpers/db';
@@ -11,7 +13,7 @@ const request = vi.hoisted(() => ({ db: undefined as unknown, setCookie: vi.fn()
 vi.mock('@/db/client', () => ({ getDb: async () => request.db }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ set: request.setCookie }),
+  cookies: async () => ({ get: () => undefined, set: request.setCookie }),
 }));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 
@@ -113,6 +115,18 @@ test('the right code makes the owner, names the clinic and signs in', async () =
   });
 });
 
+test('strangers cannot lock the owner out right after setup', async () => {
+  await setup.setUpClinic(db, INPUT, { ...CLIENT, device: 'laptop' });
+  const login = (password: string, ip: string, device?: string) =>
+    signIn(db, { username: 'asha', password, ip, device, userAgent: 'test' });
+  for (let i = 0; i < 5; i++) {
+    await expect(login('nope', '6.6.6.6')).rejects.toThrow('Wrong username');
+  }
+  await expect(login(PASSWORD, 'elsewhere')).rejects.toThrow('Too many wrong tries.');
+  await expect(login(PASSWORD, CLIENT.ip)).resolves.toBeTruthy();
+  await expect(login(PASSWORD, 'elsewhere', 'laptop')).resolves.toBeTruthy();
+});
+
 test('a wrong code gets the same answer whatever else was typed', async () => {
   const failure = (input: Partial<typeof INPUT>) =>
     setUp({ setupCode: 'a wrong guess', ...input }).catch((error) => ({ ...error }));
@@ -134,6 +148,24 @@ test.each([undefined, '', '1234567', '  1234567  '])(
       await expect(setUp({ setupCode })).rejects.toThrow('no setup code yet');
     }
     await expectNothingMade();
+  }
+);
+
+test.each([
+  ...['aaaaaaaa', '00000000', '12345678', '0123456789', '1234567890', '87654321'],
+  ...['abcdefgh', 'ABCDEFGH', 'hgfedcba', 'qwertyuiop', 'password', 'Password123'],
+])('the easy SETUP_CODE %s does not count', async (code) => {
+  vi.stubEnv('SETUP_CODE', code);
+  expect(setup.hasSetupCode()).toBe(false);
+  await expect(setUp({ setupCode: code })).rejects.toThrow('no setup code yet');
+  await expectNothingMade();
+});
+
+test.each(['blue-kite-7', '12345687', 'aaaabbbb', 'my password'])(
+  'the SETUP_CODE %s counts',
+  (code) => {
+    vi.stubEnv('SETUP_CODE', code);
+    expect(setup.hasSetupCode()).toBe(true);
   }
 );
 
@@ -197,8 +229,18 @@ test('a setup through another server ends it here too', async () => {
   await expect(here.setUpClinic(db, INPUT, CLIENT)).rejects.toThrow(CLOSED);
   expect(await here.isSetUp(db)).toBe(true);
   expect(await db.$count(users)).toBe(1);
-  // From now on without asking the database.
+  // For a minute without asking the database.
   expect(await here.isSetUp(undefined as never)).toBe(true);
+});
+
+test('a database emptied while the server runs can be set up again', async () => {
+  await setUp();
+  expect(await loginPage()).toContain('Sign in');
+  await db.execute('truncate users, login_attempts cascade');
+
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+  expect(await loginPage()).toBe('/setup');
+  await expect(setUp({ username: 'second' })).resolves.toBeTruthy();
 });
 
 test.each([
@@ -228,7 +270,12 @@ test('the form signs the owner in and goes to Home', async () => {
   await expect(send({})).rejects.toMatchObject({
     digest: expect.stringMatching(/^NEXT_REDIRECT;\w+;\/;/),
   });
-  expect(request.setCookie).toHaveBeenCalledOnce();
+  const names = request.setCookie.mock.calls.map(([name]) => name);
+  expect(names).toEqual(['clinic_session', 'clinic_device']);
+  // The cookie is the one the limiter knows.
+  const device = request.setCookie.mock.calls[1]![1];
+  const [attempt] = await db.select().from(loginAttempts);
+  expect(attempt).toMatchObject({ username: 'asha', deviceHash: hashDevice(device) });
 });
 
 test('the form marks every empty field at once', async () => {
@@ -296,10 +343,14 @@ test('the sign-in page and the setup page lead to the one that can be used', asy
   expect(await setupPage()).toBe('/login');
 });
 
-test('without a usable code the setup page says how to add one', async () => {
-  vi.stubEnv('SETUP_CODE', '1234567');
-  const html = await setupPage();
-  expect(html).toContain('Add a setup code first');
-  expect(html).not.toContain('<form');
-  expect(html).not.toContain('1234567');
-});
+test.each(['1234567', '12345678'])(
+  'with SETUP_CODE %s the setup page says how to add a good one',
+  async (code) => {
+    vi.stubEnv('SETUP_CODE', code);
+    const html = await setupPage();
+    expect(html).toContain('Add a setup code first');
+    expect(html).toContain('easy to guess, does not count');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain(code);
+  }
+);

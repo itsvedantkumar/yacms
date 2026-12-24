@@ -76,6 +76,7 @@ export default async function DoctorsPage() {
 | Message                  | `MessagePage`                                                                                      |
 
 - Other `Page` props: `subtitle`, `badge`, `tabs`, `actions` for this screen's own buttons, and `menu` for the menu entry to mark where the address does not start with it (a bill's type). Without `flush` the blocks get their margin and gap.
+- A form on a page that reads its address needs `key={formKey(await searchParams)}` (`src/components/form-key.ts`). Without it the form keeps the patient before.
 - The permission is the one in `src/app/(app)/nav.ts`. `[id]`: `idParam((await params).id)`, then `await orNotFound(getThing(db, actor, id))` (`src/auth/page-access.ts`). `?patient=<id>`: pass `toPatientHit(patient)` to the form.
 - One primary button per screen; that of the header then turns white by itself. `EmptyState` takes its one button as `action`. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
 

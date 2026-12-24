@@ -3,6 +3,7 @@ import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { can } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
+import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
@@ -17,7 +18,8 @@ type Props = { searchParams: Promise<{ patient?: string | string[] }> };
 
 export default async function NewLabBillPage({ searchParams }: Props) {
   const actor = await requirePermission('bill.create.lab');
-  const { patient: patientParam } = await searchParams;
+  const params = await searchParams;
+  const { patient: patientParam } = params;
   const db = await getDb();
   const patient =
     patientParam === undefined
@@ -47,6 +49,7 @@ export default async function NewLabBillPage({ searchParams }: Props) {
         </EmptyState>
       ) : (
         <LabBillForm
+          key={formKey(params)}
           initialPatient={patient && toPatientHit(patient)}
           tests={tests.map(({ id, name, pricePaise }) => ({ id, name, pricePaise }))}
           doctors={doctors.map(({ id, name }) => ({ id, name }))}

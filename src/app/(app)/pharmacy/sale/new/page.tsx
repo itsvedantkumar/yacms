@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
+import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
@@ -16,7 +17,8 @@ type Props = { searchParams: Promise<{ patient?: string }> };
 export default async function NewSalePage({ searchParams }: Props) {
   const actor = await requirePermission('bill.create.pharmacy');
   const db = await getDb();
-  const { patient: patientId } = await searchParams;
+  const params = await searchParams;
+  const { patient: patientId } = params;
   const patient = patientId
     ? await orNotFound(getPatient(db, actor, idParam(patientId)))
     : null;
@@ -28,6 +30,7 @@ export default async function NewSalePage({ searchParams }: Props) {
   return (
     <Page title="New sale" back={{ href: '/pharmacy', label: 'Back to Pharmacy' }} flush>
       <SaleForm
+        key={formKey(params)}
         initialPatient={patient && toPatientHit(patient)}
         initialAdmission={admission}
         doctors={doctors.map(({ id, name }) => ({ id, name }))}

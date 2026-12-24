@@ -12,19 +12,21 @@ import { PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
 type Props = {
   doctor: OpdDoctor;
   date: string;
+  isPast: boolean;
   /** The visit that is open beside the list. */
   visitId?: number;
 };
 
 /** One doctor's sittings of the day, each with its visits by token. */
-export function DoctorDay({ doctor, date, visitId }: Props) {
+export function DoctorDay({ doctor, date, isPast, visitId }: Props) {
   const { name, isAway, sittings } = doctor;
   const booked = countBooked(sittings);
   return (
     <>
       {isAway && booked > 0 && (
         <Notice>
-          {patientsAre(booked)} booked on this day. Call them and move each visit.
+          {patientsAre(booked)} booked on this day. Call them and{' '}
+          {isPast ? 'book new visits' : 'move each visit'}.
         </Notice>
       )}
       {sittings.map((sitting) => {

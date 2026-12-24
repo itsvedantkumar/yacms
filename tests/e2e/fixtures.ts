@@ -121,6 +121,33 @@ export async function openMenu(page: Page): Promise<Locator> {
   return page.getByRole('navigation', { name: 'Main menu' });
 }
 
+/**
+ * Presses a button of the header, such as "New sale", on a form with something typed in
+ * it: first by a slip, which changes nothing, then to start again for the next person.
+ */
+export async function startAgain(page: Page, name: string): Promise<void> {
+  const button = page.getByRole('banner').getByRole('link', { name });
+  const question = page.getByRole('dialog', { name: 'Start again?' });
+  const address = page.url();
+  await button.click();
+  await expect(question).toContainText('What you typed is lost.');
+  await question.getByRole('button', { name: 'Go back' }).click();
+  await expect(question).toBeHidden();
+  expect(page.url()).toBe(address);
+  await button.click();
+  await question.getByRole('button', { name: 'Start again' }).click();
+  await expect(question).toBeHidden();
+}
+
+/** Opens a patient's page and there this job, such as "Admit". */
+export async function startFor(page: Page, patient: string, job: string): Promise<void> {
+  await page.goto(`/patients?q=${encodeURIComponent(patient)}`);
+  await main(page).getByRole('link', { name: patient }).click();
+  await expect(page.getByRole('heading', { level: 1, name: patient })).toBeVisible();
+  await main(page).getByRole('link', { name: job, exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Patient' })).toContainText(patient);
+}
+
 async function makeSession(browser: Browser, role: Role, baseURL: string) {
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT });
   await signIn(await context.newPage(), role);

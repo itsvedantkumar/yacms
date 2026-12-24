@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
+import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { getDeliveryMedicine, listSuppliers } from '@/services/stock';
@@ -12,7 +13,8 @@ type Props = { searchParams: Promise<{ medicine?: string }> };
 export default async function StockInPage({ searchParams }: Props) {
   const actor = await requirePermission('stock.manage');
   const db = await getDb();
-  const { medicine } = await searchParams;
+  const params = await searchParams;
+  const { medicine } = params;
   const [firstMedicine, suppliers] = await Promise.all([
     medicine ? orNotFound(getDeliveryMedicine(db, actor, idParam(medicine))) : null,
     listSuppliers(db, actor),
@@ -22,7 +24,11 @@ export default async function StockInPage({ searchParams }: Props) {
     : { href: '/pharmacy', label: 'Back to Pharmacy' };
   return (
     <Page title="Add stock" back={back} width="form">
-      <StockIn firstMedicine={firstMedicine} suppliers={suppliers} />
+      <StockIn
+        key={formKey(params)}
+        firstMedicine={firstMedicine}
+        suppliers={suppliers}
+      />
     </Page>
   );
 }

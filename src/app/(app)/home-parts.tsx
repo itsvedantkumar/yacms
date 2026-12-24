@@ -25,7 +25,7 @@ type Row = {
 };
 
 /** Rows of a list that has a full screen of its own. */
-const SHORT = 5;
+export const SHORT = 5;
 
 /**
  * A few lines, each a link, that fill the column they are in. With `seeAll`, the address

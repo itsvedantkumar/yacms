@@ -125,6 +125,8 @@ export const loginAttempts = pgTable(
     id: id(),
     username: text('username').notNull(),
     ip: text('ip').notNull(),
+    /** SHA-256 hex of the device cookie; the value itself is never stored. */
+    deviceHash: text('device_hash'),
     succeeded: boolean('succeeded').notNull(),
     createdAt: createdAt(),
   },

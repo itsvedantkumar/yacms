@@ -37,8 +37,9 @@ function AddSetupCode() {
         </li>
         <li>
           Add one with the name <strong className="font-semibold">SETUP_CODE</strong>. As
-          its value, make up a code of at least 8 characters; a shorter one does not
-          count. Press <strong className="font-semibold">Save</strong>.
+          its value, make up a code of at least 8 characters; a shorter one, or one that
+          is easy to guess, does not count. Press{' '}
+          <strong className="font-semibold">Save</strong>.
         </li>
         <li>
           Under <strong className="font-semibold">Deployments</strong>, open the menu of
