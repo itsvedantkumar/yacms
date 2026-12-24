@@ -67,11 +67,11 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     for (const context of contexts) await context.close();
   },
 
-  unique: async ({ }, provide, { project }) => {
+  unique: async ({}, provide, { project }) => {
     await provide((name) => `${name} ${project.name} ${randomLetters()}`);
   },
 
-  seeded: async ({ }, provide, { project }) => {
+  seeded: async ({}, provide, { project }) => {
     const bills = JSON.parse(readFileSync(SEEDED_BILLS_FILE, 'utf8'));
     await provide(bills[project.name as Project]);
   },
