@@ -33,6 +33,7 @@ export function SubmitButton({
       type="submit"
       variant={variant}
       disabled={isBusy || !isHydrated}
+      aria-busy={isBusy || undefined}
       className="w-full"
     >
       {isBusy ? pendingLabel : children}

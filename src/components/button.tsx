@@ -15,12 +15,15 @@ const VARIANTS = {
   quiet: 'border-transparent text-accent not-disabled:hover:bg-tint',
 };
 const SHAPE =
-  'inline-flex h-control items-center justify-center gap-2 rounded-md border px-3 text-control font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex h-control items-center justify-center gap-2 rounded-md border px-3 text-control font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
 
 const LINK_LOOK =
   'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
-/** The padding makes it tall enough to tap; the margin keeps it from moving anything. */
-export const linkClass = `-my-3 py-3 ${LINK_LOOK}`;
+/**
+ * The padding makes it tall enough to tap; the margin keeps it from moving anything.
+ * Both go with keyboard focus, so that the ring stands around the words only.
+ */
+export const linkClass = `-my-3 rounded-sm py-3 focus-visible:my-0 focus-visible:py-0 ${LINK_LOOK}`;
 /** For a button that looks like a link; as tall as a finger needs. */
 export const linkButtonClass = `inline-flex min-h-control items-center ${LINK_LOOK}`;
 

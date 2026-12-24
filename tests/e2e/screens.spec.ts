@@ -15,6 +15,7 @@ const BIGGER = [
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
   { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
 ];
 

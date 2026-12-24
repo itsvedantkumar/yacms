@@ -32,7 +32,7 @@ const COLUMNS = {
   1: 'grid',
   2: 'grid grid-cols-2',
   // Each as wide as its word needs: three equal columns would cut off "Female".
-  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-2 sm:grid sm:grid-cols-3',
+  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-2',
 };
 /** With a text at the end, two do not fit next to each other on a phone. */
 const TWO_WITH_END = 'grid sm:grid-cols-2';

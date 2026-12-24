@@ -33,7 +33,7 @@ export function SellerHeader({ seller, title }: { seller: Seller; title: string 
           </p>
         ))}
       </div>
-      <h1 className="text-paper-strong font-bold tracking-normal">{title}</h1>
+      <h2 className="text-paper-strong font-bold">{title}</h2>
     </header>
   );
 }

@@ -1,4 +1,5 @@
 import { type Actor, can, type Permission } from '@/auth/permissions';
+import type { IconName } from '@/components/icon';
 
 /**
  * Every signed-in screen and what it takes to open it; `null` is any signed-in user,
@@ -55,82 +56,58 @@ export const ROUTES = {
 } as const satisfies Record<string, Permission | null>;
 
 type Href = keyof typeof ROUTES;
-export type Job = { href: Href; title: string; text: string };
-
-/** The big buttons on the home screen; the first is the main one. */
-const JOBS: Record<Actor['role'], Job[]> = {
-  front_desk: [
-    {
-      href: '/opd/new',
-      title: 'New OPD visit',
-      text: 'Book a doctor and collect the fee',
-    },
-    { href: '/patients/new', title: 'Register patient', text: 'Add someone new' },
-    { href: '/opd', title: "Today's OPD", text: 'Tokens, sittings and unpaid fees' },
-    { href: '/ipd/new', title: 'Admit patient', text: 'Start an IPD stay' },
-    { href: '/ipd', title: 'Admitted patients', text: 'Charges, deposits and discharge' },
-    { href: '/dues', title: 'Take payment', text: 'Collect the balance of a bill' },
-  ],
-  pharmacy: [
-    {
-      href: '/pharmacy/sale/new',
-      title: 'New sale',
-      text: 'Sell medicines, make the bill',
-    },
-    {
-      href: '/pharmacy/stock-in',
-      title: 'Stock in',
-      text: 'Enter a delivery from a supplier',
-    },
-    { href: '/pharmacy/medicines', title: 'Medicines', text: 'Stock on hand and prices' },
-    { href: '/pharmacy', title: 'Stock alerts', text: 'Running low or expiring soon' },
-    { href: '/pharmacy/bills', title: 'Pharmacy bills', text: 'Find, print or share' },
-    { href: '/pharmacy/h1-register', title: 'H1 register', text: 'Schedule H1 sales' },
-  ],
-  lab: [
-    {
-      href: '/lab/bill/new',
-      title: 'New lab bill',
-      text: 'Choose the tests and collect',
-    },
-    { href: '/lab', title: 'Samples and reports', text: 'What is waiting now' },
-    { href: '/lab/bills', title: 'Lab bills', text: 'Find, print or share' },
-  ],
-  owner: [
-    {
-      href: '/reports/day-end',
-      title: 'Day-end collection',
-      text: 'Money taken by staff',
-    },
-    { href: '/reports/doctors', title: 'Doctor collection', text: 'With each share' },
-    { href: '/dues', title: 'Pending payments', text: 'Bills with a balance' },
-    { href: '/opd', title: "Today's OPD", text: 'Tokens and sittings' },
-    { href: '/ipd', title: 'Admitted patients', text: 'Charges and deposits' },
-    { href: '/pharmacy', title: 'Pharmacy', text: 'Sales and stock' },
-    { href: '/lab', title: 'Lab', text: 'Samples and reports' },
-    { href: '/settings/doctors', title: 'Doctors', text: 'Fees, shares and sittings' },
-    {
-      href: '/settings/staff',
-      title: 'Staff logins',
-      text: 'Add staff, reset passwords',
-    },
-  ],
+export type MenuItem = { href: Href; label: string; icon: IconName };
+export type HeaderActions = {
+  /** The patient search. */
+  search: boolean;
+  /** "Register", for a new patient. */
+  register: boolean;
+  /** What this desk does all day. */
+  primary: { href: Href; label: string } | null;
 };
 
-export function homeJobs({ role }: Actor): Job[] {
-  return JOBS[role];
+/** One entry for each line; of several addresses, the first that the user may open. */
+const MENU: MenuItem[][] = [
+  [{ href: '/', label: 'Home', icon: 'home' }],
+  [{ href: '/patients', label: 'Patients', icon: 'patients' }],
+  [{ href: '/opd', label: 'OPD', icon: 'opd' }],
+  [{ href: '/ipd', label: 'IPD', icon: 'ipd' }],
+  [
+    { href: '/pharmacy', label: 'Pharmacy', icon: 'pharmacy' },
+    { href: '/pharmacy/bills', label: 'Pharmacy', icon: 'pharmacy' },
+  ],
+  [
+    { href: '/lab', label: 'Lab', icon: 'lab' },
+    { href: '/lab/bills', label: 'Lab', icon: 'lab' },
+  ],
+  [{ href: '/dues', label: 'Pending payments', icon: 'dues' }],
+  [
+    { href: '/reports', label: 'Reports', icon: 'reports' },
+    { href: '/reports/day-end', label: 'My collection', icon: 'reports' },
+  ],
+  [{ href: '/settings/clinic', label: 'Settings', icon: 'settings' }],
+];
+
+const PRIMARY: { href: Href; label: string }[] = [
+  { href: '/opd/new', label: 'New visit' },
+  { href: '/pharmacy/sale/new', label: 'New sale' },
+  { href: '/lab/bill/new', label: 'New lab bill' },
+];
+
+export function menuItems(actor: Actor): MenuItem[] {
+  return MENU.flatMap((entry) => entry.find(({ href }) => mayOpen(actor, href)) ?? []);
 }
 
-/** The links under the user's name, above "Sign out". */
-export function menuLinks(actor: Actor): { href: string; label: string }[] {
-  const links: { href: Href; label: string }[] = [
-    { href: '/reports', label: 'Reports' },
-    { href: '/settings/clinic', label: 'Settings' },
-    { href: '/reports/day-end', label: 'My collection' },
-  ];
-  const allowed = links.filter(({ href }) => {
-    const permission = ROUTES[href];
-    return permission === null || can(actor, permission);
-  });
-  return [...allowed, { href: '/change-password', label: 'Change password' }];
+/** The buttons at the right of the header, the same on every screen. */
+export function headerActions(actor: Actor): HeaderActions {
+  return {
+    search: mayOpen(actor, '/patients'),
+    register: mayOpen(actor, '/patients/new'),
+    primary: PRIMARY.find(({ href }) => mayOpen(actor, href)) ?? null,
+  };
+}
+
+function mayOpen(actor: Actor, href: Href): boolean {
+  const permission = ROUTES[href];
+  return permission === null || can(actor, permission);
 }

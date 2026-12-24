@@ -1,4 +1,12 @@
-import { expect, expectNoSidewaysScroll, signIn, test, USERS } from './fixtures';
+import {
+  expect,
+  expectNoSidewaysScroll,
+  main,
+  openMenu,
+  signIn,
+  test,
+  USERS,
+} from './fixtures';
 
 test('a wrong password is refused with one message', async ({ page }) => {
   await page.goto('/login');
@@ -25,7 +33,7 @@ test('a password copied with a space around it still signs in', async ({ page })
   await page.getByLabel('Username').fill(` ${USERS.lab.username} `);
   await page.getByLabel('Password', { exact: true }).fill(` ${USERS.lab.password} `);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Find a patient' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('a login page left open during an update says so and works after a reload', async ({
@@ -51,41 +59,124 @@ test('a login page left open during an update says so and works after a reload',
   await page.getByLabel('Username').fill(USERS.lab.username);
   await page.getByLabel('Password', { exact: true }).fill(USERS.lab.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Find a patient' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('a user signs in and out again', async ({ page }) => {
   await signIn(page, 'front_desk');
-  const jobs = page.getByRole('navigation', { name: 'Jobs' });
-  await expect(jobs).toContainText('New OPD visit');
-  await expect(jobs).not.toContainText('New sale');
   await expectNoSidewaysScroll(page);
-
-  await page.locator('summary').click();
-  await expect(page.getByRole('link', { name: 'My collection' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Settings' })).toBeHidden();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  const menu = await openMenu(page);
+  await expect(menu).toContainText(USERS.front_desk.name);
+  await expect(menu).toContainText('front desk');
+  await menu.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/');
   await expect(page).toHaveURL(/\/login/);
 });
 
-test('the owner finds reports and settings under the name', async ({ openAs }) => {
+const MENUS = {
+  owner: {
+    links: [
+      ['Home', '/'],
+      ['Patients', '/patients'],
+      ['OPD', '/opd'],
+      ['IPD', '/ipd'],
+      ['Pharmacy', '/pharmacy'],
+      ['Lab', '/lab'],
+      ['Pending payments', '/dues'],
+      ['Reports', '/reports'],
+      ['Settings', '/settings/clinic'],
+    ],
+    primary: 'New visit',
+  },
+  front_desk: {
+    links: [
+      ['Home', '/'],
+      ['Patients', '/patients'],
+      ['OPD', '/opd'],
+      ['IPD', '/ipd'],
+      ['Pharmacy', '/pharmacy/bills'],
+      ['Lab', '/lab/bills'],
+      ['Pending payments', '/dues'],
+      ['My collection', '/reports/day-end'],
+    ],
+    primary: 'New visit',
+  },
+  pharmacy: {
+    links: [
+      ['Home', '/'],
+      ['Patients', '/patients'],
+      ['IPD', '/ipd'],
+      ['Pharmacy', '/pharmacy'],
+      ['My collection', '/reports/day-end'],
+    ],
+    primary: 'New sale',
+  },
+  lab: {
+    links: [
+      ['Home', '/'],
+      ['Patients', '/patients'],
+      ['IPD', '/ipd'],
+      ['Lab', '/lab'],
+      ['My collection', '/reports/day-end'],
+    ],
+    primary: 'New lab bill',
+  },
+} as const;
+
+for (const role of ['owner', 'front_desk', 'pharmacy', 'lab'] as const) {
+  test(`the menu and the header of ${role} hold what that login may open`, async ({
+    openAs,
+  }) => {
+    const page = await openAs(role);
+    await page.goto('/');
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('link')).toHaveText(['Register', MENUS[role].primary]);
+    const links = (await openMenu(page)).getByRole('link');
+    const found = await links.evaluateAll((all) =>
+      all.map((link) => [link.textContent, link.getAttribute('href')])
+    );
+    expect(found).toEqual([
+      ...MENUS[role].links,
+      ['Change password', '/change-password'],
+    ]);
+  });
+}
+
+test('the menu marks the section, also on a screen deep inside it', async ({
+  openAs,
+}) => {
   const page = await openAs('owner');
+  await page.goto('/settings/staff');
+  const current = (await openMenu(page)).locator('[aria-current]');
+  await expect(current).toHaveText(['Settings']);
+  await page.goto('/reports/day-end');
+  await openMenu(page);
+  await expect(current).toHaveText(['Reports']);
+});
+
+test('the menu leads to the page to change the password', async ({ openAs }) => {
+  const page = await openAs('lab');
   await page.goto('/');
-  await page.locator('summary').click();
-  await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('link', { name: 'Settings' })).toBeHidden();
+  await (await openMenu(page)).getByRole('link', { name: 'Change password' }).click();
+  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await page.getByLabel('Current password', { exact: true }).fill('not-the-password');
+  await page.getByLabel('New password', { exact: true }).fill('another long password');
+  await page
+    .getByLabel('New password again', { exact: true })
+    .fill('not the same password');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByText('The two new passwords are not the same.')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Home' }).click();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('the pharmacy may not open an OPD bill', async ({ openAs, seeded }) => {
   const page = await openAs('pharmacy');
   await page.goto(`/bills/${seeded.partPaid}`);
   await expect(page.getByRole('heading', { name: 'Not allowed' })).toBeVisible();
-  await page.getByRole('main').getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('link', { name: /New sale/ })).toBeVisible();
+  await main(page).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('an address that does not exist says so', async ({ openAs }) => {
@@ -95,4 +186,5 @@ test('an address that does not exist says so', async ({ openAs }) => {
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await page.goto('/bills/2147483647');
   await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+  await expect(page.getByRole('banner')).toBeVisible();
 });

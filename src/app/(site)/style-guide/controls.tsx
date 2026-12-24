@@ -1,0 +1,440 @@
+import Link from 'next/link';
+import { Button, LinkButton, linkClass, TextButton } from '@/components/button';
+import { ChoiceCards } from '@/components/choice-cards';
+import { DateFilter } from '@/components/date-filter';
+import { SelectField, TextAreaField, TextField } from '@/components/field';
+import { MODE_CHOICES } from '@/components/format';
+import type { IconName } from '@/components/icon';
+import { inputClass } from '@/components/input-class';
+import { PasswordField } from '@/components/password-field';
+import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
+import { DoctorChoice, MoneyStates, PaymentDemo, SearchStates } from './live';
+import { Specimen, State, States } from './specimen';
+
+const BUTTONS: {
+  variant: 'primary' | 'secondary' | 'danger' | 'quiet';
+  name: string;
+  use: string;
+  words: string;
+  working: string;
+  icon: IconName;
+}[] = [
+  {
+    variant: 'primary',
+    name: 'Main button',
+    use: 'The next step of a screen or dialog. Never two of them side by side.',
+    words: 'New visit',
+    working: 'Saving…',
+    icon: 'add',
+  },
+  {
+    variant: 'secondary',
+    name: 'Other button',
+    use: 'Everything else a screen offers, such as printing or going back.',
+    words: 'Print',
+    working: 'Printing…',
+    icon: 'print',
+  },
+  {
+    variant: 'danger',
+    name: 'Careful button',
+    use: 'For what takes something away: cancelling, refunding, removing. It always asks first.',
+    words: 'Remove',
+    working: 'Removing…',
+    icon: 'remove',
+  },
+  {
+    variant: 'quiet',
+    name: 'Quiet button',
+    use: 'For the same action on every row of a list, where borders would be too much.',
+    words: 'Edit',
+    working: 'Saving…',
+    icon: 'edit',
+  },
+];
+
+export function Buttons() {
+  return (
+    <>
+      {BUTTONS.map(({ variant, name, use, words, working, icon }) => (
+        <Specimen key={variant} name={name} code={`Button, ${variant}`} use={use}>
+          <States columns="small">
+            <State label="Normal">
+              <Button variant={variant}>{words}</Button>
+            </State>
+            <State label="Under the mouse">
+              <Button variant={variant} data-force="hover">
+                {words}
+              </Button>
+            </State>
+            <State label="Reached with Tab">
+              <Button variant={variant} data-force="focus">
+                {words}
+              </Button>
+            </State>
+            <State label="Off">
+              <Button variant={variant} disabled>
+                {words}
+              </Button>
+            </State>
+            <State label="Working">
+              <Button variant={variant} disabled aria-busy>
+                {working}
+              </Button>
+            </State>
+            <State label="With an icon">
+              <Button variant={variant} icon={icon}>
+                {words}
+              </Button>
+            </State>
+          </States>
+        </Specimen>
+      ))}
+      <Specimen
+        name="Button of a form"
+        code="SubmitButton"
+        use="As wide as the form. It goes off while saving, so a second press cannot make a second bill."
+      >
+        <States columns={2}>
+          <State label="Normal">
+            <SubmitButton>Book and collect ₹300</SubmitButton>
+          </State>
+          <State label="Working">
+            <SubmitButton isPending>Book and collect ₹300</SubmitButton>
+          </State>
+        </States>
+      </Specimen>
+    </>
+  );
+}
+
+export function Links() {
+  return (
+    <>
+      <Specimen name="Link in a text" code="linkClass" use="For going to another screen.">
+        <States columns={3}>
+          <State label="Normal">
+            <p className="py-2">
+              Asha Example still owes ₹150.{' '}
+              <Link href="#links" className={linkClass}>
+                See the bill
+              </Link>
+            </p>
+          </State>
+          <State label="Under the mouse">
+            <p className="py-2">
+              <Link href="#links" className={linkClass} data-force="hover">
+                See the bill
+              </Link>
+            </p>
+          </State>
+          <State label="Reached with Tab">
+            <p className="py-2">
+              <Link href="#links" className={linkClass} data-force="focus">
+                See the bill
+              </Link>
+            </p>
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Small action"
+        code="TextButton, LinkButton"
+        use="An action beside something looks like a link. A link that is the next step looks like a button."
+      >
+        <States columns={2}>
+          <State label="An action that looks like a link">
+            <TextButton>Add discount</TextButton>
+          </State>
+          <State label="A link that looks like a button">
+            <LinkButton href="#links" icon="back">
+              Back to the bill
+            </LinkButton>
+          </State>
+        </States>
+      </Specimen>
+    </>
+  );
+}
+
+const SPECIALITIES = (
+  <>
+    <option>General Medicine</option>
+    <option>Paediatrics</option>
+    <option>Orthopaedics</option>
+  </>
+);
+
+export function Fields() {
+  return (
+    <>
+      <Specimen
+        name="Text"
+        code="TextField"
+        use="For anything short: a name, a phone number, a room."
+      >
+        <States>
+          <State label="Empty">
+            <TextField label="Full name" />
+          </State>
+          <State label="Filled">
+            <TextField label="Full name" defaultValue="Asha Example" />
+          </State>
+          <State label="Longer than the box">
+            <TextField
+              label="Full name"
+              defaultValue="Lakshmi Venkatanarasimharajuvaripeta Subrahmanyeswari Placeholder"
+            />
+          </State>
+          <State label="Typing in it">
+            <TextField label="Full name" defaultValue="Asha" data-force="focus" />
+          </State>
+          <State label="With a hint">
+            <TextField
+              label="Phone number"
+              hint="10 digits, without +91"
+              defaultValue="9000000028"
+              inputMode="tel"
+            />
+          </State>
+          <State label="May stay empty">
+            <TextField label="Address" optional />
+          </State>
+          <State label="Wrong">
+            <TextField
+              label="Phone number"
+              defaultValue="90000"
+              inputMode="tel"
+              error="Enter all 10 digits of the phone number."
+            />
+          </State>
+          <State label="Off">
+            <TextField label="Patient ID" defaultValue="PT-000028" disabled />
+          </State>
+          <State label="For a day">
+            <TextField label="Date of birth" type="date" defaultValue="1992-03-14" />
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Longer text"
+        code="TextAreaField"
+        use="For a sentence or more, such as a reason."
+      >
+        <States>
+          <State label="Empty">
+            <TextAreaField label="Notes" optional />
+          </State>
+          <State label="Wrong">
+            <TextAreaField label="Reason" error="Write the reason." />
+          </State>
+          <State label="Off">
+            <TextAreaField label="Notes" defaultValue="Allergic to penicillin" disabled />
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Pick from a list"
+        code="SelectField"
+        use="For eight answers or more. With fewer, show them all as choices."
+      >
+        <States>
+          <State label="Chosen">
+            <SelectField label="Speciality">{SPECIALITIES}</SelectField>
+          </State>
+          <State label="Wrong">
+            <SelectField label="Speciality" error="Choose the speciality.">
+              <option>Choose</option>
+              {SPECIALITIES}
+            </SelectField>
+          </State>
+          <State label="Off">
+            <SelectField label="Speciality" disabled>
+              {SPECIALITIES}
+            </SelectField>
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Amount"
+        code="MoneyInput"
+        use="Always in rupees. A comma or paise may be typed, or left out."
+      >
+        <MoneyStates />
+      </Specimen>
+      <Specimen
+        name="Password"
+        code="PasswordField"
+        use="With a button to show what was typed."
+      >
+        <States columns={2}>
+          <State label="Filled">
+            <PasswordField
+              label="New password"
+              defaultValue="made-up-password"
+              hint="At least 10 characters"
+              autoComplete="off"
+            />
+          </State>
+          <State label="Wrong">
+            <PasswordField
+              label="Repeat the password"
+              defaultValue="made-up"
+              error="The two passwords are not the same."
+              autoComplete="off"
+            />
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Days on screen"
+        code="DateFilter"
+        use="Above a list or report. Choosing a day in the calendar shows it at once."
+      >
+        <div inert>
+          <States columns={2}>
+            <State label="One day">
+              <DateFilter action="/style-guide" date="2026-12-23" />
+            </State>
+            <State label="From one day to another">
+              <DateFilter action="/style-guide" from="2026-12-01" to="2026-12-23" />
+            </State>
+          </States>
+        </div>
+      </Specimen>
+    </>
+  );
+}
+
+const VISITS = [
+  { value: 'new', label: 'New visit', end: '₹300' },
+  { value: 'follow', label: 'Follow-up', end: '₹0' },
+];
+const SEXES = [
+  { value: 'female', label: 'Female' },
+  { value: 'male', label: 'Male' },
+  { value: 'other', label: 'Other' },
+];
+
+export function Choices() {
+  return (
+    <>
+      <Specimen
+        name="One of a few"
+        code="ChoiceCards"
+        use="For two to seven answers, of which exactly one is right."
+      >
+        <States columns="wide">
+          <State label="One below the other, or a list on a phone">
+            <DoctorChoice />
+          </State>
+          <State label="Two side by side">
+            <ChoiceCards
+              legend="Payment mode"
+              columns={2}
+              choices={MODE_CHOICES}
+              defaultValue="cash"
+            />
+          </State>
+          <State label="With a price">
+            <ChoiceCards
+              legend="Visit"
+              columns={2}
+              choices={VISITS}
+              defaultValue="follow"
+            />
+          </State>
+          <State label="Three side by side">
+            <ChoiceCards legend="Sex" columns={3} choices={SEXES} defaultValue="female" />
+          </State>
+          <State label="Nothing chosen yet">
+            <ChoiceCards legend="Sex" columns={3} choices={SEXES} />
+          </State>
+          <State label="Wrong">
+            <ChoiceCards
+              legend="Sex"
+              columns={3}
+              choices={SEXES}
+              error="Choose male, female or other."
+            />
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Tick"
+        code="TickBox"
+        use="For yes or no, and for lists where several may be chosen, such as lab tests."
+      >
+        <States>
+          <State label="Not ticked">
+            <TickBox label="Doctor is on leave" />
+          </State>
+          <State label="Ticked">
+            <TickBox label="Doctor is on leave" defaultChecked />
+          </State>
+          <State label="With a price">
+            <TickBox label="Complete blood count" end="₹350" defaultChecked />
+          </State>
+          <State label="With a hint">
+            <TickBox
+              label="Schedule H1 medicine"
+              hint="Asks for the prescriber at every sale"
+            />
+          </State>
+          <State label="With its own box">
+            <TickBox label="Nursing" end="₹500" defaultChecked>
+              <span className="w-20 shrink-0 py-1 pr-1">
+                <input
+                  aria-label="Days of nursing"
+                  inputMode="numeric"
+                  defaultValue="2"
+                  className={`${inputClass} text-right tabular-nums`}
+                />
+              </span>
+            </TickBox>
+          </State>
+          <State label="Reached with Tab">
+            <TickBox label="Oxygen, one hour" end="₹0" data-force="focus" />
+          </State>
+          <State label="Off">
+            <TickBox label="Ambulance" end="₹1,200" disabled />
+          </State>
+          <State label="Off and ticked">
+            <TickBox label="Room, one day" end="₹1,500" disabled defaultChecked />
+          </State>
+          <State label="A long name">
+            <TickBox
+              label="Minor procedure room, with nursing and all material that is used"
+              end="₹3,000"
+            />
+          </State>
+        </States>
+      </Specimen>
+    </>
+  );
+}
+
+export function Search() {
+  return (
+    <Specimen
+      name="Find a patient or medicine"
+      code="SearchBox, PatientLines"
+      use="Arrow keys move in the list, Enter picks, Escape closes it. A single match is already marked."
+    >
+      <SearchStates />
+    </Specimen>
+  );
+}
+
+export function Payment() {
+  return (
+    <Specimen
+      name="Collect a fee"
+      code="BillSummary, DiscountFields, PaymentFields, CashCheck"
+      use="Try it: remove the discount, split the payment, or type the cash the patient gives."
+    >
+      <PaymentDemo />
+    </Specimen>
+  );
+}

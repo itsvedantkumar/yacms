@@ -4,12 +4,14 @@ import {
   type Browser,
   type BrowserContext,
   expect,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import type { Role } from '../../src/auth/permissions';
 import { type Project, SEEDED_BILLS_FILE, type SeededBills, USERS } from './seed-data';
 
 export { expect } from '@playwright/test';
+export { expectNoSidewaysScroll } from './checks';
 export { EXPIRED_TOKEN, USERS } from './seed-data';
 
 type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
@@ -102,17 +104,21 @@ export async function signIn(page: Page, role: Role): Promise<void> {
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   // Checking a password takes a while on purpose, and several workers do it at once.
-  await expect(page.getByRole('heading', { name: 'Find a patient' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible({
     timeout: 15_000,
   });
 }
 
-/** Nothing on the page is wider than the screen. */
-export async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  const extra = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(extra).toBe(0);
+/** What the page itself shows, without the menu and the header around it. */
+export function main(page: Page): Locator {
+  return page.getByRole('main');
+}
+
+/** The main menu, which on a small screen has to be opened first. */
+export async function openMenu(page: Page): Promise<Locator> {
+  const button = page.getByRole('button', { name: 'Menu', exact: true });
+  if (await button.isVisible()) await button.click();
+  return page.getByRole('navigation', { name: 'Main menu' });
 }
 
 async function makeSession(browser: Browser, role: Role, baseURL: string) {

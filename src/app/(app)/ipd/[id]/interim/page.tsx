@@ -17,7 +17,10 @@ export default async function InterimPage({ params }: Props) {
   // After discharge the final bill is the only right one to hand out.
   if (view.finalBill) redirect(`/bills/${view.finalBill.id}/print`);
   return (
-    <PrintPage back={`/ipd/${admissionId}`}>
+    <PrintPage
+      title="Interim bill"
+      back={{ href: `/ipd/${admissionId}`, label: 'Back to the stay' }}
+    >
       <InterimBill view={view} printedBy={actor.name} />
     </PrintPage>
   );

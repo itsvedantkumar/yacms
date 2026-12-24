@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: Props) {
   const { next } = await searchParams;
   return (
     <>
-      <h1 className="mb-6">Sign in</h1>
+      <h1 className="mb-5">Sign in</h1>
       <LoginForm next={safeNextPath(next)} />
     </>
   );

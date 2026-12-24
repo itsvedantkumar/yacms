@@ -1,18 +1,6 @@
-import { AxeBuilder } from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expectAccessible } from './checks';
+import { expect, openMenu, test } from './fixtures';
 import { openScreen, SCREENS } from './screens';
-
-/** Contrast, labels, names, roles and the other WCAG 2.1 AA rules axe can check. */
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  const found = violations.flatMap(({ id, nodes }) =>
-    nodes.map((node) => `${id}: ${node.target.join(' ')} (${node.failureSummary})`)
-  );
-  expect(found).toEqual([]);
-}
 
 for (const screen of SCREENS) {
   test(`${screen.name} can be read and used by everyone`, async ({ openAs }) => {
@@ -30,5 +18,19 @@ test('a form with mistakes and a dialog can be read by everyone', async ({ openA
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Register new patient' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('the open menu and the open search on a phone can be read by everyone', async ({
+  openAs,
+}) => {
+  const page = await openAs('owner');
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/');
+  await expect(await openMenu(page)).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Open the search' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Find a patient' })).toBeFocused();
   await expectAccessible(page);
 });

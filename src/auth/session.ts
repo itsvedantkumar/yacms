@@ -26,6 +26,11 @@ export async function requireUser({
   return { id: user.id, role: user.role, name: user.fullName };
 }
 
+/** Whether the signed-in user can go nowhere before choosing a password. */
+export async function hasTemporaryPassword(): Promise<boolean> {
+  return (await loadUser())?.mustChangePassword ?? false;
+}
+
 // Cached for one render, so a layout and its page share one query.
 const loadUser = cache(async () => {
   const token = await readToken();

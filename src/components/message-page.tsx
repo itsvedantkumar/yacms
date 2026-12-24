@@ -1,19 +1,34 @@
 import type { ReactNode } from 'react';
 import { LinkButton } from './button';
+import { Page } from './page';
 
-type Props = { title: string; hasHomeLink?: boolean; children: ReactNode };
+type Props = { title: string; children: ReactNode };
 
-/** A page that only says something, such as "Not allowed". */
-export function MessagePage({ title, hasHomeLink = false, children }: Props) {
+/** A signed-in screen that only says something, such as "Not allowed". */
+export function MessagePage({ title, children }: Props) {
   return (
-    <div className="mx-auto max-w-md py-16 text-center">
-      <h1>{title}</h1>
-      <p className="mt-3 mb-6 text-quiet">{children}</p>
-      {hasHomeLink && (
-        <LinkButton href="/" variant="primary">
-          Home
-        </LinkButton>
-      )}
+    <Page title={title}>
+      <Message>{children}</Message>
+    </Page>
+  );
+}
+
+/** The words, and the way on: Home, unless another button is given. */
+export function Message({
+  action = (
+    <LinkButton href="/" variant="primary">
+      Home
+    </LinkButton>
+  ),
+  children,
+}: {
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="max-w-form space-y-5">
+      <p className="text-quiet">{children}</p>
+      {action}
     </div>
   );
 }

@@ -109,6 +109,16 @@
     @slot;
   }
 }
+/* Where a `Split` has no room for its pane beside the content. A phone is not asked by the
+   width of the page: `page-body` is no container there. */
+@custom-variant stacked {
+  @media screen and (width < 48rem) {
+    @slot;
+  }
+  @container main (width < 64rem) {
+    @slot;
+  }
+}
 /* A phone, but not a low window: a large page zoom, or a keyboard that shrinks the page. */
 @custom-variant docked {
   @media screen and (width < 48rem) and (height >= 34rem) {
@@ -155,7 +165,11 @@
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
-    scroll-padding-top: var(--spacing-header);
+    /* The header, and room for the label of a field. Safari counts from the text in the
+       box and not from its edge. */
+    scroll-padding-top: calc(var(--spacing-header) + 40px);
+    /* A page that needs no scroll bar is not wider than one that does. */
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -177,6 +191,11 @@
     font-weight: var(--font-weight-semibold);
   }
 
+  /* The box is a flex box, where Chrome leaves the calendar next to the date. */
+  ::-webkit-calendar-picker-indicator {
+    margin-left: auto;
+  }
+
   ::placeholder {
     color: var(--color-quiet);
     opacity: 1;
@@ -195,6 +214,22 @@
     cursor: pointer;
   }
 
+  /* The parts of the header row stand in the columns of `shell`. */
+  [data-shell='menu-button'] {
+    grid-column: menu;
+  }
+  [data-shell='title'] {
+    grid-column: title;
+  }
+  [data-shell='header'] {
+    grid-column: actions;
+  }
+
+  /* A form around a `Split` takes no part in the layout. */
+  form:has(> [data-split]) {
+    display: contents;
+  }
+
   /* A `DataTable` on a phone: every value has its label, and the first is the heading. */
   @variant phone {
     [data-label]::before {
@@ -208,6 +243,131 @@
       content: none;
     }
   }
+}
+
+/* The frame of a signed-in page. `Page` takes over its columns and rows (subgrid), so that
+   the title of the page stands between the menu and the header of the layout. */
+@utility shell {
+  @media screen {
+    display: grid;
+    min-height: 100dvh;
+    grid-template-columns: [menu] auto [title] minmax(0, 1fr) [actions] auto;
+    grid-template-rows:
+      [banner] auto [header] var(--spacing-header)
+      [facts] auto [body] 1fr;
+  }
+}
+/* Everything right of the menu. Below 64rem the menu is only a button in the header row. */
+@utility shell-content {
+  grid-column: 1 / -1;
+
+  @media (width >= 64rem) {
+    grid-column: title / -1;
+  }
+}
+/* One part of the header row. Its area goes on to the end of the page, because something
+   sticky never leaves its area. */
+@utility shell-bar {
+  @media screen {
+    position: sticky;
+    top: 0;
+    grid-row: header / -1;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    height: var(--spacing-header);
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+}
+/* What a phone has no room for beside the title. */
+@utility shell-facts {
+  grid-column: 1 / -1;
+  grid-row: facts;
+}
+/* The `<main>` of `Page`. */
+@utility shell-page {
+  @media screen {
+    grid-row: header / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+  }
+  /* A paper has its own title. */
+  @media print {
+    &:has([data-paper]) > :first-child {
+      display: none;
+    }
+  }
+}
+/* Below the header row. The container is not `<main>`, because a container cannot be a
+   subgrid, and not on a phone, because older iPhones would then fix `<SubmitButton sticky>`
+   to the end of the page and not to the screen. */
+@utility page-body {
+  @media screen {
+    grid-column: 1 / -1;
+    grid-row: body;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    isolation: isolate;
+  }
+  @media screen and (width >= 48rem) {
+    container: main / inline-size;
+  }
+  @media print {
+    &:not(:has([data-paper])) {
+      margin-top: 12px;
+    }
+  }
+  /* An open pane without room beside the list takes the place of all else on the page. */
+  @variant stacked {
+    &:has([data-sheet]) :not(:has([data-sheet]), [data-sheet], [data-sheet] *) {
+      display: none;
+    }
+  }
+}
+/* For screens that do not use `Page` yet; goes when the last one does. */
+@utility shell-interim {
+  display: contents;
+
+  &:not(:has(> main)) {
+    display: block;
+    grid-row: body;
+    min-width: 0;
+    padding: 20px var(--spacing-gutter);
+
+    & > :is(nav, form) {
+      margin-bottom: 20px;
+    }
+  }
+}
+
+/* The blocks of a page, of a column or of a pane: 20 px apart, with a margin around them.
+   A table that comes first starts at the line above it. */
+@utility page-blocks {
+  @media screen {
+    padding: 20px var(--spacing-gutter);
+
+    & > [data-table]:first-child {
+      margin-top: -21px;
+    }
+  }
+  :where(& > :not(:last-child)) {
+    margin-bottom: 20px;
+  }
+}
+
+/* Content, and the side pane. */
+@utility grid-cols-content-pane {
+  grid-template-columns: minmax(0, 1fr) var(--spacing-pane);
+}
+/* Stays in view beside a long list, and scrolls by itself when it is long too. */
+@utility pane-view {
+  position: sticky;
+  top: var(--spacing-header);
+  max-height: calc(100dvh - var(--spacing-header));
+  overflow-y: auto;
 }
 
 /* A table row that is one link. Whatever else can be clicked in it lies above that link. */
@@ -244,13 +404,15 @@
   position: absolute;
   inset-inline: 0;
   top: 38%;
+  container-type: inline-size;
   rotate: -24deg;
   text-align: center;
   pointer-events: none;
 
   &::before {
     color: rgb(0 0 0 / 15%);
-    font-size: clamp(44px, 15vw, 88px);
+    /* As wide as the sheet allows. */
+    font-size: min(15cqw, 88px);
     line-height: 1;
     font-weight: var(--font-weight-bold);
     letter-spacing: 0.025em;
@@ -309,7 +471,7 @@
 
 /* The same for a line that stays at the top (the lab worklist). */
 html:has([data-sticky-line]) {
-  scroll-padding-top: calc(var(--spacing-header) + 48px);
+  scroll-padding-top: calc(var(--spacing-header) + 88px);
 }
 
 /* A form that marks a field already says what is wrong, next to that field. */

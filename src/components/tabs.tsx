@@ -20,7 +20,7 @@ export function Tabs({ label, links }: Props) {
   return (
     <nav
       aria-label={label}
-      className="-mx-gutter mb-5 flex flex-wrap gap-x-6 border-b border-line px-gutter print:hidden"
+      className="-mx-gutter flex flex-wrap gap-x-6 border-b border-line px-gutter print:hidden"
     >
       {links.map(({ href, label }) => (
         <Link

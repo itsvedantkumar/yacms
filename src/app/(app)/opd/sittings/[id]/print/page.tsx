@@ -24,7 +24,10 @@ export default async function SittingPrintPage({ params, searchParams }: Props) 
     .find(({ sitting }) => sitting.id === sittingId);
   if (!found) notFound();
   return (
-    <PrintPage back={`/opd?date=${date}`}>
+    <PrintPage
+      title="OPD list"
+      back={{ href: `/opd?date=${date}`, label: 'Back to OPD' }}
+    >
       <SittingList doctorName={found.name} date={date} sitting={found.sitting} />
     </PrintPage>
   );

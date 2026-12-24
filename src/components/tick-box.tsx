@@ -13,19 +13,24 @@ type Props = {
 export function TickBox({ label, hint, end, children, ...input }: Props) {
   return (
     <div className="flex min-h-control min-w-0 items-center rounded-md border border-edge bg-surface text-control has-checked:border-accent has-checked:bg-tint has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet">
-      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 self-stretch rounded-md px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed">
-        <input
-          type="checkbox"
-          className="mt-px size-5 shrink-0 accent-accent focus-visible:outline-none"
-          {...input}
-        />
-        <span className="min-w-0 wrap-break-word">
-          {label}
-          {hint && <span className="block text-small text-quiet">{hint}</span>}
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-md px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed">
+        {/* One line stands in the middle of the box; of several, the tick is by the first. */}
+        <span className="flex min-w-0 flex-1 items-start gap-2.5">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-accent focus-visible:outline-none"
+            {...input}
+          />
+          <span className="min-w-0 wrap-break-word">
+            {label}
+            {hint && <span className="block text-small text-quiet">{hint}</span>}
+          </span>
+          {end && (
+            <span className="ml-auto whitespace-nowrap text-quiet tabular-nums">
+              {end}
+            </span>
+          )}
         </span>
-        {end && (
-          <span className="ml-auto whitespace-nowrap text-quiet tabular-nums">{end}</span>
-        )}
       </label>
       {children}
     </div>

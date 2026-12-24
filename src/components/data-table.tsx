@@ -81,13 +81,16 @@ export function DataTable<Row>({
       edge.row,
       rowHref && 'linked-row',
       isCurrent?.(row) ? 'bg-tint' : rowHref && 'hover:bg-page',
-      isStruck?.(row) && 'text-quiet line-through',
+      isStruck?.(row) && 'text-quiet',
     ]
       .filter(Boolean)
       .join(' ');
   }
   return (
-    <div className={`overflow-x-auto print:overflow-visible ${edge.root}`}>
+    <div
+      data-table={inset ? undefined : ''}
+      className={`overflow-x-auto print:overflow-visible ${edge.root}`}
+    >
       <table role="table" className="w-full border-collapse phone:block">
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup" className="phone:sr-only">
@@ -121,9 +124,17 @@ export function DataTable<Row>({
                     data-label={header}
                     className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''}`}
                   >
-                    <div className="min-w-0 wrap-break-word">
+                    {/* Crosses out the value, not its label on a phone. */}
+                    <div
+                      className={`min-w-0 wrap-break-word ${isStruck?.(row) ? 'line-through' : ''}`}
+                    >
                       {rowHref && i === 0 ? (
-                        <Link href={rowHref(row)} className="row-link font-semibold">
+                        <Link
+                          href={rowHref(row)}
+                          // The list stays where it is while the pane beside it changes.
+                          scroll={!isCurrent}
+                          className="row-link font-semibold"
+                        >
                           {content}
                         </Link>
                       ) : (

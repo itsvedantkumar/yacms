@@ -25,7 +25,7 @@ export function DateFilter({ action, children, ...days }: Props) {
   return (
     <Form
       action={action}
-      className="mb-5 grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap print:hidden"
+      className="grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap print:hidden"
     >
       <DayFields fields={fields}>{children}</DayFields>
     </Form>

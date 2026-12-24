@@ -15,9 +15,12 @@ export default async function PrintPaymentPage({ params }: Props) {
   const paymentId = idParam((await params).id);
   const view = await orNotFound(getPayment(await getDb(), actor, paymentId));
   const { billId, admissionId } = view.payment;
-  const back = billId === null ? `/ipd/${admissionId}` : `/bills/${billId}`;
+  const back =
+    billId === null
+      ? { href: `/ipd/${admissionId}`, label: 'Back to the stay' }
+      : { href: `/bills/${billId}`, label: 'Back to the bill' };
   return (
-    <PrintPage back={back}>
+    <PrintPage title="Print receipt" back={back}>
       <PaymentDocument view={view} />
     </PrintPage>
   );
