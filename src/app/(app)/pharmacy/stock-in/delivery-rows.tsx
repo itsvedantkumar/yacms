@@ -45,8 +45,7 @@ type Props = {
   skipFocusKey?: string;
 };
 
-const COLUMNS =
-  '@4xl:grid-cols-[minmax(0,1fr)_150px_120px_120px_100px_120px_64px] @4xl:gap-x-3';
+const COLUMNS = '@4xl:grid-cols-delivery-row @4xl:gap-x-3';
 
 /** A table where it fits; else each medicine is a block with labelled boxes. */
 export function DeliveryRows({ rows, onChange, errorOf, skipFocusKey }: Props) {
@@ -55,7 +54,7 @@ export function DeliveryRows({ rows, onChange, errorOf, skipFocusKey }: Props) {
     <div className="@container border-b border-line">
       <div
         aria-hidden
-        className={`hidden pb-1.5 text-small font-semibold text-quiet @4xl:grid ${COLUMNS}`}
+        className={`hidden pb-1.5 text-small font-medium text-quiet @4xl:grid ${COLUMNS}`}
       >
         {['Medicine', ...Object.values(LABELS)].map((label) => (
           <div key={label}>{label}</div>
@@ -158,7 +157,7 @@ function Cell({
   const id = useId();
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-small font-semibold @4xl:sr-only">
+      <label htmlFor={id} className="mb-1.5 block text-small font-medium @4xl:sr-only">
         {label}
       </label>
       <input

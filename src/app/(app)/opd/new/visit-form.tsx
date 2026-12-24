@@ -9,6 +9,7 @@ import { OldBalance } from '@/components/old-balance';
 import { Panel } from '@/components/panel';
 import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { sendAction, useForm } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
@@ -18,6 +19,7 @@ import { bookThisVisit, checkFollowUp } from '../actions';
 import { shortDay } from '../day-label';
 import { FeeFields, useVisitFee } from '../fee-fields';
 import { useRefreshAfterRefusal } from '../use-refresh-after-refusal';
+import { VISIT_TYPE_LABELS } from '../visit-facts';
 import { defaultSitting, onlyDoctorOn } from './sittings';
 import { DayAndSitting } from './day-and-sitting';
 
@@ -60,7 +62,7 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
   const fee = useVisitFee(
     services,
     {
-      label: visitType === 'new' ? 'New visit' : 'Follow-up',
+      label: VISIT_TYPE_LABELS[visitType],
       paise: doctor
         ? visitType === 'new'
           ? doctor.newFeePaise
@@ -115,47 +117,94 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
   // "Please check the marked fields" goes when what was missing is there.
   const isFixed = (errors.patientId && patient) || (errors.sittingId && sitting);
   return (
-    <form
-      onSubmit={onSubmit}
-      className="grid items-start gap-4 md:grid-cols-2 md:gap-5 min-[70rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)_360px]"
-    >
-      <Panel className="space-y-6">
-        <PatientPicker
-          value={patient}
-          onChange={choosePatient}
-          error={errors.patientId}
-          autoFocus
-        />
-        {patient && <OldBalance key={patient.id} patientId={patient.id} />}
-        <div ref={startRef}>
-          <ChoiceCards
-            legend="Doctor"
-            selectOnPhone
-            choices={doctors.map(({ id, name, speciality, sittings }) => {
-              const own = sittings.filter((other) => other.date === date);
-              const isAway =
-                own.length > 0 && own.every(({ closed }) => closed === 'away');
-              const note = isAway
-                ? 'away'
-                : date === today
-                  ? 'not today'
-                  : 'not this day';
-              const isIn = own.length > 0 && !isAway;
-              return {
-                value: String(id),
-                label: name,
-                end: isIn ? speciality : `${speciality}, ${note}`,
-              };
-            })}
-            value={doctor ? String(doctor.id) : null}
-            onChange={chooseDoctor}
-            error={doctor ? undefined : errors.sittingId && 'Choose the doctor.'}
+    <form onSubmit={onSubmit}>
+      <Split
+        mode="stack"
+        pane={
+          <>
+            {doctor && sitting ? (
+              <div className="tabular-nums">
+                <p className="text-number font-semibold">Token {sitting.nextToken}</p>
+                <p className="text-quiet">
+                  {doctor.name}, {shortDay(date, today)}, {formatTime(sitting.startTime)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-quiet">
+                {doctor ? 'Choose a sitting.' : 'Choose a doctor and a sitting.'}
+              </p>
+            )}
+            {sitting && <FeeFields fee={fee} errors={errors} isCollected={withFee} />}
+            {!isFixed && <FormError state={form.state} />}
+            <div data-pane-foot className="grid gap-2">
+              <SubmitButton
+                sticky
+                isPending={isPending || followUp.isChecking}
+                pendingLabel={isPending ? 'Saving…' : 'One moment…'}
+              >
+                {isFree ? 'Book visit' : withFee ? 'Book and collect fee' : 'Book only'}
+              </SubmitButton>
+              {!isFree &&
+                (withFee ? (
+                  <Button
+                    key="book-only"
+                    type="submit"
+                    value="book-only"
+                    disabled={isPending || followUp.isChecking}
+                  >
+                    Book only
+                  </Button>
+                ) : (
+                  // Its own key: turned into the submit button above during the click,
+                  // the same button would send the form.
+                  <Button
+                    key="collect"
+                    disabled={isPending}
+                    onClick={() => setCollectChoice(true)}
+                  >
+                    Collect the fee now
+                  </Button>
+                ))}
+            </div>
+          </>
+        }
+      >
+        <Panel className="space-y-5">
+          <PatientPicker
+            value={patient}
+            onChange={choosePatient}
+            error={errors.patientId}
+            autoFocus
           />
-        </div>
-      </Panel>
-
-      <div className="grid gap-4 md:gap-5 min-[70rem]:contents">
-        <Panel className="space-y-6">
+          {patient && <OldBalance key={patient.id} patientId={patient.id} />}
+        </Panel>
+        <Panel className="space-y-5">
+          <div ref={startRef}>
+            <ChoiceCards
+              legend="Doctor"
+              selectOnPhone
+              columns={2}
+              choices={doctors.map(({ id, name, speciality, sittings }) => {
+                const own = sittings.filter((other) => other.date === date);
+                const isAway =
+                  own.length > 0 && own.every(({ closed }) => closed === 'away');
+                const note = isAway
+                  ? 'away'
+                  : date === today
+                    ? 'not today'
+                    : 'not this day';
+                const isIn = own.length > 0 && !isAway;
+                return {
+                  value: String(id),
+                  label: name,
+                  end: isIn ? speciality : `${speciality}, ${note}`,
+                };
+              })}
+              value={doctor ? String(doctor.id) : null}
+              onChange={chooseDoctor}
+              error={doctor ? undefined : errors.sittingId && 'Choose the doctor.'}
+            />
+          </div>
           <DayAndSitting
             today={today}
             date={date}
@@ -170,15 +219,16 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
             <div>
               <ChoiceCards
                 legend="Visit type"
+                columns={2}
                 choices={[
                   {
                     value: 'new',
-                    label: 'New visit',
+                    label: VISIT_TYPE_LABELS.new,
                     end: formatINR(doctor.newFeePaise),
                   },
                   {
                     value: 'follow_up',
-                    label: 'Follow-up',
+                    label: VISIT_TYPE_LABELS.follow_up,
                     end: formatINR(doctor.followUpFeePaise),
                   },
                 ]}
@@ -193,56 +243,7 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
             </div>
           )}
         </Panel>
-
-        <Panel className="space-y-5">
-          <div className="border-b border-line pb-4 tabular-nums">
-            {doctor && sitting ? (
-              <>
-                <p className="text-[28px]/9 font-[650]">Token {sitting.nextToken}</p>
-                <p className="text-small text-quiet">
-                  {doctor.name}, {shortDay(date, today)}, {formatTime(sitting.startTime)}
-                </p>
-              </>
-            ) : (
-              <p className="text-quiet">
-                {doctor ? 'Choose a sitting.' : 'Choose a doctor and a sitting.'}
-              </p>
-            )}
-          </div>
-          {sitting && <FeeFields fee={fee} errors={errors} isCollected={withFee} />}
-          {!isFixed && <FormError state={form.state} />}
-          <div className="grid gap-2">
-            <SubmitButton
-              sticky
-              isPending={isPending || followUp.isChecking}
-              pendingLabel={isPending ? 'Saving…' : 'One moment…'}
-            >
-              {isFree ? 'Book visit' : withFee ? 'Book and collect fee' : 'Book only'}
-            </SubmitButton>
-            {!isFree &&
-              (withFee ? (
-                <Button
-                  key="book-only"
-                  type="submit"
-                  value="book-only"
-                  disabled={isPending || followUp.isChecking}
-                >
-                  Book only
-                </Button>
-              ) : (
-                // Its own key: turned into the submit button above during the click,
-                // the same button would send the form.
-                <Button
-                  key="collect"
-                  disabled={isPending}
-                  onClick={() => setCollectChoice(true)}
-                >
-                  Collect the fee now
-                </Button>
-              ))}
-          </div>
-        </Panel>
-      </div>
+      </Split>
     </form>
   );
 }

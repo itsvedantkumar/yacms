@@ -10,6 +10,8 @@ export type Column<Row> = {
   isLong?: boolean;
   /** For the last row, which appears when any column has a total. */
   total?: ReactNode;
+  /** On the heading and every cell, such as to leave the column out of a narrow table. */
+  className?: string;
 };
 
 type Props<Row> = {
@@ -95,12 +97,12 @@ export function DataTable<Row>({
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup" className="phone:sr-only">
           <tr role="row" className="border-y border-line bg-page">
-            {columns.map(({ header, isNumber }) => (
+            {columns.map(({ header, isNumber, className = '' }) => (
               <th
                 key={header}
                 role="columnheader"
                 scope="col"
-                className={`h-9 px-3 text-small font-medium text-quiet ${edge.cell} ${isNumber ? 'text-right' : 'text-left'}`}
+                className={`h-9 px-3 text-small font-medium text-quiet ${edge.cell} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
               >
                 {header}
               </th>
@@ -115,14 +117,14 @@ export function DataTable<Row>({
               aria-current={isCurrent?.(row) ? 'true' : undefined}
               className={rowLook(row)}
             >
-              {columns.map(({ header, cell, isNumber, isLong }, i) => {
+              {columns.map(({ header, cell, isNumber, isLong, className = '' }, i) => {
                 const content = cell(row);
                 return (
                   <td
                     key={header}
                     role="cell"
                     data-label={header}
-                    className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''}`}
+                    className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
                   >
                     {/* Crosses out the value, not its label on a phone. */}
                     <div
@@ -154,13 +156,13 @@ export function DataTable<Row>({
             className="phone:block phone:border-t phone:border-line-strong print:table-row-group"
           >
             <tr role="row" className={`${ROW} ${edge.row} font-semibold`}>
-              {columns.map(({ header, total, isNumber, isLong }) => (
+              {columns.map(({ header, total, isNumber, isLong, className = '' }) => (
                 <td
                   key={header}
                   role="cell"
                   data-label={header}
                   // On the cells, because the line of the row above would win over the foot's.
-                  className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''}`}
+                  className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''} ${className}`}
                 >
                   {total}
                 </td>

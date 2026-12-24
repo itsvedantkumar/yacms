@@ -31,8 +31,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <DemoBanner />
       </div>
       <AppHeader actions={headerActions(user)} />
-      {/* Until every screen uses `Page`. Then only {children}, without this box. */}
-      <div className="shell-content shell-interim">{children}</div>
+      {children}
     </div>
   );
 }

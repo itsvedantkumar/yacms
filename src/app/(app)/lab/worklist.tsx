@@ -49,60 +49,68 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
       <p
         role="status"
         data-sticky-line
-        className="sticky top-0 z-10 -mt-1 mb-2 bg-page py-1.5 text-quiet"
+        className="sticky top-header z-10 bg-surface px-gutter py-2 text-quiet empty:p-0"
       >
         {message ?? (jobs.length > 0 && 'The oldest is first.')}
       </p>
-      <DataTable
-        caption="Lab bills waiting for a sample or a report, oldest first"
-        rows={jobs}
-        rowKey={(job) => job.id}
-        empty={
-          <EmptyState title="Nothing is waiting">
-            A new lab bill appears here until its report is ready.
-          </EmptyState>
-        }
-        columns={[
-          {
-            header: 'Patient',
-            cell: ({ id, patient }) => (
-              <>
-                <Link href={`/bills/${id}`} className={linkClass}>
-                  {patient.name}
-                </Link>
-                <div className="text-small font-normal text-quiet tabular-nums">
-                  {patient.uhid}, {ageAndSex(patient)}
+      <div className="page-blocks">
+        <DataTable
+          caption="Lab bills waiting for a sample or a report, oldest first"
+          rows={jobs}
+          rowKey={(job) => job.id}
+          empty={
+            <EmptyState title="Nothing is waiting">
+              A new lab bill appears here until its report is ready.
+            </EmptyState>
+          }
+          columns={[
+            {
+              header: 'Patient',
+              cell: ({ id, patient }) => (
+                <>
+                  <Link href={`/bills/${id}`} className={linkClass}>
+                    {patient.name}
+                  </Link>
+                  <div className="text-small font-normal text-quiet tabular-nums">
+                    {patient.uhid}, {ageAndSex(patient)}
+                  </div>
+                </>
+              ),
+            },
+            {
+              header: 'Tests',
+              isLong: true,
+              // The bill has no column of its own: the button must fit on a tablet.
+              cell: ({ tests, referredBy, billNo, createdAt }) => (
+                <>
+                  {tests.join(', ')}
+                  <div className="text-small text-quiet">
+                    {referredBy && <div>Referred by {referredBy}</div>}
+                    <span className="inline-block">{billNo},</span>{' '}
+                    <span className="inline-block">{formatDateTime(createdAt)}</span>
+                  </div>
+                </>
+              ),
+            },
+            {
+              header: 'Status',
+              cell: (job) => (
+                <div className="flex flex-col items-start gap-1 phone:items-end">
+                  <LabStatusBadge status={job.labStatus} />
+                  {job.balancePaise > 0 && (
+                    <StatusBadge tone="bad">
+                      {`${formatINR(job.balancePaise)} not paid`}
+                    </StatusBadge>
+                  )}
                 </div>
-              </>
-            ),
-          },
-          {
-            header: 'Tests',
-            isLong: true,
-            cell: ({ tests, referredBy, billNo, createdAt }) => (
-              <>
-                {tests.join(', ')}
-                <div className="text-small text-quiet">
-                  {referredBy && <div>Referred by {referredBy}</div>}
-                  <span className="inline-block">{billNo},</span>{' '}
-                  <span className="inline-block">{formatDateTime(createdAt)}</span>
-                </div>
-              </>
-            ),
-          },
-          {
-            header: 'Status',
-            // One column, so that the button is on the screen of a tablet too.
-            cell: (job) => (
-              <div className="flex flex-col items-start gap-2 phone:items-end">
-                <LabStatusBadge status={job.labStatus} />
-                {job.balancePaise > 0 && (
-                  <StatusBadge tone="bad">
-                    {`${formatINR(job.balancePaise)} not paid`}
-                  </StatusBadge>
-                )}
+              ),
+            },
+            {
+              header: 'Next step',
+              className: 'phone:items-center phone:pt-2 print:hidden',
+              cell: (job) => (
                 <Button
-                  className="min-w-52 whitespace-nowrap print:hidden"
+                  className="w-full"
                   aria-label={`${NEXT_STEP[job.labStatus].button}, ${job.patient.name}`}
                   // Unlike `disabled` this keeps the focus on the button.
                   aria-disabled={busyId !== null}
@@ -112,11 +120,11 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
                     ? 'Saving…'
                     : NEXT_STEP[job.labStatus].button}
                 </Button>
-              </div>
-            ),
-          },
-        ]}
-      />
+              ),
+            },
+          ]}
+        />
+      </div>
     </>
   );
 }

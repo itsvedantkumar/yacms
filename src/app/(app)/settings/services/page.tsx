@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
+import { LinkButton } from '@/components/button';
+import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { listServices } from '@/services/catalog';
 import { getSettings } from '@/services/settings';
+import { SettingsTabs } from '../settings-tabs';
 import { PriceList } from './price-list';
 
 export const metadata: Metadata = { title: 'Price lists' };
@@ -25,29 +26,32 @@ export default async function PriceListsPage({ searchParams }: Props) {
   const services = await listServices(db, actor, dept);
   const { clinicGstin } = await getSettings(db, actor);
   return (
-    <>
-      <PageHeader
-        title="Price lists"
-        subtitle="The price is what the patient pays. A new price counts from the next bill."
-      />
-      <nav aria-label="Price list" className="mb-4 grid max-w-2xl grid-cols-3 gap-2">
-        {LISTS.map((list) => (
-          <Link
-            key={list.dept}
-            href={`/settings/services?dept=${list.dept}`}
-            aria-current={list.dept === dept ? 'page' : undefined}
-            className="flex min-h-12 items-center justify-center rounded-lg border border-edge bg-white px-2 text-center font-semibold hover:border-accent aria-[current]:border-accent aria-[current]:bg-tint aria-[current]:text-accent"
-          >
-            {list.label}
-          </Link>
-        ))}
-      </nav>
+    <Page
+      title="Price lists"
+      tabs={<SettingsTabs />}
+      filters={
+        <nav aria-label="Price list" className="flex gap-1">
+          {LISTS.map((list) => (
+            <LinkButton
+              key={list.dept}
+              href={`/settings/services?dept=${list.dept}`}
+              variant="quiet"
+              aria-current={list.dept === dept ? 'page' : undefined}
+              className="aria-[current]:bg-tint"
+            >
+              {list.label}
+            </LinkButton>
+          ))}
+        </nav>
+      }
+      width="form"
+    >
       <PriceList
         key={dept}
         dept={dept}
         services={services}
         hasGst={Boolean(clinicGstin)}
       />
-    </>
+    </Page>
   );
 }

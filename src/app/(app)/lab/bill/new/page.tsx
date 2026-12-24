@@ -3,7 +3,7 @@ import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { can } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { listServices } from '@/services/catalog';
@@ -26,8 +26,11 @@ export default async function NewLabBillPage({ searchParams }: Props) {
   const tests = await listServices(db, actor, 'lab', { activeOnly: true });
   const doctors = await listDoctors(db, actor, { activeOnly: true });
   return (
-    <>
-      <PageHeader title="New lab bill" />
+    <Page
+      title="New lab bill"
+      back={{ href: '/lab', label: 'Back to Lab' }}
+      flush={tests.length > 0}
+    >
       {tests.length === 0 ? (
         <EmptyState title="There are no lab tests yet">
           {can(actor, 'settings.manage') ? (
@@ -43,6 +46,6 @@ export default async function NewLabBillPage({ searchParams }: Props) {
           doctors={doctors.map(({ id, name }) => ({ id, name }))}
         />
       )}
-    </>
+    </Page>
   );
 }

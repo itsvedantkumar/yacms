@@ -13,7 +13,6 @@ export function CancelVisitButton({ visit }: { visit: Visit }) {
   return (
     <ConfirmDialog
       trigger="Cancel visit"
-      triggerVariant="quiet"
       title={title}
       confirmLabel="Cancel this visit"
       action={cancelVisit}
@@ -30,7 +29,7 @@ function CancelBillFirst({ title, billId }: { title: string; billId: number }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <Button variant="quiet" onClick={() => setIsOpen(true)}>
+      <Button variant="danger" onClick={() => setIsOpen(true)}>
         Cancel visit
       </Button>
       {isOpen && (

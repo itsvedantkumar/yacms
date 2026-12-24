@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BillDocument } from '@/components/bill-document';
+import { BrandMark } from '@/components/brand';
 import { CardPage } from '@/components/card-page';
 import { ClinicName } from '@/components/clinic-name';
 import { DemoBanner } from '@/components/demo-banner';
@@ -31,8 +32,11 @@ export default async function SharedReceiptPage({ params }: Props) {
     <div className="min-h-dvh bg-page print:min-h-0">
       <DemoBanner />
       <main className="px-gutter py-5 print:p-0">
-        <h1 className="sr-only">Receipt</h1>
-        <div className="mx-auto mb-4 flex max-w-paper justify-end print:hidden">
+        <div className="mx-auto mb-5 flex max-w-paper items-center gap-3 print:hidden">
+          <BrandMark />
+          <h1 className="min-w-0 flex-1 wrap-break-word">
+            Receipt from {view.seller.name}
+          </h1>
           <PrintButton />
         </div>
         <BillDocument view={view} />

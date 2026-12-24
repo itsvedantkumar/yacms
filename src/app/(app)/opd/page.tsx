@@ -3,56 +3,111 @@ import { requirePermission } from '@/auth/page-access';
 import { LinkButton } from '@/components/button';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
+import { Split } from '@/components/split';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
-import { listOpd } from '@/services/appointments';
+import { getVisit, listOpd, type OpdDoctor } from '@/services/appointments';
 import { listServices } from '@/services/catalog';
 import { dayLabel } from './day-label';
 import { DoctorDay } from './doctor-day';
+import { DoctorStrip } from './doctor-strip';
+import { findChosen } from './find-chosen';
+import { opdHref } from './opd-href';
+import { VisitPane } from './visit-pane';
 
 export const metadata: Metadata = { title: 'OPD' };
 
-type Props = { searchParams: Promise<{ date?: string }> };
+type Param = string | string[] | undefined;
+/**
+ * What is on screen is all in the address. A `visit` alone opens its day and doctor, and
+ * what does not fit together or does not exist is ignored.
+ */
+type Props = { searchParams: Promise<{ date?: Param; doctor?: Param; visit?: Param }> };
 
 export default async function OpdPage({ searchParams }: Props) {
   const actor = await requirePermission('appointment.manage');
-  const today = istDate();
-  const date = dayParam((await searchParams).date);
+  const params = await searchParams;
   const db = await getDb();
+  const today = istDate();
+  const date =
+    dayParam(params.date, '') ||
+    ((await findChosen(params.visit, (id) => getVisit(db, actor, id)))?.date ?? today);
   const doctors = await listOpd(db, actor, { date });
-  const services = await listServices(db, actor, 'opd', { activeOnly: true });
-  return (
-    <>
-      <PageHeader
-        title={date === today ? "Today's OPD" : 'OPD'}
-        subtitle={dayLabel(date, today)}
-      >
-        <LinkButton href="/opd/bill/new">Bill without a visit</LinkButton>
-        <LinkButton href="/opd/new" variant="primary">
-          New OPD visit
-        </LinkButton>
-      </PageHeader>
-      <DateFilter action="/opd" date={date}>
-        {date !== today && <LinkButton href="/opd">Back to today</LinkButton>}
-      </DateFilter>
-      {doctors.length === 0 ? (
-        <EmptyState title="No doctor sits on this day">
-          Choose another date above. The owner sets the sittings in Settings.
-        </EmptyState>
-      ) : (
-        <div className="space-y-8">
-          {doctors.map((doctor) => (
-            <DoctorDay
-              key={doctor.id}
-              doctor={doctor}
-              date={date}
-              isPast={date < today}
-              services={services}
-            />
-          ))}
+  const doctor =
+    doctors.find(({ id }) => String(id) === params.doctor) ??
+    doctors.find((other) => findVisit(other, params.visit)) ??
+    doctors[0];
+
+  const page = { title: 'OPD', subtitle: dayLabel(date, today), flush: true };
+  // In the column of the list, so that the pane beside it starts at the very top and its
+  // main button is in view on a small laptop.
+  const controls = (
+    <div className="-mx-gutter -mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-line px-gutter py-3">
+      <div className="max-md:w-full">
+        <DateFilter action="/opd" date={date}>
+          {/* One child, because the boxes are placed by their number on a phone. */}
+          <div className="contents">
+            {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
+            {date !== today && (
+              <LinkButton href={doctor ? opdHref({ doctor: doctor.id }) : '/opd'}>
+                Back to today
+              </LinkButton>
+            )}
+          </div>
+        </DateFilter>
+      </div>
+      <LinkButton href="/opd/bill/new" className="max-md:w-full">
+        Bill without a visit
+      </LinkButton>
+    </div>
+  );
+  if (!doctor) {
+    return (
+      <Page {...page}>
+        <div className="page-blocks">
+          {controls}
+          <EmptyState title="No doctor sits on this day">
+            Choose another date above. The owner sets the sittings in Settings.
+          </EmptyState>
         </div>
-      )}
-    </>
+      </Page>
+    );
+  }
+  const visit = findVisit(doctor, params.visit);
+  const services = visit
+    ? await listServices(db, actor, 'opd', { activeOnly: true })
+    : [];
+  return (
+    <Page {...page}>
+      <Split
+        mode="sheet"
+        listHref={opdHref({ date, doctor: doctor.id })}
+        hint="Choose a visit to see its fee here."
+        pane={
+          visit && (
+            <VisitPane
+              key={visit.id}
+              visit={visit}
+              services={services}
+              today={today}
+              isAway={doctor.isAway}
+            />
+          )
+        }
+      >
+        {controls}
+        <DoctorStrip
+          doctors={doctors}
+          chosen={doctor}
+          date={date}
+          isPast={date < today}
+        />
+        <DoctorDay doctor={doctor} date={date} visitId={visit?.id} />
+      </Split>
+    </Page>
   );
 }
+
+const findVisit = ({ sittings }: OpdDoctor, visit: Param) =>
+  sittings.flatMap(({ visits }) => visits).find(({ id }) => String(id) === visit);

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { listServices } from '@/services/catalog';
@@ -17,11 +17,11 @@ export default async function NewServicesBillPage({ searchParams }: Props) {
   const { patient } = await searchParams;
   const db = await getDb();
   return (
-    <>
-      <PageHeader
-        title="OPD bill without a visit"
-        subtitle="For services only, such as a dressing or an injection. To see a doctor, make a new OPD visit."
-      />
+    <Page
+      title="OPD bill without a visit"
+      back={{ href: '/opd', label: 'Back to OPD' }}
+      flush
+    >
       <ServicesBillForm
         services={await listServices(db, actor, 'opd', { activeOnly: true })}
         doctors={await listDoctors(db, actor, { activeOnly: true })}
@@ -31,6 +31,6 @@ export default async function NewServicesBillPage({ searchParams }: Props) {
             : null
         }
       />
-    </>
+    </Page>
   );
 }

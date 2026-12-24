@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { LinkButton, linkClass } from '@/components/button';
+import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { countUnits, formatExpiry } from '@/domain/stock';
@@ -14,7 +13,7 @@ import {
   lowStock,
   type MedicineStock,
 } from '@/services/stock';
-import { PharmacyLinks } from './pharmacy-links';
+import { PharmacyLinks, saleButton } from './pharmacy-links';
 
 export const metadata: Metadata = { title: 'Stock alerts' };
 
@@ -26,19 +25,21 @@ export default async function PharmacyPage() {
     expiringSoon(db, actor),
   ]);
   return (
-    <>
-      <PharmacyLinks actor={actor} />
-      <PageHeader title="Stock alerts">
-        <LinkButton href="/pharmacy/stock-in">Stock in</LinkButton>
-        <LinkButton href="/pharmacy/sale/new" variant="primary">
-          New sale
-        </LinkButton>
-      </PageHeader>
-      <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-5">
+    <Page
+      title="Stock alerts"
+      tabs={<PharmacyLinks actor={actor} />}
+      actions={
+        <>
+          {saleButton(actor)}
+          <LinkButton href="/pharmacy/stock-in">Stock in</LinkButton>
+        </>
+      }
+    >
+      <div className="grid items-start gap-x-12 gap-y-5 @5xl/main:grid-cols-2">
         <LowStock rows={low} />
         <Expiring rows={expiring} />
       </div>
-    </>
+    </Page>
   );
 }
 
@@ -47,19 +48,18 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
     <section className="min-w-0">
       <h2 className="mb-3">Low stock</h2>
       <DataTable
+        inset
         caption="Medicines running low"
         rows={rows}
         rowKey={(row) => row.id}
+        rowHref={(row) => `/pharmacy/medicines/${row.id}`}
         empty={
           <EmptyState title="Nothing is running low">
             Medicines appear here when their stock falls to the warning level.
           </EmptyState>
         }
         columns={[
-          {
-            header: 'Medicine',
-            cell: (row) => <MedicineLink id={row.id} name={row.name} />,
-          },
+          { header: 'Medicine', cell: (row) => row.name },
           {
             header: 'In stock',
             isNumber: true,
@@ -70,7 +70,12 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
                 <StatusBadge tone="bad">Out of stock</StatusBadge>
               ),
           },
-          { header: 'Low stock at', isNumber: true, cell: (row) => row.reorderLevel },
+          {
+            header: 'Low stock at',
+            isNumber: true,
+            className: 'whitespace-nowrap',
+            cell: (row) => row.reorderLevel,
+          },
         ]}
       />
     </section>
@@ -82,9 +87,11 @@ function Expiring({ rows }: { rows: ExpiringBatch[] }) {
     <section className="min-w-0">
       <h2 className="mb-3">Expiring soon</h2>
       <DataTable
+        inset
         caption="Batches that expire within 90 days or have expired"
         rows={rows}
         rowKey={(row) => row.id}
+        rowHref={(row) => `/pharmacy/medicines/${row.medicineId}`}
         empty={
           <EmptyState title="Nothing expires soon">
             Batches appear here 90 days before they expire.
@@ -95,7 +102,7 @@ function Expiring({ rows }: { rows: ExpiringBatch[] }) {
             header: 'Medicine',
             cell: (row) => (
               <>
-                <MedicineLink id={row.medicineId} name={row.medicineName} />
+                {row.medicineName}
                 <div className="text-small font-normal text-quiet">
                   Batch {row.batchNo}
                 </div>
@@ -119,13 +126,5 @@ function Expiring({ rows }: { rows: ExpiringBatch[] }) {
         ]}
       />
     </section>
-  );
-}
-
-function MedicineLink({ id, name }: { id: number; name: string }) {
-  return (
-    <Link href={`/pharmacy/medicines/${id}`} className={linkClass}>
-      {name}
-    </Link>
   );
 }

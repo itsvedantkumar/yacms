@@ -5,6 +5,7 @@ import { Button } from '@/components/button';
 import { Dialog, DialogButtons } from '@/components/dialog';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import type { LastDay } from '@/services/admissions';
@@ -62,10 +63,13 @@ export function RepeatCharges({ admissionId, last, title }: Props) {
             <ul className="grid gap-2">
               {last.items.map((item) => (
                 <li key={item.chargeId}>
-                  <Tick
-                    item={item}
-                    isTicked={isTicked(item)}
-                    onToggle={() => toggle(item.chargeId)}
+                  <TickBox
+                    label={item.description}
+                    hint={details(item)}
+                    end={!item.problem && formatINR(item.amountPaise)}
+                    checked={isTicked(item)}
+                    disabled={item.problem !== null}
+                    onChange={() => toggle(item.chargeId)}
                   />
                 </li>
               ))}
@@ -93,40 +97,10 @@ export function RepeatCharges({ admissionId, last, title }: Props) {
   );
 }
 
-function Tick({
-  item,
-  isTicked,
-  onToggle,
-}: {
-  item: Item;
-  isTicked: boolean;
-  onToggle: () => void;
-}) {
-  const { description, qty, unitPricePaise, amountPaise, problem, isAddedToday } = item;
-  const details = [
+const details = ({ qty, unitPricePaise, problem, isAddedToday }: Item) =>
+  [
     qty > 1 && `${qty} × ${formatINR(unitPricePaise)}`,
     problem ?? (isAddedToday && 'Already added today'),
-  ].filter(Boolean);
-  return (
-    <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-edge bg-white px-3.5 py-2.5 has-checked:border-accent has-checked:bg-tint has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:text-quiet">
-      <input
-        type="checkbox"
-        className="mt-0.5 size-5 shrink-0 accent-accent"
-        checked={isTicked}
-        disabled={problem !== null}
-        onChange={onToggle}
-      />
-      <span className="min-w-0 wrap-break-word">
-        {description}
-        {details.length > 0 && (
-          <span className="block text-small text-quiet tabular-nums">
-            {details.join('. ')}
-          </span>
-        )}
-      </span>
-      <span className="ml-auto whitespace-nowrap tabular-nums">
-        {!problem && formatINR(amountPaise)}
-      </span>
-    </label>
-  );
-}
+  ]
+    .filter(Boolean)
+    .join('. ');

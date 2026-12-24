@@ -1,15 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { linkClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatTime } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { listDoctorsWithSittings, type Sitting } from '@/services/doctors';
+import { SettingsTabs } from '../settings-tabs';
 import { AddDoctorButton } from './add-doctor-button';
 import { WEEKDAYS } from './weekdays';
 
@@ -20,11 +19,9 @@ type Row = Awaited<ReturnType<typeof listDoctorsWithSittings>>[number];
 const COLUMNS: Column<Row>[] = [
   {
     header: 'Doctor',
-    cell: ({ id, name, speciality, isActive }) => (
+    cell: ({ name, speciality, isActive }) => (
       <>
-        <Link href={`/settings/doctors/${id}`} className={linkClass}>
-          {name}
-        </Link>
+        {name}
         <span className="block text-small font-normal text-quiet">{speciality}</span>
         {!isActive && <StatusBadge tone="quiet">Off the list</StatusBadge>}
       </>
@@ -57,22 +54,20 @@ export default async function DoctorsPage() {
   const actor = await requirePermission('settings.manage');
   const doctors = await listDoctorsWithSittings(await getDb(), actor);
   return (
-    <>
-      <PageHeader title="Doctors">
-        <AddDoctorButton />
-      </PageHeader>
+    <Page title="Doctors" tabs={<SettingsTabs />} actions={<AddDoctorButton />}>
       <DataTable
         caption="Doctors"
         columns={COLUMNS}
         rows={doctors.toSorted((a, b) => Number(b.isActive) - Number(a.isActive))}
         rowKey={({ id }) => id}
+        rowHref={({ id }) => `/settings/doctors/${id}`}
         empty={
           <EmptyState title="No doctors yet">
             Add the first doctor, then the days and times of the sittings.
           </EmptyState>
         }
       />
-    </>
+    </Page>
   );
 }
 

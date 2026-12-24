@@ -191,11 +191,6 @@
     font-weight: var(--font-weight-semibold);
   }
 
-  /* The box is a flex box, where Chrome leaves the calendar next to the date. */
-  ::-webkit-calendar-picker-indicator {
-    margin-left: auto;
-  }
-
   ::placeholder {
     color: var(--color-quiet);
     opacity: 1;
@@ -327,22 +322,6 @@
     }
   }
 }
-/* For screens that do not use `Page` yet; goes when the last one does. */
-@utility shell-interim {
-  display: contents;
-
-  &:not(:has(> main)) {
-    display: block;
-    grid-row: body;
-    min-width: 0;
-    padding: 20px var(--spacing-gutter);
-
-    & > :is(nav, form) {
-      margin-bottom: 20px;
-    }
-  }
-}
-
 /* The blocks of a page, of a column or of a pane: 20 px apart, with a margin around them.
    A table that comes first starts at the line above it. */
 @utility page-blocks {
@@ -368,6 +347,15 @@
   top: var(--spacing-header);
   max-height: calc(100dvh - var(--spacing-header));
   overflow-y: auto;
+
+  /* The main button, or what stands around it, stays in view while a long pane scrolls. */
+  & :is([data-sticky-button], [data-pane-foot]) {
+    position: sticky;
+    bottom: 8px;
+    z-index: 1;
+    background-color: var(--color-page);
+    box-shadow: 0 0 0 8px var(--color-page);
+  }
 }
 
 /* A table row that is one link. Whatever else can be clicked in it lies above that link. */
@@ -488,5 +476,11 @@ form:has([aria-invalid='true']) [data-form-error] {
   body {
     background: white;
     padding-bottom: 0;
+  }
+
+  /* Nobody can press a link on paper. */
+  main a {
+    color: inherit;
+    text-decoration: inherit;
   }
 }

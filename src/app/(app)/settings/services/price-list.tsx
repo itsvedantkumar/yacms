@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, TextButton } from '@/components/button';
+import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
 import { SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
@@ -9,6 +9,7 @@ import { MoneyInput } from '@/components/money-input';
 import { moneyText } from '@/components/money-text';
 import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import type { Service, ServiceDept } from '@/services/catalog';
@@ -20,6 +21,8 @@ const EXAMPLES: Record<ServiceDept, string> = {
   ipd: 'Such as room, nursing or doctor visit.',
   lab: 'Such as complete blood count.',
 };
+
+const LIST = 'divide-y divide-line-soft border-y border-line';
 
 type Props = {
   dept: ServiceDept;
@@ -34,7 +37,7 @@ export function PriceList({ dept, services, hasGst }: Props) {
   const current = services.filter(({ isActive }) => isActive);
   const takenOff = services.filter(({ isActive }) => !isActive);
   return (
-    <div className="max-w-4xl space-y-4 md:space-y-5">
+    <div className="space-y-5">
       <AddService
         // A fresh form for the next one, ready while the list is still loading.
         key={added.length}
@@ -46,29 +49,35 @@ export function PriceList({ dept, services, hasGst }: Props) {
       {current.length === 0 ? (
         <EmptyState title="Nothing on this list yet">{EXAMPLES[dept]}</EmptyState>
       ) : (
-        <ul className="divide-y divide-line rounded-[10px] border border-line bg-white px-4 md:px-6">
-          {current.map((service) => (
-            <li key={service.id} className="py-2">
-              {openId === service.id ? (
-                <EditService
-                  service={service}
-                  hasGst={hasGst}
-                  onClose={() => setOpenId(null)}
-                />
-              ) : (
-                <ServiceLine
-                  service={service}
-                  hasGst={hasGst}
-                  onEdit={() => setOpenId(service.id)}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          <p className="text-small text-quiet">
+            The price is what the patient pays. A new price counts from the next bill.
+          </p>
+          <ul className={LIST}>
+            {current.map((service) => (
+              <li key={service.id} className="py-1">
+                {openId === service.id ? (
+                  <EditService
+                    service={service}
+                    hasGst={hasGst}
+                    onClose={() => setOpenId(null)}
+                  />
+                ) : (
+                  <ServiceLine
+                    service={service}
+                    hasGst={hasGst}
+                    onEdit={() => setOpenId(service.id)}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {takenOff.length > 0 && (
-        <Panel title="Taken off the list">
-          <ul className="divide-y divide-line">
+        <section className="space-y-3">
+          <h2>Taken off the list</h2>
+          <ul className={LIST}>
             {takenOff.map(({ id, name }) => (
               <li
                 key={id}
@@ -84,7 +93,7 @@ export function PriceList({ dept, services, hasGst }: Props) {
               </li>
             ))}
           </ul>
-        </Panel>
+        </section>
       )}
     </div>
   );
@@ -109,9 +118,9 @@ function ServiceLine({
         </span>
       </div>
       <span className="tabular-nums">{formatINR(pricePaise)}</span>
-      <TextButton onClick={onEdit} aria-label={`Change ${name}`}>
+      <Button variant="quiet" onClick={onEdit} aria-label={`Change ${name}`}>
         Change
-      </TextButton>
+      </Button>
     </div>
   );
 }
@@ -146,7 +155,9 @@ function AddService({
         <FormError state={form.state} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="w-full sm:w-40">
-            <SubmitButton isPending={form.isPending}>Add</SubmitButton>
+            <SubmitButton variant="secondary" isPending={form.isPending}>
+              Add
+            </SubmitButton>
           </div>
           <p role="status" className="min-w-0 wrap-break-word text-quiet">
             {lastAdded && `Added ${lastAdded}.`}
@@ -181,7 +192,7 @@ function EditService({
       ref={formRef}
       onSubmit={form.onSubmit}
       onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      className="space-y-4 py-2"
+      className="space-y-4 py-3"
     >
       <ServiceFields
         dept={service.dept}
@@ -234,7 +245,7 @@ function ServiceFields({
 }) {
   return (
     <>
-      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+      <div className="grid items-start gap-3 sm:grid-cols-wide-narrow">
         <TextField
           label="Name"
           name="name"
@@ -275,15 +286,11 @@ function ServiceFields({
         )}
       </div>
       {dept === 'ipd' && (
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
-            name="isDoctorFee"
-            defaultChecked={service?.isDoctorFee}
-            className="size-5 shrink-0 accent-accent"
-          />
-          Doctor&apos;s fee: ask which doctor, and count the share
-        </label>
+        <TickBox
+          label="Doctor's fee: ask which doctor, and count the share"
+          name="isDoctorFee"
+          defaultChecked={service?.isDoctorFee}
+        />
       )}
     </>
   );

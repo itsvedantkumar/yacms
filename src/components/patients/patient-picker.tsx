@@ -38,7 +38,7 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
   if (value) {
     return (
       <div role="group" aria-label="Patient">
-        <p className="mb-2 font-semibold">Patient</p>
+        <p className="mb-1.5 text-small font-medium">Patient</p>
         <div className="flex items-center justify-between gap-3">
           <PatientLines patient={value} />
           <TextButton ref={changeRef} onClick={() => change(null)}>
@@ -49,7 +49,7 @@ export function PatientPicker({ value, onChange, error, autoFocus }: Props) {
     );
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-1">
       <SearchBox<PatientHit>
         label="Patient"
         placeholder="Name, phone or patient ID"

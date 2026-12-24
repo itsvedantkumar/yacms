@@ -1,6 +1,7 @@
 import { type Actor, can } from '@/auth/permissions';
+import { LinkButton } from '@/components/button';
 import { Tabs } from '@/components/tabs';
-import { ROUTES } from '../nav';
+import { headerActions, ROUTES } from '../nav';
 
 const LINKS = [
   { href: '/pharmacy', label: 'Alerts' },
@@ -9,11 +10,24 @@ const LINKS = [
   { href: '/pharmacy/h1-register', label: 'H1 register' },
 ] as const;
 
+const SALE = '/pharmacy/sale/new';
+
 /**
- * The tabs of the pharmacy. Not in a `layout.tsx`, because the sale screen goes without
- * them. The front desk sees only the bills, so it gets no tabs.
+ * The tabs of the pharmacy, for `Page tabs`. The sale screen goes without them. The front
+ * desk sees only the bills, so it gets no tabs.
  */
 export function PharmacyLinks({ actor }: { actor: Actor }) {
   const links = LINKS.filter(({ href }) => can(actor, ROUTES[href]));
   return links.length > 1 && <Tabs label="Pharmacy" links={links} />;
+}
+
+/**
+ * "New sale" for the pages of the pharmacy, unless the header has it already, as it has
+ * for the pharmacy desk but not for the owner.
+ */
+export function saleButton(actor: Actor) {
+  if (!can(actor, ROUTES[SALE]) || headerActions(actor).primary?.href === SALE) {
+    return null;
+  }
+  return <LinkButton href={SALE}>New sale</LinkButton>;
 }

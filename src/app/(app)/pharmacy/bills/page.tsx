@@ -1,19 +1,16 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { can } from '@/auth/permissions';
-import { LinkButton, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
 import { formatDateTime } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { BillStatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import { listBills } from '@/services/bills';
-import { PharmacyLinks } from '../pharmacy-links';
+import { PharmacyLinks, saleButton } from '../pharmacy-links';
 
 export const metadata: Metadata = { title: 'Pharmacy bills' };
 
@@ -39,20 +36,17 @@ export default async function PharmacyBillsPage({ searchParams }: Props) {
     limit: LIMIT,
   });
   return (
-    <>
-      <PharmacyLinks actor={actor} />
-      <PageHeader title="Pharmacy bills">
-        {can(actor, 'bill.create.pharmacy') && (
-          <LinkButton href="/pharmacy/sale/new" variant="primary">
-            New sale
-          </LinkButton>
-        )}
-      </PageHeader>
-      <DateFilter action="/pharmacy/bills" from={from} to={to} />
+    <Page
+      title="Pharmacy bills"
+      tabs={<PharmacyLinks actor={actor} />}
+      filters={<DateFilter action="/pharmacy/bills" from={from} to={to} />}
+      actions={saleButton(actor)}
+    >
       <DataTable
         caption="Pharmacy bills, newest first"
         rows={bills}
         rowKey={(bill) => bill.id}
+        rowHref={(bill) => `/bills/${bill.id}`}
         isStruck={(bill) => bill.status === 'cancelled'}
         empty={
           <EmptyState title="No pharmacy bills on these days">
@@ -64,9 +58,7 @@ export default async function PharmacyBillsPage({ searchParams }: Props) {
             header: 'Bill',
             cell: (bill) => (
               <div className="whitespace-nowrap">
-                <Link href={`/bills/${bill.id}`} className={linkClass}>
-                  {bill.billNo}
-                </Link>
+                {bill.billNo}
                 <div className="text-small font-normal text-quiet">
                   {formatDateTime(bill.createdAt)}
                 </div>
@@ -96,10 +88,10 @@ export default async function PharmacyBillsPage({ searchParams }: Props) {
         ]}
       />
       {bills.length === LIMIT && (
-        <p className="mt-3 text-quiet">
+        <p className="text-quiet">
           These are the latest {LIMIT} bills. Choose fewer days to see the others.
         </p>
       )}
-    </>
+    </Page>
   );
 }

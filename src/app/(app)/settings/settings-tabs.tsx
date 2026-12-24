@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Tabs } from '@/components/tabs';
 
 const LINKS = [
@@ -8,11 +7,7 @@ const LINKS = [
   { href: '/settings/staff', label: 'Staff' },
 ];
 
-export default function SettingsLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <Tabs label="Settings" links={LINKS} />
-      {children}
-    </>
-  );
+/** The `tabs` of every settings page. */
+export function SettingsTabs() {
+  return <Tabs label="Settings" links={LINKS} />;
 }

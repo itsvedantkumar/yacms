@@ -103,9 +103,12 @@ export function RefundButton({
   label = 'Refund money',
   maxPaise,
   suggestedPaise = maxPaise,
+  variant = 'danger',
   className,
   target,
 }: Props & {
+  /** `primary` where the refund is the next step. */
+  variant?: 'primary' | 'danger';
   /** What was paid on the bill, or what is left of the deposits. */
   maxPaise: number;
   /** What the box starts with, when it is not all of it. */
@@ -116,7 +119,7 @@ export function RefundButton({
   const props = { target, maxPaise, suggestedPaise };
   return (
     <>
-      <Button variant="danger" className={className} onClick={() => setIsOpen(true)}>
+      <Button variant={variant} className={className} onClick={() => setIsOpen(true)}>
         {label}
       </Button>
       {isOpen && (

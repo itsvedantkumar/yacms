@@ -44,10 +44,19 @@ export function Page({
   flush = false,
   children,
 }: Props) {
+  const heading = (
+    <h1
+      title={title}
+      className={`min-w-0 wrap-break-word md:truncate ${back ? '' : 'max-md:line-clamp-2 max-md:leading-5'}`}
+    >
+      {title}
+    </h1>
+  );
   return (
     <main id="content" tabIndex={-1} className="shell-content shell-page outline-none">
       {/* The title cell is the outer box; on a phone the inner one, and what stands beside
-          the title gets a row of its own below. */}
+          the title gets a row of its own below. So does a title with an arrow before it:
+          the names of people and medicines are too long for the cell. */}
       <div
         data-shell="title"
         className="z-10 max-md:contents md:shell-bar md:gap-3 md:pr-gutter md:pl-2 lg:pl-gutter print:p-0"
@@ -63,19 +72,17 @@ export function Page({
               <Icon name="back" size={20} />
             </Link>
           )}
-          <h1
-            title={title}
-            className="min-w-0 max-md:line-clamp-2 max-md:leading-5 max-md:wrap-anywhere md:truncate"
-          >
-            {title}
-          </h1>
+          {!back && heading}
         </div>
-        {(badge || subtitle) && (
+        {(back || badge || subtitle) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-page px-gutter py-2 max-md:shell-facts md:contents print:flex print:border-0 print:p-0">
+            {back && heading}
             {badge}
             {subtitle && (
-              <p className="min-w-0 text-quiet max-md:text-small md:flex-1 md:truncate">
-                {subtitle}
+              // On a laptop it shows in full or not at all: text that does not fit goes to
+              // a second line, which is cut off.
+              <p className="min-w-0 text-quiet max-md:text-small md:flex md:h-lh md:flex-1 md:flex-wrap md:overflow-hidden md:whitespace-nowrap md:before:h-full">
+                <span>{subtitle}</span>
               </p>
             )}
           </div>

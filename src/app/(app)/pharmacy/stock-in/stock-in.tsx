@@ -1,10 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
-import { Button, LinkButton, linkClass } from '@/components/button';
+import { Button, LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
-import { Panel } from '@/components/panel';
 import { countUnits } from '@/domain/stock';
 import type { AddedStock, DeliveryMedicine } from '@/services/stock';
 import { DeliveryForm } from './delivery-form';
@@ -25,7 +23,7 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
     );
   }
   return (
-    <Panel className="space-y-5">
+    <>
       <div role="status">
         <h2>Stock saved</h2>
       </div>
@@ -33,16 +31,10 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
         caption="Added to stock"
         rows={added.map((row, index) => ({ ...row, index }))}
         rowKey={(row) => row.index}
+        rowHref={(row) => `/pharmacy/medicines/${row.medicineId}`}
         empty={null}
         columns={[
-          {
-            header: 'Medicine',
-            cell: (row) => (
-              <Link href={`/pharmacy/medicines/${row.medicineId}`} className={linkClass}>
-                {row.medicineName}
-              </Link>
-            ),
-          },
+          { header: 'Medicine', cell: (row) => row.medicineName },
           { header: 'Batch', cell: (row) => row.batchNo },
           {
             header: 'Added',
@@ -64,6 +56,6 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
         </Button>
         <LinkButton href="/pharmacy/medicines">See all medicines</LinkButton>
       </div>
-    </Panel>
+    </>
   );
 }

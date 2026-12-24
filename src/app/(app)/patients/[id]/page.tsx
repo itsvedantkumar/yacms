@@ -4,8 +4,9 @@ import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { type Actor, can } from '@/auth/permissions';
 import { LinkButton, linkButtonClass } from '@/components/button';
 import { ageAndSex, formatDay } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
+import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
@@ -45,22 +46,24 @@ export default async function PatientPage({ params, searchParams }: Props) {
   ]);
   const stay = admissions.find((admission) => admission.status === 'admitted');
   return (
-    <>
-      <PageHeader
-        title={patient.name}
-        badge={stay && <StatusBadge tone="warn">Admitted now</StatusBadge>}
-        subtitle={
-          <span className="tabular-nums">{`${patient.uhid}, ${ageAndSex(patient)}`}</span>
-        }
-      />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5">
-        <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 md:gap-5 lg:order-last lg:grid-cols-1">
-          <Panel className="space-y-5">
-            <Balance actor={actor} balancePaise={balancePaise} isAdmitted={!!stay} />
-            <Jobs actor={actor} patientId={patientId} stay={stay} />
-          </Panel>
-          <Details patient={patient} canEdit={can(actor, 'patient.update')} />
-        </div>
+    <Page
+      title={patient.name}
+      badge={stay && <StatusBadge tone="warn">Admitted now</StatusBadge>}
+      subtitle={
+        <span className="tabular-nums">{`${patient.uhid}, ${ageAndSex(patient)}`}</span>
+      }
+      back={{ href: '/patients', label: 'Back to patients' }}
+      // Above the history and not in the pane, which on a phone comes after all of it.
+      filters={
+        <Balance actor={actor} balancePaise={balancePaise} isAdmitted={Boolean(stay)} />
+      }
+      actions={<Jobs actor={actor} patientId={patientId} stay={stay} />}
+      flush
+    >
+      <Split
+        mode="stack"
+        pane={<Details patient={patient} canEdit={can(actor, 'patient.update')} />}
+      >
         <History
           actor={actor}
           patientId={patientId}
@@ -69,8 +72,8 @@ export default async function PatientPage({ params, searchParams }: Props) {
           admissions={admissions}
           shown={shown}
         />
-      </div>
-    </>
+      </Split>
+    </Page>
   );
 }
 
@@ -86,9 +89,12 @@ function Balance({
   const label = balancePaise < 0 ? 'Refund due' : 'Balance due';
   const seesAll = can(actor, 'statement.read');
   return (
-    <div>
-      <p className="flex justify-between gap-4 text-[19px]/7 font-[650] tabular-nums">
-        <span>{label}</span> <span>{formatINR(Math.abs(balancePaise))}</span>
+    <div className="flex max-w-sm flex-col justify-center md:min-h-control">
+      <p className="flex items-baseline gap-2">
+        <span className="text-quiet">{label}</span>
+        <span className="text-title font-semibold tabular-nums">
+          {formatINR(Math.abs(balancePaise))}
+        </span>
       </p>
       {!seesAll && (
         <p className="text-small text-quiet">
@@ -104,7 +110,7 @@ function Balance({
   );
 }
 
-/** What this desk does next for the patient; the first is the main button. */
+/** What this desk does next for the patient. */
 function Jobs({
   actor,
   patientId,
@@ -136,31 +142,31 @@ function Jobs({
       label: 'Statement',
     },
   ].filter((job) => job !== false);
-  return (
-    <div className="grid gap-2">
-      {jobs.map(({ href, label }, i) => (
-        <LinkButton key={href} href={href} variant={i === 0 ? 'primary' : 'secondary'}>
-          {label}
-        </LinkButton>
-      ))}
-    </div>
-  );
+  return jobs.map(({ href, label }) => (
+    <LinkButton key={href} href={href}>
+      {label}
+    </LinkButton>
+  ));
 }
 
 function Details({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
   const facts = [
-    { label: 'Phone number', value: patient.phone ?? 'Not given' },
+    // The title of the page cuts off a long name.
+    { label: 'Name', value: patient.name },
+    { label: 'Patient ID', value: patient.uhid },
+    { label: 'Age and sex', value: ageAndSex(patient) },
     !patient.dobEstimated && { label: 'Date of birth', value: formatDay(patient.dob) },
+    { label: 'Phone number', value: patient.phone ?? 'Not given' },
     patient.guardianName && { label: "Guardian's name", value: patient.guardianName },
     patient.address && { label: 'Address', value: patient.address },
   ].filter((fact) => !!fact);
   return (
     <Panel title="Details">
-      <dl className="grid gap-3">
+      <dl className="grid grid-cols-auto-wide gap-x-6 gap-y-2">
         {facts.map(({ label, value }) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-small text-quiet">{label}</dt>
-            <dd className="wrap-break-word tabular-nums">{value}</dd>
+          <div key={label} className="contents">
+            <dt className="text-quiet">{label}</dt>
+            <dd className="wrap-anywhere tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>

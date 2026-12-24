@@ -93,7 +93,7 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
             // The one there from the start waits for the supplier.
             skipFocusKey={knownSupplier === '' ? firstRow?.key : undefined}
           />
-          <div className="grid items-start gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto] md:max-w-2xl">
+          <div className="grid items-start gap-x-3 sm:grid-cols-wide-auto md:max-w-2xl">
             <SearchBox<DeliveryMedicine>
               // Empty again after each medicine.
               key={pickCount}
@@ -113,7 +113,7 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
               error={rows.length === 0 ? form.errors.rows : undefined}
             />
             {/* Level with the box, below its label. */}
-            <Button className="sm:mt-8" onClick={() => setIsAddingNew(true)}>
+            <Button className="sm:mt-6" onClick={() => setIsAddingNew(true)}>
               New medicine
             </Button>
           </div>

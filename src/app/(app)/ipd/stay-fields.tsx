@@ -29,36 +29,32 @@ export function StayFields({ value, onChange, errors, doctors, autoFocus }: Prop
     autoFocus: autoFocus === key,
   });
   return (
-    <>
-      <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_200px] sm:gap-4">
-        <SelectField label="Doctor" {...field('doctorId')}>
-          <option value="" disabled>
-            Choose
+    <div className="grid gap-5 sm:grid-cols-2 sm:gap-x-4">
+      <SelectField label="Doctor" {...field('doctorId')}>
+        <option value="" disabled>
+          Choose
+        </option>
+        {doctors.map(({ id, name, speciality }) => (
+          <option key={id} value={id}>
+            {name}, {speciality}
           </option>
-          {doctors.map(({ id, name, speciality }) => (
-            <option key={id} value={id}>
-              {name}, {speciality}
-            </option>
-          ))}
-        </SelectField>
-        <TextField label="Room or bed" optional maxLength={100} {...field('room')} />
-      </div>
-      <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
-        <TextField
-          label="Attendant’s name"
-          optional
-          maxLength={100}
-          autoCapitalize="words"
-          {...field('attendantName')}
-        />
-        <TextField
-          label="Attendant’s phone"
-          optional
-          type="tel"
-          maxLength={16}
-          {...field('attendantPhone')}
-        />
-      </div>
-    </>
+        ))}
+      </SelectField>
+      <TextField label="Room or bed" optional maxLength={100} {...field('room')} />
+      <TextField
+        label="Attendant’s name"
+        optional
+        maxLength={100}
+        autoCapitalize="words"
+        {...field('attendantName')}
+      />
+      <TextField
+        label="Attendant’s phone"
+        optional
+        type="tel"
+        maxLength={16}
+        {...field('attendantPhone')}
+      />
+    </div>
   );
 }

@@ -5,7 +5,8 @@ import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
+import { PatientLines } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { type AdmissionView, getAdmission } from '@/services/admissions';
@@ -22,19 +23,17 @@ export default async function DischargePage({ params }: Props) {
   const { admission, patient, lines, taxed, depositsPaise } = view;
   if (admission.status === 'discharged') redirect(`/ipd/${admissionId}`);
 
-  const back = <LinkButton href={`/ipd/${admissionId}`}>Back to charges</LinkButton>;
+  const hasLines = lines.length > 0;
   return (
-    <>
-      <PageHeader
-        title={`Discharge ${patient.name}`}
-        subtitle={`Admission ${admission.ipNo}`}
-      >
-        {lines.length > 0 && back}
-      </PageHeader>
-      {lines.length === 0 ? (
+    <Page
+      title={`Discharge ${patient.name}`}
+      back={{ href: `/ipd/${admissionId}`, label: 'Back to the stay' }}
+      flush={hasLines}
+    >
+      {!hasLines ? (
         <EmptyState title="There is nothing to bill yet">
           <p className="mb-4">Add the charges for this stay first.</p>
-          {back}
+          <LinkButton href={`/ipd/${admissionId}`}>Back to charges</LinkButton>
         </EmptyState>
       ) : (
         <DischargeForm
@@ -46,13 +45,13 @@ export default async function DischargePage({ params }: Props) {
           <BillLines view={view} />
         </DischargeForm>
       )}
-    </>
+    </Page>
   );
 }
 
 /** What the final bill will list, in the same order. */
 function BillLines({ view }: { view: AdmissionView }) {
-  const { admission, accountBills } = view;
+  const { admission, patient, accountBills } = view;
   const charges = view.charges.filter((charge) => charge.removedAt === null);
   const rows = [
     ...charges.map((charge) => ({
@@ -79,7 +78,10 @@ function BillLines({ view }: { view: AdmissionView }) {
   ];
   return (
     <>
-      <p className="mb-3">
+      {/* The title of the page cuts off a long name. */}
+      <PatientLines patient={patient} />
+      <p>
+        Admission {admission.ipNo}.{' '}
         <span className="font-semibold">Days admitted: {admission.days}.</span>{' '}
         {admission.days > 1 && (
           <span className="text-quiet">

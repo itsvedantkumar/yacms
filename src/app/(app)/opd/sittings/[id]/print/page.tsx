@@ -5,6 +5,7 @@ import { dayParam } from '@/components/date-filter';
 import { PrintPage } from '@/components/print-page';
 import { getDb } from '@/db/client';
 import { listOpd } from '@/services/appointments';
+import { opdHref } from '../../../opd-href';
 import { SittingList } from './sitting-list';
 
 export const metadata: Metadata = { title: 'OPD list' };
@@ -20,13 +21,15 @@ export default async function SittingPrintPage({ params, searchParams }: Props) 
   const date = dayParam((await searchParams).date);
   const doctors = await listOpd(await getDb(), actor, { date });
   const found = doctors
-    .flatMap(({ name, sittings }) => sittings.map((sitting) => ({ name, sitting })))
+    .flatMap(({ id, name, sittings }) =>
+      sittings.map((sitting) => ({ doctor: id, name, sitting }))
+    )
     .find(({ sitting }) => sitting.id === sittingId);
   if (!found) notFound();
   return (
     <PrintPage
       title="OPD list"
-      back={{ href: `/opd?date=${date}`, label: 'Back to OPD' }}
+      back={{ href: opdHref({ date, doctor: found.doctor }), label: 'Back to OPD' }}
     >
       <SittingList doctorName={found.name} date={date} sitting={found.sitting} />
     </PrintPage>

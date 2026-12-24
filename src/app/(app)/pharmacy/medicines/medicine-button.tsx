@@ -23,7 +23,7 @@ export function MedicineButton({ medicine }: { medicine?: Medicine }) {
   const close = () => setIsOpen(false);
   return (
     <>
-      <Button onClick={() => setIsOpen(true)}>
+      <Button icon={medicine ? 'edit' : 'add'} onClick={() => setIsOpen(true)}>
         {medicine ? 'Edit medicine' : 'Add medicine'}
       </Button>
       {isOpen && (

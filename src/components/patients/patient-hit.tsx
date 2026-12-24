@@ -13,7 +13,7 @@ export function toPatientHit(patient: PatientHit): PatientHit {
 export function PatientLines({ patient }: { patient: PatientHit }) {
   return (
     <div className="min-w-0">
-      <div className="wrap-break-word">{patient.name}</div>
+      <div className="font-semibold wrap-break-word">{patient.name}</div>
       <div className="text-small text-quiet tabular-nums">
         {[patient.uhid, ageAndSex(patient), patient.phone].filter(Boolean).join(', ')}
       </div>

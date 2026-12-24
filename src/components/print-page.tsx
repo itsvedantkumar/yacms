@@ -11,7 +11,9 @@ type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters'> & {
 export function PrintPage({ children, ...page }: Props) {
   return (
     <Page {...page} actions={<PrintButton variant="primary" />} flush>
-      <div className="flex-1 bg-page px-gutter py-5 print:p-0">{children}</div>
+      <div className="flex-1 bg-page px-gutter py-5 print:bg-surface print:p-0">
+        {children}
+      </div>
     </Page>
   );
 }

@@ -50,9 +50,12 @@ const BILL = /^\/bills\/\d+/;
 const patient = (page: Page) => linkOn(page, /^\/patients\/\d+$/, '/patients');
 const stay = (page: Page) => linkOn(page, /^\/ipd\/\d+$/, '/ipd');
 const withoutQuery = (address: string) => address.split('?')[0]!;
-const dueBill = async (page: Page) => withoutQuery(await linkOn(page, BILL, '/dues'));
-/** Today can still be empty; the seeds have a visit on one of these days. */
-const opdDays = ['/opd', `/opd?date=${inDays(20)}`];
+const duePane = (page: Page) => linkOn(page, /^\/dues\?bill=\d+/, '/dues');
+const dueBill = async (page: Page) =>
+  withoutQuery(await linkOn(page, BILL, await duePane(page)));
+/** The seeds have a visit on this day, with their second doctor. */
+const opdDay = `/opd?date=${inDays(20)}&doctor=2`;
+const visit = (page: Page) => linkOn(page, /^\/opd\?.*visit=\d+/, opdDay);
 
 export const SCREENS: Screen[] = [
   { name: 'login', route: '/login', role: null, path: '/login' },
@@ -105,20 +108,21 @@ export const SCREENS: Screen[] = [
     name: 'opd-other-day',
     route: '/opd',
     role: 'front_desk',
-    path: `/opd?date=${inDays(20)}`,
+    path: opdDay,
   },
+  { name: 'opd-visit', route: '/opd', role: 'front_desk', path: visit },
   { name: 'opd-new', route: '/opd/new', role: 'front_desk', path: '/opd/new' },
   {
     name: 'opd-move',
     route: '/opd/[id]/move',
     role: 'front_desk',
-    path: (page) => linkOn(page, /^\/opd\/\d+\/move/, ...opdDays),
+    path: async (page) => linkOn(page, /^\/opd\/\d+\/move/, await visit(page)),
   },
   {
     name: 'opd-sitting-print',
     route: '/opd/sittings/[id]/print',
     role: 'front_desk',
-    path: (page) => linkOn(page, /^\/opd\/sittings\/\d+\/print/, ...opdDays),
+    path: (page) => linkOn(page, /^\/opd\/sittings\/\d+\/print/, opdDay),
   },
   {
     name: 'opd-bill-new',
@@ -145,6 +149,7 @@ export const SCREENS: Screen[] = [
   },
 
   { name: 'dues', route: '/dues', role: 'front_desk', path: '/dues' },
+  { name: 'dues-bill', route: '/dues', role: 'front_desk', path: duePane },
   { name: 'bill', route: '/bills/[id]', role: 'front_desk', path: dueBill },
   { name: 'bill-owner', route: '/bills/[id]', role: 'owner', path: dueBill },
   {

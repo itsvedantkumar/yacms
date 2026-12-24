@@ -5,7 +5,7 @@ import { LinkButton, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDateTime } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { type AuditEntry, auditTrail } from '@/services/reports';
 import { auditSentence } from './sentence';
@@ -21,8 +21,7 @@ export default async function AuditPage({ searchParams }: Props) {
     typeof asked === 'string' && /^[1-9]\d{0,5}$/.test(asked) ? Number(asked) : 1;
   const { entries, hasMore } = await auditTrail(await getDb(), actor, { page });
   return (
-    <>
-      <PageHeader title="Audit log" subtitle="Who did what, newest first" />
+    <Page title="Audit log" subtitle="Who did what, newest first">
       <DataTable
         caption="Audit log"
         rows={entries}
@@ -44,7 +43,7 @@ export default async function AuditPage({ searchParams }: Props) {
         ]}
       />
       {(page > 1 || hasMore) && (
-        <nav aria-label="Pages" className="mt-4 flex items-center gap-4">
+        <nav aria-label="Pages" className="flex items-center gap-4 print:hidden">
           {page > 1 && (
             <LinkButton href={`/reports/audit?page=${page - 1}`}>Newer</LinkButton>
           )}
@@ -54,7 +53,7 @@ export default async function AuditPage({ searchParams }: Props) {
           )}
         </nav>
       )}
-    </>
+    </Page>
   );
 }
 

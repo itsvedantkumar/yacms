@@ -4,7 +4,7 @@ import { LinkButton } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
@@ -64,32 +64,43 @@ export default async function MedicinePage({ params }: Props) {
     },
     {
       header: 'Change',
+      className: 'print:hidden',
       cell: (batch) => (
         <CorrectStockButton batch={batch} unit={unit} isExpired={isExpired(batch)} />
       ),
     },
   ];
   return (
-    <>
-      <PharmacyLinks actor={actor} />
-      <PageHeader
-        title={medicine.name}
-        subtitle={medicine.manufacturer}
-        badge={
+    <Page
+      title={medicine.name}
+      badge={
+        (medicine.scheduleH1 || !medicine.isActive) && (
           <>
             {medicine.scheduleH1 && <StatusBadge tone="warn">Schedule H1</StatusBadge>}
             {!medicine.isActive && <StatusBadge tone="quiet">No longer sold</StatusBadge>}
           </>
-        }
-      >
-        <MedicineButton medicine={medicine} />
-        <LinkButton href={`/pharmacy/stock-in?medicine=${id}`} variant="primary">
-          Add stock
-        </LinkButton>
-      </PageHeader>
-      <p className="mb-5 text-[19px]/7 font-[650]">
-        {sellable > 0 ? `${countUnits(sellable, unit)} in stock` : 'Out of stock'}
-      </p>
+        )
+      }
+      back={{ href: '/pharmacy/medicines', label: 'Back to the medicines' }}
+      tabs={<PharmacyLinks actor={actor} />}
+      actions={
+        <>
+          <MedicineButton medicine={medicine} />
+          <LinkButton href={`/pharmacy/stock-in?medicine=${id}`} icon="add">
+            Add stock
+          </LinkButton>
+        </>
+      }
+    >
+      <div>
+        <p className="text-title font-semibold tabular-nums">
+          {sellable > 0 ? `${countUnits(sellable, unit)} in stock` : 'Out of stock'}
+        </p>
+        {/* The title of the page cuts off a long name. */}
+        <p className="wrap-break-word text-quiet">
+          {[medicine.name, medicine.manufacturer].filter(Boolean).join(', ')}
+        </p>
+      </div>
       <DataTable
         caption="Batches in stock, the next to sell first"
         rows={present}
@@ -102,8 +113,8 @@ export default async function MedicinePage({ params }: Props) {
         }
       />
       {usedUp.length > 0 && (
-        <details className="mt-5">
-          <summary className="min-h-11 cursor-pointer py-2.5 font-semibold">
+        <details>
+          <summary className="min-h-control cursor-pointer py-2.5 font-semibold">
             Used up batches ({usedUp.length})
           </summary>
           <DataTable
@@ -115,6 +126,6 @@ export default async function MedicinePage({ params }: Props) {
           />
         </details>
       )}
-    </>
+    </Page>
   );
 }

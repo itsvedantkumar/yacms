@@ -1,40 +1,25 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
-import { admissions, appointments, bills, payments } from '@/db/schema';
+import { admissions, bills, billType, payments } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import type { PaymentMode } from './bills';
+import type { BillType } from './bills/insert';
 import { signedPaise, sumPaise, withinDays } from './reports/sums';
 
 /*
- * The numbers on the home screen. Each says what the list behind it adds up to, without
- * loading that list: home is the screen that opens most.
+ * The numbers on the home screen that no list on it adds up to. Money is counted as in the
+ * day-end report: payments minus refunds, on the day it changes hands.
  */
 
-/** Today's booked visits, and those of them without a bill. */
-export async function visitsToday(
-  db: Db,
-  actor: Actor
-): Promise<{ booked: number; notCollected: number }> {
-  assertCan(actor, 'appointment.manage');
-  const [row] = await db
-    .select({
-      booked: sql`count(*)`.mapWith(Number),
-      notCollected: sql`count(*) filter (where ${isNull(appointments.billId)})`.mapWith(
-        Number
-      ),
-    })
-    .from(appointments)
-    .where(and(eq(appointments.date, istDate()), eq(appointments.status, 'booked')));
-  return row!;
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function admittedNow(db: Db, actor: Actor): Promise<number> {
   assertCan(actor, 'admission.list');
   return db.$count(admissions, eq(admissions.status, 'admitted'));
 }
 
-/** Payments minus refunds today, as in the day-end report: everyone's for the owner. */
+/** Today's money by payment mode: everyone's for the owner, else what the user took. */
 export async function collectedToday(
   db: Db,
   actor: Actor
@@ -54,18 +39,44 @@ export async function collectedToday(
     .orderBy(payments.mode);
 }
 
-/** What all patients together still owe on their bills. */
-export async function pendingPaise(db: Db, actor: Actor): Promise<number> {
-  assertCan(actor, 'dues.read');
-  const [row] = await db
-    .select({ paise: sumPaise(sql`${bills.totalPaise} - ${bills.paidPaise}`) })
-    .from(bills)
-    .where(
-      and(
-        eq(bills.status, 'issued'),
-        eq(bills.onIpdAccount, false),
-        gt(bills.totalPaise, bills.paidPaise)
-      )
-    );
-  return row!.paise;
+/** Everyone's money on each of the last days, today last. */
+export async function collectionByDay(
+  db: Db,
+  actor: Actor,
+  days: number
+): Promise<{ date: string; paise: number }[]> {
+  assertCan(actor, 'report.all');
+  const now = Date.now();
+  const dates = Array.from({ length: days }, (_, i) =>
+    istDate(new Date(now - (days - 1 - i) * DAY_MS))
+  );
+  const sumOf = (date: string) =>
+    sumPaise(signedPaise, withinDays(payments.createdAt, date, date));
+  const [sums] = await db
+    .select(Object.fromEntries(dates.map((date) => [date, sumOf(date)])))
+    .from(payments)
+    .where(withinDays(payments.createdAt, dates[0], dates.at(-1)));
+  return dates.map((date) => ({ date, paise: sums![date]! }));
+}
+
+/** Everyone's money of today for each department; deposits belong to the IPD. */
+export async function collectedByType(
+  db: Db,
+  actor: Actor
+): Promise<{ type: BillType; paise: number }[]> {
+  assertCan(actor, 'report.all');
+  const today = istDate();
+  const sumOf = (type: BillType) =>
+    sumPaise(signedPaise, sql`coalesce(${bills.type}, 'ipd') = ${type}`);
+  const [sums] = await db
+    .select({
+      opd: sumOf('opd'),
+      ipd: sumOf('ipd'),
+      pharmacy: sumOf('pharmacy'),
+      lab: sumOf('lab'),
+    })
+    .from(payments)
+    .leftJoin(bills, eq(bills.id, payments.billId))
+    .where(withinDays(payments.createdAt, today, today));
+  return billType.enumValues.map((type) => ({ type, paise: sums![type] }));
 }

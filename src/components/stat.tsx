@@ -22,7 +22,8 @@ export function StatStrip({ label, stats }: { label: string; stats: Stat[] }) {
         // Every cell draws its top and left line; those at the outer edge are cut off.
         <li
           key={stat.label}
-          className="-mt-px -ml-px min-w-0 border-t border-l border-line"
+          // A third one has the second row of a phone to itself.
+          className="-mt-px -ml-px min-w-0 border-t border-l border-line last:odd:col-span-2 md:last:odd:col-span-1"
         >
           <Link
             href={stat.href}

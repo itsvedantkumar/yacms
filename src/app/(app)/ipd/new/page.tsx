@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { listAdmitted } from '@/services/admissions';
@@ -23,13 +23,16 @@ export default async function AdmitPage({ searchParams }: Props) {
   const doctors = await listDoctors(db, actor, { activeOnly: true });
   const admitted = await listAdmitted(db, actor);
   return (
-    <div className="mx-auto max-w-[640px]">
-      <PageHeader title="Admit patient" />
+    <Page
+      title="Admit patient"
+      back={{ href: '/ipd', label: 'Back to admitted patients' }}
+      width="form"
+    >
       <AdmitForm
         initialPatient={initialPatient}
         doctors={doctors.map(({ id, name, speciality }) => ({ id, name, speciality }))}
         openStays={admitted.map((row) => ({ id: row.id, patientId: row.patient.id }))}
       />
-    </div>
+    </Page>
   );
 }

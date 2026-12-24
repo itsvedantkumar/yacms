@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
 
@@ -32,8 +32,11 @@ async function register(page: Page, typed: Typed): Promise<string> {
 
 async function search(page: Page, text: string) {
   await page.goto('/');
-  await page.getByLabel('Find a patient').fill(text);
-  await page.getByRole('button', { name: 'Search' }).click();
+  const box = page.getByRole('searchbox', { name: 'Find a patient' });
+  const opener = page.getByRole('button', { name: 'Open the search' });
+  if (await opener.isVisible()) await opener.click();
+  await box.fill(text);
+  await box.press('Enter');
   await expect(page).toHaveURL(/\/patients\?q=/);
 }
 
@@ -150,11 +153,46 @@ test('only the age of a small child is asked in months', async ({ page, unique }
   await expect(page.getByText(/^[A-Z]+-\d{6}, 7 m, Female$/)).toBeVisible();
 });
 
+test('someone else with a name that is found can still be registered', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Namesake');
+  await register(page, { name });
+  await search(page, name);
+  await expect(main(page).getByRole('link', { name })).toBeVisible();
+  await main(page).getByRole('link', { name: 'Register new patient' }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
+});
+
+test('home leads to the list of a doctor; the money of the clinic is for the owner', async ({
+  page,
+  openAs,
+}) => {
+  await page.goto('/');
+  const doctors = main(page).getByRole('table', { name: 'Doctors today' });
+  await expect(main(page).getByText('Collection, last 7 days')).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await doctors.getByRole('link', { name: 'Dr Test Two' }).click();
+  await expect(page.getByRole('heading', { name: 'OPD', level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Doctors' }).locator('[aria-current=true]')
+  ).toContainText('Dr Test Two');
+
+  const owner = await openAs('owner');
+  await owner.goto('/');
+  await expect(main(owner).getByText('Collection, last 7 days').first()).toBeVisible();
+  await expect(
+    main(owner).getByRole('table', { name: 'Today by department' })
+  ).toContainText('Pharmacy');
+  await expectNoSidewaysScroll(owner);
+});
+
 test('without a search the newest patients are listed', async ({ page, unique }) => {
   const name = unique('Newest');
   await register(page, { name });
   await page.goto('/patients');
-  await expect(page.getByRole('heading', { name: 'Recently registered' })).toBeVisible();
+  await expect(main(page).getByText('Recently registered')).toBeVisible();
   await expect(page.getByRole('link', { name })).toBeVisible();
 });
 
@@ -199,7 +237,12 @@ test('pharmacy and lab see their own bills and their own job', async ({
   await expect(pharmacy.getByRole('link', { name: /^OPD\// })).toHaveCount(0);
   await expect(pharmacy.getByRole('heading', { name: 'Visits' })).toHaveCount(0);
   await expect(pharmacy.getByText('On pharmacy bills only.')).toBeVisible();
-  await expect(pharmacy.getByRole('link', { name: 'New sale' })).toBeVisible();
+  // The header has a "New sale" too, but not for this patient.
+  const patientId = address.split('/').pop();
+  await expect(main(pharmacy).getByRole('link', { name: 'New sale' })).toHaveAttribute(
+    'href',
+    `/pharmacy/sale/new?patient=${patientId}`
+  );
   for (const label of ['New OPD visit', 'Admit', 'Statement', 'Edit details']) {
     await expect(pharmacy.getByRole('link', { name: label })).toHaveCount(0);
   }
@@ -208,7 +251,7 @@ test('pharmacy and lab see their own bills and their own job', async ({
   await lab.goto(await patientOf(seeded.onIpdAccount));
   await expect(lab.getByText('Admitted now').first()).toBeVisible();
   await expect(lab.getByText('On IPD account')).toBeVisible();
-  await expect(lab.getByRole('link', { name: 'New lab bill' })).toBeVisible();
+  await expect(main(lab).getByRole('link', { name: 'New lab bill' })).toBeVisible();
   await expect(lab.getByRole('link', { name: 'New sale' })).toHaveCount(0);
 });
 
@@ -224,7 +267,9 @@ test('a bill with a balance is pending, and opens to be paid', async ({
   await expect(row).toContainText('₹600');
   await expect(row).toContainText('9811111111');
   await expectNoSidewaysScroll(page);
-  await row.getByRole('link', { name: `Take payment, bill ${billNo}` }).click();
+  await row.getByRole('link').click();
+  const pane = page.getByRole('region', { name: `Bill ${billNo}` });
+  await pane.getByRole('button', { name: 'Take payment' }).click();
   await expect(page.getByRole('dialog', { name: 'Take payment' })).toBeVisible();
 
   const pharmacy = await openAs('pharmacy');

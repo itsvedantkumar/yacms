@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
 import { type Column, DataTable } from '@/components/data-table';
 import { formatDateTime, ROLE_LABELS } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { listUsers } from '@/services/users';
+import { SettingsTabs } from '../settings-tabs';
 import { AddStaffButton } from './add-staff-button';
 import { StaffMember } from './staff-member';
 
@@ -34,13 +35,7 @@ export default async function StaffPage() {
     { header: 'Last signed in', cell: (user) => <LastSignIn user={user} /> },
   ];
   return (
-    <>
-      <PageHeader
-        title="Staff logins"
-        subtitle="One login for each person, because every bill shows who made it."
-      >
-        <AddStaffButton />
-      </PageHeader>
+    <Page title="Staff logins" tabs={<SettingsTabs />} actions={<AddStaffButton />}>
       <DataTable
         caption="Staff logins"
         columns={columns}
@@ -49,7 +44,10 @@ export default async function StaffPage() {
         // Whoever reads this list is on it.
         empty={null}
       />
-    </>
+      <p className="text-small text-quiet">
+        One login for each person, because every bill shows who made it.
+      </p>
+    </Page>
   );
 }
 
@@ -57,7 +55,9 @@ function LastSignIn({ user }: { user: User }) {
   if (!user.isActive) return <StatusBadge tone="quiet">No access</StatusBadge>;
   return (
     <>
-      {user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Not yet'}
+      <span className="whitespace-nowrap">
+        {user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Not yet'}
+      </span>
       {user.mustChangePassword && (
         <span className="block text-small text-quiet">Has a temporary password</span>
       )}

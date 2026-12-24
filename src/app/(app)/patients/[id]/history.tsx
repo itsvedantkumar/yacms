@@ -43,7 +43,7 @@ export function History({ actor, patientId, visits, bills, admissions, shown }: 
       </Link>
     );
   return (
-    <div className="grid min-w-0 gap-6">
+    <>
       {visits.length > 0 && (
         <Section title="Visits" more={showAll(visits, 'Show all visits')}>
           <Visits visits={visits.slice(0, shown)} />
@@ -59,7 +59,7 @@ export function History({ actor, patientId, visits, bills, admissions, shown }: 
           <Admissions admissions={admissions} canOpen={can(actor, 'admission.manage')} />
         </Section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -131,17 +131,20 @@ function Bills({ bills }: { bills: BillRow[] }) {
       caption="Bills"
       rows={bills}
       rowKey={(bill) => bill.id}
+      rowHref={(bill) => `/bills/${bill.id}`}
       empty={null}
       columns={[
         {
           header: 'Bill',
           cell: (bill) => (
-            <Link href={`/bills/${bill.id}`} className={linkClass}>
-              {bill.billNo}
-            </Link>
+            <>
+              <span className="whitespace-nowrap">{bill.billNo}</span>
+              <div className="text-small font-normal text-quiet">
+                {formatDay(istDate(bill.createdAt))}
+              </div>
+            </>
           ),
         },
-        { header: 'Date', cell: (bill) => formatDay(istDate(bill.createdAt)) },
         { header: 'For', cell: (bill) => BILL_TYPE_LABELS[bill.type] },
         { header: 'Status', cell: (bill) => <BillStatusBadge bill={bill} /> },
         { header: 'Total', isNumber: true, cell: (bill) => formatINR(bill.totalPaise) },
@@ -167,18 +170,12 @@ function Admissions({
       caption="Admissions"
       rows={admissions}
       rowKey={(admission) => admission.id}
+      rowHref={canOpen ? ({ id }) => `/ipd/${id}` : undefined}
       empty={null}
       columns={[
         {
           header: 'Admission',
-          cell: ({ id, ipNo }) =>
-            canOpen ? (
-              <Link href={`/ipd/${id}`} className={`whitespace-nowrap ${linkClass}`}>
-                {ipNo}
-              </Link>
-            ) : (
-              ipNo
-            ),
+          cell: ({ ipNo }) => <span className="whitespace-nowrap">{ipNo}</span>,
         },
         {
           header: 'Admitted',

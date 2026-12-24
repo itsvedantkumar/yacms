@@ -32,7 +32,8 @@ const config = [
     rules: { 'security/detect-non-literal-fs-filename': 'off' },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    // Where there are class names. Elsewhere `[::1]` is an address and not a style.
+    files: ['src/{app,components}/**/*.{ts,tsx}'],
     plugins: { style: { rules: { 'no-drift': noDrift } } },
     rules: { 'style/no-drift': 'error' },
   },

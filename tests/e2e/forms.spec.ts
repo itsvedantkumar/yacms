@@ -34,7 +34,7 @@ test('what is typed before the scripts have loaded is kept', async ({ page, uniq
   await expect(page.getByLabel('Age in years')).toHaveValue('52');
   await register.click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-  await expect(page.getByText('52 y, Female')).toBeVisible();
+  await expect(page.getByText(/^[A-Z]+-\d{6}, 52 y, Female$/)).toBeVisible();
 });
 
 test('a list and a search are kept too', async ({ page }) => {
@@ -56,7 +56,7 @@ test('signing in works with the username typed early', async ({ openAs }) => {
   loadScripts();
   await page.getByLabel('Password', { exact: true }).fill(USERS.front_desk.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('navigation', { name: 'Jobs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('Enter before the search has answered picks the one result', async ({ page }) => {

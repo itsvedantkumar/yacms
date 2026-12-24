@@ -243,6 +243,27 @@ test('clinic details are checked and saved', async ({ page }) => {
   await expectNoSidewaysScroll(page);
 });
 
+test('the tabs lead to every part of the settings', async ({ page }) => {
+  await page.goto('/settings/clinic');
+  const tabs = page.getByRole('navigation', { name: 'Settings' });
+  for (const [tab, title] of [
+    ['Doctors', 'Doctors'],
+    ['Price lists', 'Price lists'],
+    ['Staff', 'Staff logins'],
+    ['Clinic', 'Clinic details'],
+  ] as const) {
+    await tabs.getByRole('link', { name: tab }).click();
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await expect(tabs.locator('[aria-current=page]')).toHaveText(tab);
+  }
+  await page.goto('/settings/doctors');
+  await page.getByRole('link', { name: 'Dr Test One' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Dr Test One' })
+  ).toBeVisible();
+  await expect(tabs.locator('[aria-current=page]')).toHaveText('Doctors');
+});
+
 test('nobody but the owner opens the settings', async ({ openAs }) => {
   for (const role of ['front_desk', 'pharmacy', 'lab'] as const) {
     const page = await openAs(role);

@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logUnexpected } from '@/auth/action';
 import { requirePermission } from '@/auth/page-access';
-import { LinkButton } from '@/components/button';
+import { LinkButton, linkClass } from '@/components/button';
+import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { recentPatients } from '@/services/patient-history';
-import { type Patient, searchPatients } from '@/services/patients';
+import { searchPatients } from '@/services/patients';
 
 export const metadata: Metadata = { title: 'Patients' };
 
@@ -17,7 +18,7 @@ const SEARCH_LIMIT = 20;
 
 type Props = { searchParams: Promise<{ q?: string | string[] }> };
 
-/** What the search box in the top bar finds; without a search, the newest patients. */
+/** What the search box in the header finds; without a search, the newest patients. */
 export default async function PatientsPage({ searchParams }: Props) {
   const actor = await requirePermission('patient.read');
   const { q } = await searchParams;
@@ -30,69 +31,62 @@ export default async function PatientsPage({ searchParams }: Props) {
         throw new Error('The patient search failed');
       })
     : await recentPatients(db, actor);
-  const register = (
-    <LinkButton
-      href={text ? `/patients/new?q=${encodeURIComponent(text)}` : '/patients/new'}
-      variant={patients.length === 0 ? 'primary' : 'secondary'}
-    >
-      Register new patient
-    </LinkButton>
-  );
-  if (patients.length === 0) {
-    return (
-      <>
-        <PageHeader title="Patients" />
-        <EmptyState
-          title={text ? `No patient found for “${text}”` : 'No patients registered yet'}
-        >
-          {text && (
-            <p className="mb-5">
-              Check the spelling, or search by phone number or patient ID.
-            </p>
-          )}
-          {register}
-        </EmptyState>
-      </>
-    );
-  }
+  // Unlike the button in the header it takes along what was searched for.
+  const registerHref = `/patients/new?q=${encodeURIComponent(text)}`;
   return (
-    <>
-      <PageHeader
-        title={text ? `Patients matching “${text}”` : 'Recently registered'}
-        subtitle={
-          text && patients.length === SEARCH_LIMIT
-            ? `The first ${SEARCH_LIMIT} by name. Type more of the name to see fewer.`
-            : undefined
+    <Page title="Patients" subtitle={text ? `Matching “${text}”` : 'Recently registered'}>
+      <DataTable
+        caption="Patients"
+        rows={patients}
+        rowKey={(patient) => patient.id}
+        rowHref={(patient) => `/patients/${patient.id}`}
+        empty={
+          text ? (
+            <EmptyState title={`No patient found for “${text}”`}>
+              <p className="mb-5">
+                Check the spelling, or search by phone number or patient ID.
+              </p>
+              <LinkButton href={registerHref} icon="register">
+                Register new patient
+              </LinkButton>
+            </EmptyState>
+          ) : (
+            <EmptyState title="No patients registered yet">
+              The first one is added with “Register” at the top.
+            </EmptyState>
+          )
         }
-      >
-        {register}
-      </PageHeader>
-      <PatientList patients={patients} />
-    </>
-  );
-}
-
-/** The whole row opens the patient. */
-function PatientList({ patients }: { patients: Patient[] }) {
-  return (
-    <ul className="overflow-hidden rounded-[10px] border border-line bg-white">
-      {patients.map((patient) => (
-        <li key={patient.id} className="border-t border-line first:border-t-0">
-          <Link
-            href={`/patients/${patient.id}`}
-            className="flex flex-wrap items-baseline gap-x-4 px-4 py-3 tabular-nums -outline-offset-3 hover:bg-tint md:grid md:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem] md:gap-x-6"
-          >
-            <span className="min-w-0 font-semibold wrap-break-word max-md:basis-full">
-              {patient.name}
-            </span>
-            {[patient.uhid, ageAndSex(patient), patient.phone].map((fact, i) => (
-              <span key={i} className="text-quiet max-md:text-small">
-                {fact}
-              </span>
-            ))}
+        columns={[
+          { header: 'Name', cell: (patient) => patient.name },
+          {
+            header: 'Patient ID',
+            cell: ({ uhid }) => (
+              <span className="whitespace-nowrap tabular-nums">{uhid}</span>
+            ),
+          },
+          {
+            header: 'Age and sex',
+            cell: (patient) => (
+              <span className="whitespace-nowrap">{ageAndSex(patient)}</span>
+            ),
+          },
+          {
+            header: 'Phone number',
+            cell: ({ phone }) =>
+              phone && <span className="whitespace-nowrap tabular-nums">{phone}</span>,
+          },
+        ]}
+      />
+      {text && patients.length > 0 && (
+        <p className="text-quiet">
+          {patients.length === SEARCH_LIMIT &&
+            `These are the first ${SEARCH_LIMIT} by name. Type more of the name to see fewer. `}
+          Not in this list?{' '}
+          <Link href={registerHref} className={linkClass}>
+            Register new patient
           </Link>
-        </li>
-      ))}
-    </ul>
+        </p>
+      )}
+    </Page>
   );
 }

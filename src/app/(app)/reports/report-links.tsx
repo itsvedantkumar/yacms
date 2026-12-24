@@ -1,13 +1,12 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { linkButtonClass } from '@/components/button';
+import { LinkButton } from '@/components/button';
 
-/** Not a `Link`: it is a file, which must not be loaded before someone asks for it. */
+/** A file, which must not be loaded before someone asks for it. */
 export function CsvLink({ href }: { href: string }) {
   return (
-    <a href={href} download className={linkButtonClass}>
+    <LinkButton href={href} download prefetch={false} icon="download">
       Download CSV
-    </a>
+    </LinkButton>
   );
 }
 
@@ -24,21 +23,19 @@ export function QuickDays({
   children: ReactNode;
 }) {
   return (
-    <div className="md:flex md:flex-wrap md:items-end md:gap-x-6">
+    <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end md:gap-3">
       {children}
-      <nav
-        aria-label="Quick choice of days"
-        className="mb-5 flex gap-x-6 max-md:-mt-3 md:min-h-12 md:items-center"
-      >
+      <nav aria-label="Quick choice of days" className="flex gap-1">
         {choices.map(({ href, label }) => (
-          <Link
+          <LinkButton
             key={href}
             href={href}
+            variant="quiet"
             aria-current={href === current ? 'true' : undefined}
-            className={`${linkButtonClass} aria-[current]:text-ink aria-[current]:no-underline`}
+            className="aria-[current]:bg-tint"
           >
             {label}
-          </Link>
+          </LinkButton>
         ))}
       </nav>
     </div>

@@ -384,7 +384,7 @@ export function Choices() {
           </State>
           <State label="With its own box">
             <TickBox label="Nursing" end="₹500" defaultChecked>
-              <span className="w-20 shrink-0 py-1 pr-1">
+              <span className="-my-px -mr-px w-20 shrink-0">
                 <input
                   aria-label="Days of nursing"
                   inputMode="numeric"

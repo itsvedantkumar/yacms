@@ -6,7 +6,7 @@ import { LinkButton, linkClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatDay } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { BillStatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
@@ -17,7 +17,6 @@ import {
   listAdmitted,
   listDischarged,
 } from '@/services/admissions';
-import { daysLabel } from './days-label';
 
 export const metadata: Metadata = { title: 'Admitted patients' };
 
@@ -31,19 +30,22 @@ export default async function AdmittedPage() {
   const isDesk = can(actor, 'admission.manage');
   const discharged = isDesk ? await listDischarged(db, actor, { limit: RECENT }) : [];
   return (
-    <>
-      <PageHeader title="Admitted patients">
-        {isDesk && (
-          <LinkButton href="/ipd/new" variant="primary">
+    <Page
+      title="Admitted patients"
+      actions={
+        isDesk && (
+          <LinkButton href="/ipd/new" icon="add">
             Admit patient
           </LinkButton>
-        )}
-      </PageHeader>
+        )
+      }
+    >
       <DataTable
         caption="Admitted patients"
         rows={admitted}
         rowKey={(row) => row.id}
-        columns={isDesk ? [...stayColumns(true), ...MONEY_COLUMNS] : stayColumns(false)}
+        rowHref={isDesk ? (row) => `/ipd/${row.id}` : undefined}
+        columns={isDesk ? [...STAY_COLUMNS, ...MONEY_COLUMNS] : STAY_COLUMNS}
         empty={
           <EmptyState title="Nobody is admitted now">
             {isDesk && 'Use “Admit patient” when someone comes in.'}
@@ -51,69 +53,58 @@ export default async function AdmittedPage() {
         }
       />
       {discharged.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3">Recently discharged</h2>
+        <section>
+          <h2 className="my-3">Recently discharged</h2>
           <DataTable
             caption="Recently discharged"
             rows={discharged}
             rowKey={(row) => row.id}
+            rowHref={(row) => `/ipd/${row.id}`}
             columns={DISCHARGED_COLUMNS}
             empty={null}
           />
         </section>
       )}
-    </>
+    </Page>
   );
 }
 
-function PatientCell({
-  row,
-  isLink,
-}: {
-  row: Pick<AdmittedRow, 'id' | 'ipNo' | 'patient'>;
-  isLink: boolean;
-}) {
-  const { name, uhid } = row.patient;
-  return (
+const PATIENT_COLUMN: Column<Pick<AdmittedRow, 'patient'>> = {
+  header: 'Patient',
+  cell: ({ patient }) => (
     // A very long name breaks rather than push the money off a tablet.
     <div className="wrap-anywhere">
-      {isLink ? (
-        <Link href={`/ipd/${row.id}`} className={linkClass}>
-          {name}
-        </Link>
-      ) : (
-        name
-      )}
-      <div className="text-small font-normal text-quiet">
-        {uhid}, {ageAndSex(row.patient)}
+      <span className="font-semibold">{patient.name}</span>
+      <div className="text-small font-normal text-quiet tabular-nums">
+        {patient.uhid}, {ageAndSex(patient)}
       </div>
     </div>
-  );
-}
+  ),
+};
 
-function stayColumns(isLink: boolean): Column<AdmittedRow>[] {
-  return [
-    { header: 'Patient', cell: (row) => <PatientCell row={row} isLink={isLink} /> },
-    {
-      header: 'Room and doctor',
-      cell: (row) => (
-        <div className="md:min-w-36">
-          {row.room}
-          <div className="text-small text-quiet">{row.doctorName}</div>
-        </div>
-      ),
-    },
-    {
-      header: 'Admitted',
-      cell: (row) => (
-        <>
-          <span className="whitespace-nowrap">{formatDay(istDate(row.admittedAt))}</span>
-          <div className="text-small text-quiet">{daysLabel(row.days)}</div>
-        </>
-      ),
-    },
-  ];
-}
+/** A few quiet words: in the same line on a phone, whose rows are long already. */
+const BESIDE_OR_BELOW = 'text-small text-quiet wide:block';
+
+const STAY_COLUMNS: Column<AdmittedRow>[] = [
+  PATIENT_COLUMN,
+  { header: 'Room or bed', cell: (row) => row.room },
+  // Wide enough for a usual name in one line, also beside a very long one of a patient.
+  {
+    header: 'Doctor',
+    cell: (row) => <div className="wide:min-w-28">{row.doctorName}</div>,
+  },
+  {
+    header: 'Admitted',
+    cell: (row) => (
+      <span className="whitespace-nowrap">
+        {formatDay(istDate(row.admittedAt))}{' '}
+        <span className={BESIDE_OR_BELOW}>
+          {row.days === 1 ? '1 day' : `${row.days} days`}
+        </span>
+      </span>
+    ),
+  },
+];
 
 const MONEY_COLUMNS: Column<AdmittedRow>[] = [
   {
@@ -127,9 +118,9 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
     cell: ({ money }) =>
       money && (
         <>
-          {formatINR(Math.abs(money.balancePaise))}
+          {formatINR(Math.abs(money.balancePaise))}{' '}
           {money.balancePaise < 0 && (
-            <div className="text-small text-quiet">deposit left</div>
+            <span className={BESIDE_OR_BELOW}>deposit left</span>
           )}
         </>
       ),
@@ -137,7 +128,7 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
 ];
 
 const DISCHARGED_COLUMNS: Column<DischargedRow>[] = [
-  { header: 'Patient', cell: (row) => <PatientCell row={row} isLink /> },
+  PATIENT_COLUMN,
   {
     header: 'Discharged',
     cell: (row) => (

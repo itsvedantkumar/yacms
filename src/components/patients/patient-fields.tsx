@@ -63,7 +63,7 @@ export function PatientFields({ value, onChange, errors, short = false }: Props)
         onChange={(sex) => onChange({ ...value, sex })}
         error={errors.sex}
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5">
         <TextField
           label="Age in years"
           hint="For a baby type 0, then the months."

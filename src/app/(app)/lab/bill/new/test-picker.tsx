@@ -2,6 +2,7 @@
 
 import { type RefObject, useRef, useState } from 'react';
 import { TextField } from '@/components/field';
+import { TickBox } from '@/components/tick-box';
 import { useEarlyInput } from '@/components/use-early-input';
 import { formatINR } from '@/domain/money';
 
@@ -69,22 +70,16 @@ export function TestPicker({
       <ul
         ref={listRef}
         aria-label="Lab tests"
-        className="-mx-1 mt-2 grid max-h-[55dvh] gap-2 overflow-y-auto p-1 lg:grid-cols-2"
+        className="-mx-1 mt-2 grid max-h-picker gap-2 overflow-y-auto p-1 md:grid-cols-2"
       >
         {shown.map(({ id, name, pricePaise }) => (
-          <li key={id}>
-            <label className="flex h-full min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-edge bg-white px-3.5 py-2.5 has-checked:border-accent has-checked:bg-tint has-checked:inset-ring has-checked:inset-ring-accent">
-              <input
-                type="checkbox"
-                className="size-5 shrink-0 accent-accent"
-                checked={chosenIds.includes(id)}
-                onChange={() => onToggle(id)}
-              />
-              <span className="min-w-0 wrap-break-word">{name}</span>
-              <span className="ml-auto text-small whitespace-nowrap text-quiet tabular-nums">
-                {formatINR(pricePaise)}
-              </span>
-            </label>
+          <li key={id} className="grid">
+            <TickBox
+              label={name}
+              end={formatINR(pricePaise)}
+              checked={chosenIds.includes(id)}
+              onChange={() => onToggle(id)}
+            />
           </li>
         ))}
       </ul>
