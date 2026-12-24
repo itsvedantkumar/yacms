@@ -14,10 +14,12 @@ export type Screen = {
   route: keyof typeof ROUTES | (typeof OTHER_ROUTES)[number];
 };
 
-/** Pages outside the menu; the last is any address that does not exist. */
+/**
+ * Pages outside the menu; the last is any address that does not exist. `/choose-password`
+ * opens only with a temporary password: `auth.spec.ts` makes such a login and checks it.
+ */
 export const OTHER_ROUTES = [
   '/login',
-  '/change-password',
   '/r/[token]',
   '/style-guide',
   '/nothing-here',

@@ -2,8 +2,6 @@ import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Page } from '@/components/page';
-import { Panel } from '@/components/panel';
-import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { getDoctor } from '@/services/doctors';
@@ -27,21 +25,30 @@ export default async function DoctorPage({ params }: Props) {
     <Page
       title={doctor.name}
       subtitle={doctor.speciality}
-      badge={!doctor.isActive && <StatusBadge tone="quiet">Off the list</StatusBadge>}
+      badge={!doctor.isActive && <StatusBadge tone="quiet">Removed</StatusBadge>}
       back={{ href: '/settings/doctors', label: 'Back to Doctors' }}
       tabs={<SettingsTabs />}
-      actions={
-        doctor.isActive ? (
+      width="form"
+    >
+      <SittingsPanel doctorId={doctorId} sittings={sittings} />
+      <DoctorForm doctor={details} />
+      <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-5">
+        <p className="min-w-0 flex-1 basis-64 text-quiet">
+          {doctor.isActive
+            ? 'Nobody can book a removed doctor. Old bills and reports keep the name.'
+            : 'This doctor is removed, and nobody can book a visit. Old bills and reports keep the name.'}
+        </p>
+        {doctor.isActive ? (
           <ConfirmDialog
-            trigger="Take off the list"
-            title={`Take ${doctor.name} off the list?`}
-            confirmLabel="Take off the list"
+            trigger="Remove doctor"
+            title={`Remove ${doctor.name}?`}
+            confirmLabel="Remove doctor"
             action={changeDoctorActive}
             input={{ doctorId, isActive: false }}
           >
             <p>
-              Nobody can book this doctor any more. Old bills and reports stay, and you
-              can put the doctor back at any time.
+              Nobody can book this doctor any more. Old bills and reports keep the name,
+              and you can put the doctor back at any time.
             </p>
             {visits > 0 && (
               <p>
@@ -52,22 +59,10 @@ export default async function DoctorPage({ params }: Props) {
           </ConfirmDialog>
         ) : (
           <ActionButton action={changeDoctorActive} input={{ doctorId, isActive: true }}>
-            Put back on the list
+            Put doctor back
           </ActionButton>
-        )
-      }
-      flush
-    >
-      <Split
-        mode="stack"
-        pane={
-          <Panel title="Details and fees">
-            <DoctorForm doctor={details} />
-          </Panel>
-        }
-      >
-        <SittingsPanel doctorId={doctorId} sittings={sittings} />
-      </Split>
+        )}
+      </section>
     </Page>
   );
 }

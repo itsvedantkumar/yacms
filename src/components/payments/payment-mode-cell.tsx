@@ -19,7 +19,7 @@ type Props = {
   mayCorrect: boolean;
 };
 
-/** How it was paid, for a table of payments. The owner can correct it the same day. */
+/** How it was paid, for a table of payments. The owner can change it the same day. */
 export function PaymentModeCell({ payment, mayCorrect }: Props) {
   const { id, receiptNo, kind, mode, amountPaise, reference, correctedFrom } = payment;
   const isRefund = kind === 'refund';
@@ -35,7 +35,7 @@ export function PaymentModeCell({ payment, mayCorrect }: Props) {
       {reference && <div className="text-small text-quiet">{reference}</div>}
       {correctedFrom && (
         <div className="text-small text-quiet">
-          Corrected from {MODE_LABELS[correctedFrom]}
+          Changed from {MODE_LABELS[correctedFrom]}
         </div>
       )}
     </>

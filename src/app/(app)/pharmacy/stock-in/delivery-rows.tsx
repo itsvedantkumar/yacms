@@ -1,9 +1,7 @@
 'use client';
 
-import { type ComponentProps, useId } from 'react';
 import { TextButton } from '@/components/button';
-import { FieldError } from '@/components/field';
-import { inputClass } from '@/components/input-class';
+import { TextField } from '@/components/field';
 import { moneyText, typedPaise } from '@/components/money-text';
 import { formatINR } from '@/domain/money';
 import { countUnits, formatExpiry, parseExpiry } from '@/domain/stock';
@@ -45,21 +43,11 @@ type Props = {
   skipFocusKey?: string;
 };
 
-const COLUMNS = '@4xl:grid-cols-delivery-row @4xl:gap-x-3';
-
-/** A table where it fits; else each medicine is a block with labelled boxes. */
+/** Each medicine is a block with labelled boxes, in one row where they fit. */
 export function DeliveryRows({ rows, onChange, errorOf, skipFocusKey }: Props) {
   if (rows.length === 0) return null;
   return (
     <div className="@container border-b border-line">
-      <div
-        aria-hidden
-        className={`hidden pb-1.5 text-small font-medium text-quiet @4xl:grid ${COLUMNS}`}
-      >
-        {['Medicine', ...Object.values(LABELS)].map((label) => (
-          <div key={label}>{label}</div>
-        ))}
-      </div>
       {rows.map((row) => (
         <Row
           key={row.key}
@@ -101,6 +89,8 @@ function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
     label: LABELS[field],
     value: row[field],
     error: errorOf(field),
+    enterKeyHint: 'next' as const,
+    className: 'tabular-nums',
     onChange: (event: { target: { value: string } }) =>
       onChange({ [field]: event.target.value }),
   });
@@ -108,9 +98,9 @@ function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
     <div
       role="group"
       aria-label={name}
-      className={`relative grid grid-cols-2 items-start gap-3 border-t border-line py-4 @2xl:grid-cols-5 ${COLUMNS}`}
+      className="grid grid-cols-2 items-start gap-3 py-4 not-first:border-t not-first:border-line first:pt-0 @2xl:grid-cols-5"
     >
-      <div className="col-span-full pr-20 @4xl:col-span-1 @4xl:pr-0">
+      <div className="col-span-full row-start-1 pr-20">
         <div className="font-semibold wrap-break-word">{name}</div>
         <div className="text-small text-quiet tabular-nums">
           {units > 0
@@ -120,14 +110,14 @@ function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
             : manufacturer}
         </div>
       </div>
-      <Cell
+      <TextField
         {...cell('batchNo')}
         autoFocus={autoFocus}
         autoCapitalize="characters"
         spellCheck={false}
         maxLength={100}
       />
-      <Cell
+      <TextField
         {...cell('expiry')}
         inputMode="numeric"
         placeholder="MM/YYYY"
@@ -135,42 +125,16 @@ function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
         onChange={(event) => onChange({ expiry: withSlash(event.target.value) })}
         onBlur={() => onChange({ expiry: withFullYear(row.expiry) })}
       />
-      <Cell {...cell('packs')} inputMode="numeric" maxLength={4} />
-      <Cell {...cell('packSize')} inputMode="numeric" maxLength={4} />
-      <Cell {...cell('packMrp')} inputMode="decimal" maxLength={15} />
+      <TextField {...cell('packs')} inputMode="numeric" maxLength={4} />
+      <TextField {...cell('packSize')} inputMode="numeric" maxLength={4} />
+      <TextField {...cell('packMrp')} inputMode="decimal" maxLength={15} />
       <TextButton
-        className="absolute top-1.5 right-0 @4xl:static"
+        className="col-span-full row-start-1 -my-2.5 justify-self-end"
         aria-label={`Remove ${name}`}
         onClick={onRemove}
       >
         Remove
       </TextButton>
-    </div>
-  );
-}
-
-function Cell({
-  label,
-  error,
-  ...input
-}: { label: string; error?: string } & ComponentProps<'input'>) {
-  const id = useId();
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 block text-small font-medium @4xl:sr-only">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        autoComplete="off"
-        enterKeyHint="next"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        className={`${inputClass} tabular-nums`}
-        {...input}
-      />
-      <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>
   );
 }

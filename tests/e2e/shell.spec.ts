@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { ROUTES } from '../../src/app/(app)/nav';
 import { expect, main, openMenu, test } from './fixtures';
-import { openPath, openScreen, SCREENS } from './screens';
+import { openPath, openScreen, type Screen, SCREENS } from './screens';
 
 const SIZES = {
   webkit: [{ width: 393, height: 852 }],
@@ -11,6 +11,50 @@ const SIZES = {
     { width: 1440, height: 900 },
   ],
 };
+
+/** The menu, also while it is closed on a small screen. */
+const currentEntry = (page: Page) =>
+  page.locator('dialog [data-shell=menu] [aria-current]');
+
+const DEPARTMENT = /^(OPD|IPD|Pharmacy|Lab)$/;
+const PLACES: Record<string, string | RegExp> = {
+  '': 'Home',
+  'change-password': 'Change password',
+  patients: 'Patients',
+  statement: 'Patients',
+  opd: 'OPD',
+  ipd: 'IPD',
+  pharmacy: 'Pharmacy',
+  lab: 'Lab',
+  dues: 'Pending payments',
+  settings: 'Settings',
+  bills: DEPARTMENT,
+  payments: DEPARTMENT,
+};
+
+/** What the menu marks on this screen: one entry, or none where no entry fits. */
+function placesOf({ name, route, role }: Screen) {
+  if (route === '/not-allowed' || name === 'bill-unknown') return [];
+  const section = route.split('/')[1]!;
+  if (section === 'reports') return [role === 'owner' ? 'Reports' : 'My collection'];
+  return [PLACES[section]!];
+}
+
+/** The words on every blue button outside a dialog. Runs in the page. */
+function blueButtons(): string[] {
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.backgroundColor = 'var(--color-accent)';
+  const blue = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return [...document.querySelectorAll('a, button')]
+    .filter(
+      (element) =>
+        element.checkVisibility({ visibilityProperty: true }) &&
+        !element.closest('dialog') &&
+        getComputedStyle(element).backgroundColor === blue
+    )
+    .map((element) => element.textContent);
+}
 
 /** Where the frame of the page is, and how its title looks. Runs in the page. */
 function frame() {
@@ -22,13 +66,17 @@ function frame() {
     const { x, y, width, height } = shown.getBoundingClientRect();
     return { x, y, width, height };
   };
-  const title = document.querySelector('[data-shell=title] h1');
-  const { font, letterSpacing, color } = getComputedStyle(title ?? document.body);
+  const heading = document.querySelector('[data-shell=title] h1');
+  const { font, letterSpacing, color } = getComputedStyle(heading ?? document.body);
+  const title = boxOf('title');
+  // On a phone a long title goes on in a second line.
+  const isPhone = window.innerWidth < 768;
   return {
     menu: boxOf('menu') ?? boxOf('menu-button'),
     header: boxOf('header'),
-    title: boxOf('title'),
-    font: title && [font, letterSpacing, color].join(' '),
+    title: title && { ...title, height: isPhone ? 0 : title.height },
+    headingTop: heading?.getBoundingClientRect().top,
+    font: heading && [font, letterSpacing, color].join(' '),
   };
 }
 
@@ -43,17 +91,65 @@ async function framesOf(page: Page, sizes: { width: number; height: number }[]) 
 
 for (const screen of SCREENS) {
   if (!(screen.route in ROUTES)) continue;
-  test(`${screen.name} has the frame of the home screen`, async ({ openAs }, {
-    project,
-  }) => {
+  test(`${screen.name} has the frame of the home screen, its place in the menu and one blue button`, async ({
+    openAs,
+  }, { project }) => {
     const sizes = SIZES[project.name as keyof typeof SIZES];
     const page = await openAs(screen.role);
     await page.goto('/');
     const home = await framesOf(page, sizes);
     await openScreen(page, screen);
     expect(await framesOf(page, sizes), screen.name).toEqual(home);
+    await expect(currentEntry(page)).toHaveText(placesOf(screen));
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      expect(await page.evaluate(blueButtons), `${size.width} px`).toHaveLength(1);
+    }
   });
 }
+
+test('a bill, its paper and its receipts mark their department', async ({
+  openAs,
+  seeded,
+}) => {
+  const page = await openAs('front_desk');
+  for (const [path, department] of [
+    [`/bills/${seeded.partPaid}`, 'OPD'],
+    [`/bills/${seeded.paid}`, 'Pharmacy'],
+    [`/bills/${seeded.refundDue}`, 'IPD'],
+    [`/bills/${seeded.onIpdAccount}`, 'Lab'],
+    [`/bills/${seeded.onIpdAccount}/print`, 'Lab'],
+    [`/payments/${seeded.depositPayment}/print`, 'IPD'],
+  ] as const) {
+    await page.goto(path);
+    await expect(currentEntry(page), path).toHaveText([department]);
+  }
+  await page.goto(`/bills/${seeded.paid}`);
+  const receipt = main(page).locator('a[href^="/payments/"]').first();
+  await receipt.click();
+  await expect(page).toHaveURL(/\/payments\/\d+\/print$/);
+  await expect(currentEntry(page)).toHaveText(['Pharmacy']);
+  // The next page without a place of its own does not keep that one.
+  await page.goBack();
+  await (await openMenu(page)).getByRole('link', { name: 'IPD' }).click();
+  await expect(currentEntry(page)).toHaveText(['IPD']);
+});
+
+test('the main button of the header is blue again on a page without its own', async ({
+  openAs,
+}) => {
+  const page = await openAs('front_desk');
+  await openPath(page, '/patients/new');
+  expect(await page.evaluate(blueButtons)).toEqual(['Register patient']);
+  await openPath(page, '/patients');
+  expect(await page.evaluate(blueButtons)).toEqual(['New visit']);
+  // A dialog has a blue button of its own, and the page behind it stays as it was.
+  await openPath(page, '/opd/new');
+  const before = await page.evaluate(blueButtons);
+  await page.getByRole('button', { name: 'Register new patient' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.evaluate(blueButtons)).toEqual(before);
+});
 
 test('the frame has the sizes of the design', async ({ openAs }) => {
   const page = await openAs('owner');
@@ -124,6 +220,44 @@ test.describe('on a phone', () => {
     await menu.getByRole('link', { name: 'IPD' }).click();
     await expect(page).toHaveURL(/\/ipd$/);
     await expect(menu).toBeHidden();
+  });
+
+  test('a long title is shown in full, below the header', async ({ page, unique }) => {
+    await openPath(page, '/');
+    const home = await page.evaluate(frame);
+    const name = unique('Venkatanarasimharajuvaripeta Subramaniam Lakshminarayanan');
+    await openPath(page, '/patients/new');
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByText('Male', { exact: true }).click();
+    await page.getByLabel('Age in years').fill('101');
+    await page.getByRole('button', { name: 'Register patient' }).click();
+    const title = page.getByRole('heading', { level: 1, name });
+    await expect(title).toBeVisible();
+    expect(await page.evaluate(frame)).toEqual(home);
+    const { lines, isCut, isSplit } = await title.evaluate((heading) => {
+      const text = heading.firstChild as Text;
+      const range = document.createRange();
+      const linesOf = (from: number, to: number) => {
+        range.setStart(text, from);
+        range.setEnd(text, to);
+        return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+      };
+      let from = 0;
+      const words = text.data.split(' ').map((word) => {
+        const lines = linesOf(from, from + word.length);
+        from += word.length + 1;
+        return lines;
+      });
+      return {
+        lines: linesOf(0, text.length),
+        isCut:
+          heading.scrollWidth > heading.clientWidth ||
+          heading.scrollHeight > heading.clientHeight,
+        isSplit: words.some((lines) => lines > 1),
+      };
+    });
+    expect(lines).toBeGreaterThan(1);
+    expect({ isCut, isSplit }).toEqual({ isCut: false, isSplit: false });
   });
 
   test('the search opens over the header and finds a patient', async ({ page }) => {

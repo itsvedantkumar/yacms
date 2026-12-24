@@ -35,7 +35,7 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await page.getByLabel('Referred by').selectOption('Another doctor');
   await page.getByLabel("Doctor's name").fill('Dr A. Outside');
   await expectNoSidewaysScroll(page);
-  await page.getByRole('button', { name: 'Save lab bill, ₹850' }).click();
+  await page.getByRole('button', { name: 'Make bill for ₹850' }).click();
 
   await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
   await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
@@ -104,7 +104,7 @@ test('the lab moves between its two lists', async ({ page, openAs }) => {
 test('what the last click did stays in view below the header', async ({ page }) => {
   await page.goto('/lab');
   // Low enough that the list is longer than the screen, however few bills it has.
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: 260 });
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 200 });
   const line = page.getByText('The oldest is first.');
   await expect(line).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 150));
@@ -116,9 +116,9 @@ test('what the last click did stays in view below the header', async ({ page }) 
 
 test('nothing is saved without a patient and a test', async ({ page }) => {
   await page.goto('/lab/bill/new');
-  await page.getByRole('button', { name: 'Save lab bill' }).click();
+  await page.getByRole('button', { name: 'Make bill' }).click();
   const patient = page.getByRole('combobox', { name: 'Patient' });
-  await expect(patient).toHaveAccessibleDescription('Choose a patient.');
+  await expect(patient).toHaveAccessibleDescription('Choose the patient.');
   await expect(patient).toBeFocused();
   await expect(page.getByLabel('Tests', { exact: true })).toHaveAccessibleDescription(
     'Choose at least one test.'
@@ -126,17 +126,27 @@ test('nothing is saved without a patient and a test', async ({ page }) => {
 });
 
 test('more than the bill cannot be paid', async ({ page, unique }) => {
-  await startBill(page, unique('Mira'));
+  const name = unique('Mira');
+  await startBill(page, name);
   await page.getByRole('checkbox', { name: 'Urine routine' }).check();
   const amount = page.getByLabel('Amount received');
   await amount.fill('121');
-  await page.getByRole('button', { name: 'Save lab bill' }).click();
+  await page.getByRole('button', { name: 'Make bill' }).click();
   await expect(amount).toHaveAccessibleDescription(
     'Amount is more than the balance due (₹120).'
   );
   await amount.fill('20');
-  await page.getByRole('button', { name: 'Save lab bill' }).click();
+  await page.getByRole('button', { name: 'Make bill' }).click();
   await expect(page.getByText('Part paid', { exact: true })).toBeVisible();
+
+  // The same words in the worklist, whose whole row opens the bill.
+  const address = page.url();
+  await page.goto('/lab');
+  const row = page.getByRole('row').filter({ hasText: name });
+  await expect(row).toContainText('Part paid');
+  await expect(row).toContainText('₹100 to pay');
+  await row.getByRole('link', { name }).click();
+  await expect(page).toHaveURL(address);
 });
 
 test('tests of an admitted patient go on the IPD account', async ({ page }, {
@@ -160,7 +170,7 @@ test('a cancelled bill leaves the worklist', async ({ page, openAs, unique }) =>
   const name = unique('Nila');
   await startBill(page, name);
   await page.getByRole('checkbox', { name: 'Lipid profile' }).check();
-  await page.getByRole('button', { name: 'Save lab bill' }).click();
+  await page.getByRole('button', { name: 'Make bill' }).click();
   await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
   const address = page.url();
   await page.goto('/lab');

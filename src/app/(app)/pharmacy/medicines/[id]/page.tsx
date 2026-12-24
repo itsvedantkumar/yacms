@@ -63,7 +63,7 @@ export default async function MedicinePage({ params }: Props) {
       cell: (batch) => countUnits(batch.qtyOnHand, unit),
     },
     {
-      header: 'Change',
+      header: 'Correction',
       className: 'print:hidden',
       cell: (batch) => (
         <CorrectStockButton batch={batch} unit={unit} isExpired={isExpired(batch)} />

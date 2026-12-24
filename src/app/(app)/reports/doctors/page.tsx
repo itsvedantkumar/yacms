@@ -9,9 +9,9 @@ import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { doctorWise } from '@/services/reports';
 import { daysParam, formatDays, monthDays } from '../days';
-import { CsvLink, QuickDays } from '../report-links';
+import { backToReports, CsvLink, QuickDays } from '../report-links';
 
-export const metadata: Metadata = { title: 'Doctor collection' };
+export const metadata: Metadata = { title: "Doctors' share" };
 
 type Props = {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
@@ -25,8 +25,9 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
     `/reports/doctors?from=${from}&to=${to}`;
   return (
     <Page
-      title="Doctor collection"
+      title="Doctors' share"
       subtitle={formatDays(days)}
+      back={backToReports}
       filters={
         <QuickDays
           current={addressOf(days)}
@@ -85,7 +86,7 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
         ]}
       />
       <p className="max-w-form text-small text-quiet">
-        Billed is after discount, whether or not it is paid yet. Cancelled bills are left
+        This counts all billed work, paid or not, after discount. Cancelled bills are left
         out. Each bill keeps the share that was set when it was made.
       </p>
     </Page>

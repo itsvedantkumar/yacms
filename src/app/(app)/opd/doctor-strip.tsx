@@ -46,7 +46,7 @@ export function DoctorStrip({ doctors, chosen, date, isPast }: Props) {
 }
 
 function Places({ doctor: { isAway, sittings } }: { doctor: OpdDoctor }) {
-  if (isAway) return <span className="text-danger">Away</span>;
+  if (isAway) return <span className="text-warn">Away</span>;
   const booked = countBooked(sittings);
   const limit = sittings.reduce((sum, { maxPatients }) => sum + maxPatients, 0);
   if (booked >= limit) return <span className="text-warn">Full</span>;

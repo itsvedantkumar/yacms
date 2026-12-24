@@ -19,7 +19,6 @@
   --text-body--line-height: 22px;
   --text-title: 18px;
   --text-title--line-height: 24px;
-  --text-title--letter-spacing: -0.01em;
   --text-number: 26px;
   --text-number--line-height: 32px;
   --text-number--letter-spacing: -0.02em;
@@ -168,20 +167,27 @@
     /* The header, and room for the label of a field. Safari counts from the text in the
        box and not from its edge. */
     scroll-padding-top: calc(var(--spacing-header) + 40px);
-    /* A page that needs no scroll bar is not wider than one that does. */
-    scrollbar-gutter: stable;
+  }
+  /* Where a scroll bar takes room, every page has one, so that nothing jumps between a
+     long page and a short one. */
+  @media screen {
+    html {
+      overflow-y: scroll;
+    }
   }
 
   body {
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
     font-weight: var(--font-weight-normal);
+    /* Without it Chrome on Linux rounds each letter to a whole pixel, and words in bold
+       nearly touch. */
+    text-rendering: geometricPrecision;
   }
 
   h1 {
     font-size: var(--text-title);
     line-height: var(--text-title--line-height);
-    letter-spacing: var(--text-title--letter-spacing);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -212,6 +218,11 @@
   /* The parts of the header row stand in the columns of `shell`. */
   [data-shell='menu-button'] {
     grid-column: menu;
+
+    /* With the name of the clinic, as the title has its own row there. */
+    @variant phone {
+      grid-column: menu / actions;
+    }
   }
   [data-shell='title'] {
     grid-column: title;
@@ -241,7 +252,8 @@
 }
 
 /* The frame of a signed-in page. `Page` takes over its columns and rows (subgrid), so that
-   the title of the page stands between the menu and the header of the layout. */
+   the title of the page stands between the menu and the header of the layout, and on a
+   phone in a row of its own below them. */
 @utility shell {
   @media screen {
     display: grid;
@@ -249,7 +261,7 @@
     grid-template-columns: [menu] auto [title] minmax(0, 1fr) [actions] auto;
     grid-template-rows:
       [banner] auto [header] var(--spacing-header)
-      [facts] auto [body] 1fr;
+      [title-band] auto [body] 1fr;
   }
 }
 /* Everything right of the menu. Below 64rem the menu is only a button in the header row. */
@@ -275,10 +287,12 @@
     background: var(--color-surface);
   }
 }
-/* What a phone has no room for beside the title. */
-@utility shell-facts {
+/* The title on a phone. */
+@utility shell-band {
   grid-column: 1 / -1;
-  grid-row: facts;
+  grid-row: title-band;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-page);
 }
 /* The `<main>` of `Page`. */
 @utility shell-page {
@@ -334,6 +348,16 @@
   }
   :where(& > :not(:last-child)) {
     margin-bottom: 20px;
+  }
+}
+
+/* The padding of a card, and with it the margin that a `DataTable` in it leaves, so that
+   its lines run to the edges of the card. */
+@utility card-gutter {
+  --spacing-gutter: 16px;
+
+  @media (width >= 48rem) {
+    --spacing-gutter: 20px;
   }
 }
 
@@ -437,10 +461,6 @@
 @utility grid-cols-sale-line {
   grid-template-columns: minmax(0, 1fr) 264px 80px auto;
 }
-/* A medicine in a delivery: name, batch, expiry, packs, prices, remove. */
-@utility grid-cols-delivery-row {
-  grid-template-columns: minmax(0, 1fr) 150px 120px 120px 100px 120px 64px;
-}
 /* A long list to tick, which scrolls so that the button below it stays in reach. */
 @utility max-h-picker {
   max-height: 55dvh;
@@ -460,6 +480,19 @@
 /* The same for a line that stays at the top (the lab worklist). */
 html:has([data-sticky-line]) {
   scroll-padding-top: calc(var(--spacing-header) + 88px);
+}
+
+/* One blue button for each screen: where the page has one of its own, that of the header is
+   as white as a secondary one. A dialog stands outside `<main>` and does not count. */
+body:has(main [data-button='primary']) [data-shell='header'] [data-button='primary'] {
+  border-color: var(--color-line-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+
+  @variant hover {
+    border-color: var(--color-edge);
+    background-color: var(--color-page);
+  }
 }
 
 /* A form that marks a field already says what is wrong, next to that field. */

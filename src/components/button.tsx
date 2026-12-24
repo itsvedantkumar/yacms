@@ -25,9 +25,10 @@ const LINK_LOOK =
  */
 export const linkClass = `-my-3 rounded-sm py-3 focus-visible:my-0 focus-visible:py-0 ${LINK_LOOK}`;
 /** For a button that looks like a link; as tall as a finger needs. */
-export const linkButtonClass = `inline-flex min-h-control items-center ${LINK_LOOK}`;
+export const linkButtonClass = `inline-flex min-h-control items-center rounded-sm ${LINK_LOOK}`;
 
 type Look = {
+  /** A primary one in `<main>` makes that of the header white (globals.css). */
   variant?: keyof typeof VARIANTS;
   /** Before the words. */
   icon?: IconName;
@@ -44,7 +45,7 @@ export function Button({
   return (
     <button
       type={type}
-      data-button
+      data-button={variant}
       className={`${SHAPE} ${VARIANTS[variant]} ${className}`}
       {...props}
     >
@@ -63,7 +64,11 @@ export function LinkButton({
   ...props
 }: ComponentProps<typeof Link> & Look) {
   return (
-    <Link data-button className={`${SHAPE} ${VARIANTS[variant]} ${className}`} {...props}>
+    <Link
+      data-button={variant}
+      className={`${SHAPE} ${VARIANTS[variant]} ${className}`}
+      {...props}
+    >
       {icon && <Icon name={icon} />}
       {children}
     </Link>

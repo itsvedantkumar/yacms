@@ -63,6 +63,12 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
     },
   });
 
+  const quantity = Number(draft.qty);
+  const status = service
+    ? quantity > 1 &&
+      `${draft.qty} × ${formatINR(service.pricePaise)} = ${formatINR(quantity * service.pricePaise)}`
+    : // While the next charge is on its way, the state is still that of the one before.
+      !draft.service && !form.isPending && form.state.ok && form.state.message;
   return (
     <form onSubmit={form.onSubmit} className="@container space-y-3">
       <div className="flex flex-wrap items-start gap-3">
@@ -73,6 +79,7 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
             autoFocus
             value={draft.service}
             onChange={(event) => change({ service: event.target.value })}
+            status={status || ''}
             error={form.errors.serviceId}
           >
             <option value="" disabled>
@@ -148,12 +155,6 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
         </div>
       </div>
       <FormError state={form.state} />
-      {/* Always a line tall, so that nothing below it moves. */}
-      <p role="status" className="min-h-4.5 text-small text-quiet tabular-nums">
-        {service && Number(draft.qty) > 1
-          ? `${draft.qty} × ${formatINR(service.pricePaise)} = ${formatINR(Number(draft.qty) * service.pricePaise)}`
-          : !draft.service && form.state.ok && form.state.message}
-      </p>
     </form>
   );
 }

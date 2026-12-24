@@ -49,6 +49,8 @@ test.each(Object.keys(pages))('%s lets in only who may see it', async (file) => 
 
   requireUser.mockImplementation(async () => redirect('/login'));
   expect(await redirectOf(file)).toBe('/login');
+  // With any option it could let in someone who has not replaced a temporary password.
+  expect(requireUser.mock.calls.flat()).toEqual([]);
 
   const permission = ROUTES[route as keyof typeof ROUTES];
   if (permission === null) return;

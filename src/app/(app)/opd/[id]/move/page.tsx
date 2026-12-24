@@ -28,27 +28,25 @@ export default async function MoveVisitPage({ params }: Props) {
       back={{ href: `/opd?visit=${appointmentId}`, label: 'Back to OPD' }}
       width="form"
     >
-      <Panel className="space-y-5">
-        <div>
-          <PatientLines patient={patient} />
-          <p className="mt-2 tabular-nums">
-            Now: {doctor.name}, {dayLabel(date, today)},{' '}
-            <span className="whitespace-nowrap">{formatTime(startTime)}</span>,{' '}
-            <span className="whitespace-nowrap">token {tokenNo}</span>
-          </p>
-          <p className="text-quiet">
-            {bill
-              ? 'The bill moves along. The patient gets a new token.'
-              : 'The patient gets a new token.'}
-          </p>
-        </div>
-        <MoveForm
-          appointmentId={appointmentId}
-          today={today}
-          from={{ date, startTime }}
-          doctor={{ name: doctor.name, sittings }}
-        />
+      <Panel>
+        <PatientLines patient={patient} />
+        <p className="mt-2 tabular-nums">
+          Now: {doctor.name}, {dayLabel(date, today)},{' '}
+          <span className="whitespace-nowrap">{formatTime(startTime)}</span>,{' '}
+          <span className="whitespace-nowrap">token {tokenNo}</span>
+        </p>
+        <p className="text-quiet">
+          {bill
+            ? 'The bill moves along. The patient gets a new token.'
+            : 'The patient gets a new token.'}
+        </p>
       </Panel>
+      <MoveForm
+        appointmentId={appointmentId}
+        today={today}
+        from={{ date, startTime }}
+        doctor={{ name: doctor.name, sittings }}
+      />
     </Page>
   );
 }

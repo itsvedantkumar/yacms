@@ -1,12 +1,14 @@
 # Screens
 
-The owner may open everything; the "who" column lists the other roles that may, and "owner" means no other role. Permissions are in `src/auth/permissions.ts`. A signed-out visitor is sent to `/login`; a login with a temporary password is sent to `/change-password`.
+The owner may open everything; the "who" column lists the other roles that may, and "owner" means no other role. Permissions are in `src/auth/permissions.ts`. A signed-out visitor is sent to `/login`; a login with a temporary password is sent to `/choose-password` and can open nothing else.
 
 Bills by type: front desk may open all four types, pharmacy only pharmacy bills, lab only lab bills.
 
 ## Menu and header
 
 The menu lists what the login may open, in this order. It ends with the user's name and role, "Change password" and "Sign out". Below 1024 px it opens from the "Menu" button.
+
+One entry is marked: the section of the screen. A bill, its paper and its receipts mark the department of the bill, a deposit marks IPD, and a statement marks Patients. "Not allowed" and a bill that does not exist mark nothing. The first screen of OPD, IPD, Pharmacy and Lab has the name of its entry.
 
 | Menu entry       | Owner              | Front desk         | Pharmacy           | Lab                |
 | ---------------- | ------------------ | ------------------ | ------------------ | ------------------ |
@@ -21,7 +23,9 @@ The menu lists what the login may open, in this order. It ends with the user's n
 | My collection    |                    | `/reports/day-end` | `/reports/day-end` | `/reports/day-end` |
 | Settings         | `/settings/clinic` |                    |                    |                    |
 
-The header row has the screen's title at the left, and at the right "Find a patient", "Register" and the main button of the role: "New visit" (owner and front desk), "New sale" (pharmacy) or "New lab bill" (lab). Below 1024 px the search is a button; on a phone "Register" is an icon. A screen's own buttons stand below the header.
+The header row has the screen's title at the left, and at the right "Find a patient", "Register" and the main button of the role: "New visit" (owner and front desk), "New sale" (pharmacy) or "New lab bill" (lab). It is blue, and white where the screen has a blue button of its own. Below 1024 px the search is a button; on a phone "Register" is an icon. A screen's own buttons stand below the header.
+
+On a phone the header row has the clinic's name in place of the title. The title, with its back arrow, status and second line, has a row of its own below, on every screen.
 
 ## Home
 
@@ -31,15 +35,17 @@ Home has the day's date, a row of numbers that link to their lists, then short l
 | ---------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------- |
 | Owner      | Collected today, Pending payments, OPD visits today, Admitted now       | Getting started (only while there is no doctor), Collection, last 7 days, Today by department | Pending payments, Doctors today |
 | Front desk | OPD visits today, Fees not collected, Admitted now, You collected today | Doctors today                                                                                 | Fees not collected              |
-| Pharmacy   | Medicines running low, Batches expiring soon, You collected today       | Running low                                                                                   | Expiring soon                   |
+| Pharmacy   | Medicines running low, Expired or expiring, You collected today         | Running low                                                                                   | Expired or expiring soon        |
 | Lab        | Samples to take, Reports to finish, You collected today                 | Waiting now                                                                                   |                                 |
 
 ## Lists with a pane
 
 On OPD (`/opd?visit=`) and Pending payments (`/dues?bill=`) a chosen row opens in a pane beside the list. Where there is no room for both, the pane takes the place of the list.
 
-- **OPD:** above the list are the date, "Back to today" (on another day), "Bill without a visit", the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee form or the bill (take payment, print, share), "Move visit" and cancelling.
-- **Pending payments:** bills with a balance, oldest first, with "Download CSV". The pane shows the bill's totals, takes the payment and has "Open the bill".
+A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Take payment", else "Print"), then "Print", "Send on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
+
+- **OPD:** above the list are the date with "Show", "Back to today" (on another day), "Bill without a visit", the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee form or the bill, "Move visit" and cancelling.
+- **Pending payments:** bills with a balance, oldest first, with "Download CSV". The pane shows the bill and takes the payment.
 
 ## Tabs
 
@@ -63,6 +69,8 @@ The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 | `/payments/[id]/print` | by bill type; deposits: front desk | Printable receipt or refund voucher                                                    |
 | `/reports/day-end`     | all roles                          | "Day-end collection" ("My collection" for others, their own only); Print, Download CSV |
 
+A record that does not exist shows "Not found" inside the app, with what is missing ("Bill not found") and a button to Home.
+
 ## Patients
 
 | Route                 | Who may open it | Its one job                                                                                                  |
@@ -74,32 +82,32 @@ The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
 ## Front desk
 
-| Route                      | Who may open it           | Its one job                                                                          |
-| -------------------------- | ------------------------- | ------------------------------------------------------------------------------------ |
-| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                               |
-| `/opd/new`                 | front desk                | Book a visit and collect the fee                                                     |
-| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                    |
-| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                   |
-| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                    |
-| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees money, recent discharges and "Admit patient" |
-| `/ipd/new`                 | front desk                | Admit a patient                                                                      |
-| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; money and "Discharge" beside             |
-| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                               |
-| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                    |
-| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                            |
-| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                           |
+| Route                      | Who may open it           | Its one job                                                                                                |
+| -------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                                                     |
+| `/opd/new`                 | front desk                | Book a visit and collect the fee                                                                           |
+| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                                          |
+| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                                         |
+| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                                          |
+| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees "To pay" and "Deposit left", recent discharges and "Admit patient" |
+| `/ipd/new`                 | front desk                | Admit a patient                                                                                            |
+| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; "To pay so far" or "Deposit left", and "Discharge" beside      |
+| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                                                     |
+| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                                          |
+| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                                                  |
+| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                                                 |
 
 ## Pharmacy
 
-| Route                      | Who may open it      | Its one job                                                         |
-| -------------------------- | -------------------- | ------------------------------------------------------------------- |
-| `/pharmacy`                | pharmacy             | Low and expiring stock; "Stock in", and "New sale" for the owner    |
-| `/pharmacy/sale/new`       | pharmacy             | Sell medicines                                                      |
-| `/pharmacy/stock-in`       | pharmacy             | Enter a delivery                                                    |
-| `/pharmacy/bills`          | front desk, pharmacy | Find pharmacy bills; "New sale" for the owner                       |
-| `/pharmacy/medicines`      | pharmacy             | Medicines and stock; "Add medicine", "Stock in"                     |
-| `/pharmacy/medicines/[id]` | pharmacy             | One medicine: batches and corrections; "Edit medicine", "Add stock" |
-| `/pharmacy/h1-register`    | pharmacy             | Schedule H1 sales                                                   |
+| Route                      | Who may open it      | Its one job                                                                             |
+| -------------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `/pharmacy`                | pharmacy             | "Running low" and "Expired or expiring soon"; "Add stock", and "New sale" for the owner |
+| `/pharmacy/sale/new`       | pharmacy             | Sell medicines                                                                          |
+| `/pharmacy/stock-in`       | pharmacy             | "Add stock": enter a delivery                                                           |
+| `/pharmacy/bills`          | front desk, pharmacy | Find pharmacy bills; "New sale" for the owner                                           |
+| `/pharmacy/medicines`      | pharmacy             | Medicines and stock; "Add medicine", "Add stock"                                        |
+| `/pharmacy/medicines/[id]` | pharmacy             | One medicine: batches and corrections; "Edit medicine", "Add stock"                     |
+| `/pharmacy/h1-register`    | pharmacy             | Schedule H1 sales                                                                       |
 
 ## Lab
 
@@ -111,25 +119,26 @@ The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
 ## Owner only
 
-| Route                    | Who may open it | Its one job                                            |
-| ------------------------ | --------------- | ------------------------------------------------------ |
-| `/reports`               | owner           | Hub: Day-end collection, Doctor collection, Audit log  |
-| `/reports/doctors`       | owner           | Collection by doctor, with shares; Print, Download CSV |
-| `/reports/audit`         | owner           | Log of sensitive actions                               |
-| `/settings/clinic`       | owner           | Clinic details and GST numbers                         |
-| `/settings/doctors`      | owner           | Doctors; "Add doctor"                                  |
-| `/settings/doctors/[id]` | owner           | One doctor's fees, share and sittings                  |
-| `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                       |
-| `/settings/staff`        | owner           | Staff logins; "Add staff"                              |
+| Route                    | Who may open it | Its one job                                                           |
+| ------------------------ | --------------- | --------------------------------------------------------------------- |
+| `/reports`               | owner           | Hub: Day-end collection, Doctors' share, Audit log                    |
+| `/reports/doctors`       | owner           | "Doctors' share" of all billed work, paid or not; Print, Download CSV |
+| `/reports/audit`         | owner           | Log of sensitive actions                                              |
+| `/settings/clinic`       | owner           | Clinic details and GST numbers                                        |
+| `/settings/doctors`      | owner           | Doctors; "Add doctor"                                                 |
+| `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"     |
+| `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                      |
+| `/settings/staff`        | owner           | Staff logins; "Add staff"                                             |
 
-## Without signing in
+## Outside the menu
 
-| Route          | Who may open it                   | Its one job                      |
-| -------------- | --------------------------------- | -------------------------------- |
-| `/login`       | anyone                            | Sign in                          |
-| `/r/[token]`   | anyone with the link, for 30 days | Show one shared bill             |
-| `/style-guide` | anyone                            | Show the design system           |
-| `/robots.txt`  | anyone                            | Tell search engines not to index |
+| Route              | Who may open it                        | Its one job                      |
+| ------------------ | -------------------------------------- | -------------------------------- |
+| `/login`           | anyone                                 | Sign in                          |
+| `/choose-password` | only a login with a temporary password | Replace it, before anything else |
+| `/r/[token]`       | anyone with the link, for 30 days      | Show one shared bill             |
+| `/style-guide`     | anyone                                 | Show the design system           |
+| `/robots.txt`      | anyone                                 | Tell search engines not to index |
 
 ## Addresses used by the app (not screens)
 
@@ -140,5 +149,5 @@ The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 | `/api/medicines/search`       | pharmacy                                  | Medicine search for a sale   |
 | `/api/medicines/for-delivery` | pharmacy                                  | Medicine search for stock-in |
 | `/reports/day-end/csv`        | all roles (others get only their own)     | Download day-end             |
-| `/reports/doctors/csv`        | owner                                     | Download doctor collection   |
+| `/reports/doctors/csv`        | owner                                     | Download doctors' share      |
 | `/reports/dues/csv`           | front desk                                | Download pending payments    |

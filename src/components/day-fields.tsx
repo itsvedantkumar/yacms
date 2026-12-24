@@ -15,7 +15,7 @@ type Field = { name: string; label: string; value: string };
 type Props = { fields: Field[]; children?: ReactNode };
 
 /**
- * The boxes of a `DateFilter`, its other filters and the "Show" button. On a phone the
+ * The boxes of a `DateFilter`, the "Show" button and what stands after it. On a phone the
  * button is there only while the boxes differ from the days on screen.
  */
 export function DayFields({ fields, children }: Props) {
@@ -35,13 +35,13 @@ export function DayFields({ fields, children }: Props) {
           onDays={(days) => setIsChanged(days.join() !== onScreen)}
         />
       ))}
-      {children}
       <Button
         type="submit"
         className={`max-md:odd:col-span-2 ${isChanged ? '' : 'max-md:hidden'}`}
       >
         Show
       </Button>
+      {children}
     </>
   );
 }

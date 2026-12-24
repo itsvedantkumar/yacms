@@ -68,7 +68,7 @@ Who owns what, and how each part fails:
 - Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor or typed name).
 - Pay at the counter, or tick "Put on IPD account" (offered only when the patient is currently admitted).
 - Stock adjustment (damage, count correction, expiry write-off) needs a reason and is logged. Cancelling a pharmacy bill returns its stock.
-- Pharmacy home shows "Low stock" (total on hand at or below reorder level) and "Expiring soon" (batches expiring within 90 days, with stock).
+- Pharmacy home shows "Running low" (total on hand at or below reorder level) and "Expired or expiring soon" (batches expired or expiring within 90 days, with stock).
 - Schedule H1 register: date range; columns date, bill number, patient, prescriber, medicine, batch, quantity.
 
 **Lab**
@@ -95,12 +95,12 @@ Who owns what, and how each part fails:
 - Hash: Node `crypto.scrypt`, N = 32768, r = 8, p = 3, 32-byte key, 16-byte salt, `maxmem` 64 MiB; stored as `scrypt$32768$8$3$<salt b64>$<hash b64>`; compared with `timingSafeEqual`. An unknown username still runs one scrypt against a fixed dummy hash.
 - Wrong login always says `Wrong username or password.` After 5 failed attempts for a username in 15 minutes, or 30 failed attempts from one IP in 15 minutes (from an IP where that username signed in during the last 30 days, only that IP's failures count, so strangers cannot lock staff out): `Too many wrong tries. Wait 15 minutes, or ask the owner to reset your password.` IP comes from `x-real-ip`, else the first `x-forwarded-for` entry, else `local`.
 - Session: 32 random bytes in the cookie, SHA-256 hex as the `sessions.id`; lifetime 12 hours from login; cookie `HttpOnly`, `SameSite=Lax`, `Path=/`, and when `appUrl()` is https: name `__Host-clinic_session` with `Secure`; otherwise name `clinic_session`. Logout, password change, password reset and deactivation delete that user's sessions.
-- The owner creates staff with a temporary password; `must_change_password` forces `/change-password` at first login. Changing a password needs the current one. The owner resets passwords and deactivates staff; the last active owner cannot be deactivated or demoted. There is no self-service reset.
+- The owner creates staff with a temporary password; `must_change_password` forces `/choose-password` at first login. Changing a password needs the current one. The owner resets passwords and deactivates staff; the last active owner cannot be deactivated or demoted. There is no self-service reset.
 - A banner `Demo. Do not enter real patient details.` shows on every screen when env `DEMO_BANNER=1`.
 
 **Look and wording **
 - Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New OPD visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
-- Light theme only, system font stack, 17 px base text, controls at least 44 px tall, one primary button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Not paid, Cancelled, On IPD account), never colour alone.
+- Light theme only, system font stack, 17 px base text, controls at least 44 px tall, one primary button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Unpaid, Cancelled, On IPD account), never colour alone.
 - Every list has an empty state that says what to do next; every section has `loading.tsx` and `error.tsx` (`Something went wrong. Nothing was saved. Please try again.`).
 
 ## 3. Data model (`src/db/schema.ts`)
@@ -167,7 +167,7 @@ Concurrency rules: number allocation is `insert into number_series ... on confli
 
 `bill.read.<type>` covers viewing, printing, sharing and taking a payment on that bill type.
 
-`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/change-password` when `must_change_password`), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. The login action is the only action built without it.
+`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/choose-password` when `must_change_password`), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. The login action is the only action built without it.
 
 Rule for every file in `src/services/`: each exported function takes `(db: Db, actor: Actor, input)` and calls `assertCan` first. A Drizzle transaction object is a valid `db`, so a caller can run several services inside one `db.transaction` (for example "Book and collect fee" = `bookAppointment` + `createBill`, all or nothing). Server actions live in `actions.ts` beside their pages and only validate, call a service, and `redirect` / `revalidatePath`.
 
@@ -191,7 +191,7 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 
 | Desk | Route | Screen |
 |---|---|---|
-| All | `/login`, `/change-password` | Sign in; change password |
+| All | `/login`, `/choose-password`, `/change-password` | Sign in; replace a temporary password; change password |
 | All | `/` | Home for the signed-in role: search box, big buttons for that desk's jobs, today's numbers |
 | Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, visits, bills, admissions, buttons: New OPD visit, Admit, Statement), edit |
 | Front desk | `/opd`, `/opd/new` | Today's OPD by doctor and sitting with tokens and fee status, date picker, "Doctor away"; new visit (patient, doctor, sitting, visit type, extra items, payment) |
@@ -201,9 +201,9 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 | Front desk | `/ipd`, `/ipd/new`, `/ipd/[id]`, `/ipd/[id]/interim`, `/ipd/[id]/discharge` | Admitted patients; admit; admission page (charges, deposits, on-account bills, running total); interim bill print; discharge and final bill |
 | Front desk | `/dues` | Pending payments |
 | Front desk | `/statement/[patientId]` | Patient statement |
-| Pharmacy | `/pharmacy`, `/pharmacy/sale/new`, `/pharmacy/bills` | Home (New sale, Low stock, Expiring soon); new sale; bills list |
+| Pharmacy | `/pharmacy`, `/pharmacy/sale/new`, `/pharmacy/bills` | Home (New sale, Running low, Expired or expiring soon); new sale; bills list |
 | Pharmacy | `/pharmacy/medicines`, `/pharmacy/medicines/[id]`, `/pharmacy/h1-register` | Medicines and stock on hand; one medicine (batches, add stock, adjust); H1 register |
-| Pharmacy | `/pharmacy/stock-in` | Stock in: one delivery with its supplier, one row per medicine and batch |
+| Pharmacy | `/pharmacy/stock-in` | Add stock: one delivery with its supplier, one row per medicine and batch |
 | Lab | `/lab`, `/lab/bill/new`, `/lab/bills` | Worklist; new lab bill; bills list |
 | All (by permission) | `/bills/[id]`, `/bills/[id]/print`, `/payments/[id]/print` | Bill with Take payment, Print, Send on WhatsApp, Copy link, and for the owner Cancel and Refund; print layouts |
 | All | `/reports/day-end` | Day-end collection (own row, or everyone for the owner) |

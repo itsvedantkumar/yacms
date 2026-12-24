@@ -26,7 +26,7 @@ export const saveLabBill = authedAction(
   'bill.create.lab',
   z.object({
     requestId: requestIdSchema,
-    patientId: z.coerce.number({ error: 'Choose a patient.' }).int().positive(),
+    patientId: z.coerce.number({ error: 'Choose the patient.' }).int().positive(),
     testIds: z.array(idSchema).min(1, 'Choose at least one test.').max(100),
     doctorId: idSchema.optional(),
     prescriberName: z.string().trim().max(100, 'Use at most 100 characters.'),

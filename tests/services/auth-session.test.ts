@@ -120,10 +120,10 @@ test('an inactive user is sent to the login page', async () => {
   await expect(requireUser()).rejects.toThrow('redirect /login');
 });
 
-test('a user with a temporary password reaches only the change-password page', async () => {
+test('a user with a temporary password reaches only the choose-password page', async () => {
   await signedIn();
   await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, userId));
-  await expect(requireUser()).rejects.toThrow('redirect /change-password');
+  await expect(requireUser()).rejects.toThrow('redirect /choose-password');
   await expect(requireUser({ allowTemporaryPassword: true })).resolves.toMatchObject({
     id: userId,
   });

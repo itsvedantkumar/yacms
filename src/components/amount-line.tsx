@@ -11,6 +11,7 @@ type Props = {
 
 const RESULT = 'mt-2 border-t border-line pt-3 text-title font-semibold';
 
+/** A label and its amount in a money box: "Paid", "Balance due". */
 export function AmountLine({ label, paise, isStrong, isResult }: Props) {
   const look = isResult ? RESULT : isStrong ? 'font-semibold' : '';
   return (

@@ -26,38 +26,38 @@ type Props<Row> = {
    * or button of its own; those in other cells still work.
    */
   rowHref?: (row: Row) => string;
+  /** For rows that open a dialog: their first cell is a button with `rowLinkClass`. */
+  opensDialog?: (row: Row) => boolean;
   /** The row whose details are open beside the table. */
   isCurrent?: (row: Row) => boolean;
   /** Cancelled or removed rows are struck through. */
   isStruck?: (row: Row) => boolean;
-  /** Inside a panel, dialog or column. Otherwise the table runs from edge to edge. */
-  inset?: boolean;
   /** Shown instead of the table when there are no rows: an `EmptyState`. */
   empty: ReactNode;
 };
 
-const ROW = 'break-inside-avoid border-b border-line-soft phone:block phone:py-3';
+/** What opens a row: bold ink, never blue, and all of the row can be pressed. */
+export const rowLinkClass = 'row-link font-semibold';
+
+const ROW =
+  'break-inside-avoid border-b border-line-soft phone:block phone:px-gutter phone:py-3';
 const CELL =
   'text-left wide:h-row wide:px-3 wide:py-1.5 phone:py-0.5 phone:first:font-semibold';
 /** On a phone: the label on the left and a short value on the right. */
 const SHORT = 'phone:flex phone:justify-between phone:gap-4 phone:not-first:text-right';
 const LONG = 'phone:block';
 const NUMBER = 'tabular-nums wide:text-right wide:whitespace-nowrap';
-/** The text starts where the text around the table starts, and the lines go further. */
-const PAGE = {
-  root: '-mx-gutter',
-  row: 'phone:px-gutter',
-  cell: 'wide:first:pl-gutter wide:last:pr-gutter',
-};
-const INSET: typeof PAGE = { root: '-mx-3', row: 'phone:px-3', cell: '' };
+/** The text starts where the text around the table starts. */
+const EDGE = 'wide:first:pl-gutter wide:last:pr-gutter';
 
 /** Without its value in this row, a cell would leave a lone label on a phone. */
 const isBlank = (content: ReactNode) =>
-  content === null || content === undefined || content === '';
+  content === null || content === undefined || content === false || content === '';
 
 /**
  * A table that becomes a list of labelled blocks on a phone; the labels are drawn by
- * globals.css. Use it in a server component, or in a client one that owns the rows.
+ * globals.css. Use it in a server component, or in a client one that owns the rows. Its
+ * lines run to the edges of the page, column, pane or card it is in.
  *
  * The roles are spelled out because browsers drop them when a table is not displayed
  * as one.
@@ -68,31 +68,27 @@ export function DataTable<Row>({
   rows,
   rowKey,
   rowHref,
+  opensDialog,
   isCurrent,
   isStruck,
-  inset = false,
   empty,
 }: Props<Row>) {
   if (rows.length === 0) return empty;
   const hasTotals = columns.some((column) => !isBlank(column.total));
-  const edge = inset ? INSET : PAGE;
 
   function rowLook(row: Row): string {
+    const opens = rowHref || opensDialog?.(row);
     return [
       ROW,
-      edge.row,
-      rowHref && 'linked-row',
-      isCurrent?.(row) ? 'bg-tint' : rowHref && 'hover:bg-page',
+      opens && 'linked-row',
+      isCurrent?.(row) ? 'bg-tint' : opens && 'hover:bg-page',
       isStruck?.(row) && 'text-quiet',
     ]
       .filter(Boolean)
       .join(' ');
   }
   return (
-    <div
-      data-table={inset ? undefined : ''}
-      className={`overflow-x-auto print:overflow-visible ${edge.root}`}
-    >
+    <div data-table className="-mx-gutter overflow-x-auto print:overflow-visible">
       <table role="table" className="w-full border-collapse phone:block">
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup" className="phone:sr-only">
@@ -102,7 +98,7 @@ export function DataTable<Row>({
                 key={header}
                 role="columnheader"
                 scope="col"
-                className={`h-9 px-3 text-small font-medium text-quiet ${edge.cell} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
+                className={`h-9 px-3 text-small font-medium text-quiet ${EDGE} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
               >
                 {header}
               </th>
@@ -124,7 +120,7 @@ export function DataTable<Row>({
                     key={header}
                     role="cell"
                     data-label={header}
-                    className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
+                    className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
                   >
                     {/* Crosses out the value, not its label on a phone. */}
                     <div
@@ -135,7 +131,7 @@ export function DataTable<Row>({
                           href={rowHref(row)}
                           // The list stays where it is while the pane beside it changes.
                           scroll={!isCurrent}
-                          className="row-link font-semibold"
+                          className={rowLinkClass}
                         >
                           {content}
                         </Link>
@@ -155,14 +151,14 @@ export function DataTable<Row>({
             // At the end of the list, not at the foot of every printed page.
             className="phone:block phone:border-t phone:border-line-strong print:table-row-group"
           >
-            <tr role="row" className={`${ROW} ${edge.row} font-semibold`}>
+            <tr role="row" className={`${ROW} font-semibold`}>
               {columns.map(({ header, total, isNumber, isLong, className = '' }) => (
                 <td
                   key={header}
                   role="cell"
                   data-label={header}
                   // On the cells, because the line of the row above would win over the foot's.
-                  className={`${CELL} ${edge.cell} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''} ${className}`}
+                  className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''} ${className}`}
                 >
                   {total}
                 </td>

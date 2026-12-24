@@ -18,6 +18,7 @@ export default async function PrintBillPage({ params }: Props) {
     <PrintPage
       title="Print bill"
       back={{ href: `/bills/${billId}`, label: 'Back to the bill' }}
+      menu={view.bill.type}
     >
       <BillDocument view={view} />
     </PrintPage>

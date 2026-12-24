@@ -43,7 +43,7 @@ export function SubmitButton({
   return (
     <div
       data-sticky-button
-      className="docked:fixed docked:inset-x-0 docked:bottom-0 docked:z-10 docked:border-t docked:border-line docked:bg-surface docked:px-gutter docked:py-3"
+      className="docked:fixed docked:inset-x-0 docked:bottom-0 docked:z-10 docked:mb-0 docked:border-t docked:border-line docked:bg-surface docked:px-gutter docked:py-3"
     >
       {button}
     </div>

@@ -13,6 +13,7 @@ import {
   formatDay,
   MODE_LABELS,
 } from '@/components/format';
+import { billStatus } from '@/components/status-badge';
 import { formatDays } from '@/app/(app)/reports/days';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -102,9 +103,7 @@ function Bills({ bills }: Pick<Statement, 'bills'>) {
 }
 
 function BillLine({ bill }: { bill: Bill }) {
-  const isCancelled = bill.status === 'cancelled';
-  const isOwed = !isCancelled && !bill.onIpdAccount;
-  const struck = isCancelled ? 'text-paper-quiet line-through' : '';
+  const struck = bill.status === 'cancelled' ? 'text-paper-quiet line-through' : '';
   return (
     <tr className={ROW}>
       <td className="py-1.5">
@@ -117,26 +116,20 @@ function BillLine({ bill }: { bill: Bill }) {
         </div>
       </td>
       <td className={`py-1.5 ${NUMBER} ${struck}`}>{formatINR(bill.totalPaise)}</td>
-      <td className={`py-1.5 ${NUMBER}`}>{isOwed && formatINR(bill.paidPaise)}</td>
-      <td className={`py-1.5 ${NUMBER}`}>{isOwed && formatINR(bill.balancePaise)}</td>
+      <td className={`py-1.5 ${NUMBER}`}>{formatINR(bill.paidPaise)}</td>
+      <td className={`py-1.5 ${NUMBER}`}>{formatINR(bill.balancePaise)}</td>
     </tr>
   );
 }
 
 function billNote(bill: Bill): string {
-  if (bill.status === 'cancelled') return 'Cancelled';
+  const [, status] = billStatus(bill);
+  if (bill.status === 'cancelled') return status;
   if (bill.settledInBillId !== null) return 'Included in the IPD final bill';
-  if (bill.onIpdAccount) return 'On IPD account, not yet billed';
-  const status = paidStatus(bill);
+  if (bill.onIpdAccount) return `${status}, not yet billed`;
   return bill.linkedPaise > 0
     ? `${status}. Includes ${formatINR(bill.linkedPaise)} of pharmacy and lab bills`
     : status;
-}
-
-function paidStatus({ balancePaise, paidPaise }: Bill): string {
-  if (balancePaise < 0) return 'Refund due';
-  if (balancePaise === 0) return 'Paid';
-  return paidPaise > 0 ? 'Part paid' : 'Not paid';
 }
 
 function Payments({ payments }: Pick<Statement, 'payments'>) {
@@ -240,6 +233,9 @@ function CurrentAdmission({
           lines={[
             { label: 'Charges so far', paise: admission.chargesPaise },
             { label: 'Pharmacy and lab on account', paise: admission.onAccountPaise },
+            ...(admission.roundOffPaise === 0
+              ? []
+              : [{ label: 'Round off', paise: admission.roundOffPaise }]),
             { label: 'Deposits', paise: 0 - admission.depositsPaise },
           ]}
           result={dueLine(admission.balancePaise, 'To pay so far', 'Deposit left')}

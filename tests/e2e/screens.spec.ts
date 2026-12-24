@@ -48,8 +48,8 @@ const EMPTY_FORMS = [
   ['opd-bill-new', 'front_desk', '/opd/bill/new', 'Make bill'],
   ['ipd-new', 'front_desk', '/ipd/new', 'Admit patient'],
   ['sale-new', 'pharmacy', '/pharmacy/sale/new', /^Make bill/],
-  ['stock-in', 'pharmacy', '/pharmacy/stock-in', 'Save stock'],
-  ['lab-bill-new', 'lab', '/lab/bill/new', /^Save lab bill/],
+  ['stock-in', 'pharmacy', '/pharmacy/stock-in', 'Add stock'],
+  ['lab-bill-new', 'lab', '/lab/bill/new', /^Make bill/],
 ] as const;
 
 for (const [name, role, path, button] of EMPTY_FORMS) {

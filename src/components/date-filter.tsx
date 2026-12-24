@@ -6,7 +6,7 @@ import { DayFields } from './day-fields';
 type Props = {
   /** The page itself, such as `/reports/doctors`. */
   action: string;
-  /** Other filters: named fields that go into the address too. */
+  /** After the "Show" button. Named fields in it go into the address too. */
   children?: ReactNode;
 } & ({ date: string } | { from: string; to: string });
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { requireUser } from '@/auth/session';
 import { DemoBanner } from '@/components/demo-banner';
+import { MenuPlaceProvider } from '@/components/menu-place';
 import { getDb } from '@/db/client';
 import { getClinicName } from '@/services/clinic-name';
 import { AppHeader } from './app-header';
@@ -22,16 +23,18 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <AppMenu
-        clinicName={await getClinicName(await getDb())}
-        user={{ name: user.name, role: user.role }}
-        items={menuItems(user)}
-      />
-      <div className="shell-content row-start-1">
-        <DemoBanner />
-      </div>
-      <AppHeader actions={headerActions(user)} />
-      {children}
+      <MenuPlaceProvider>
+        <AppMenu
+          clinicName={await getClinicName(await getDb())}
+          user={{ name: user.name, role: user.role }}
+          items={menuItems(user)}
+        />
+        <div className="shell-content row-start-1">
+          <DemoBanner />
+        </div>
+        <AppHeader actions={headerActions(user)} />
+        {children}
+      </MenuPlaceProvider>
     </div>
   );
 }

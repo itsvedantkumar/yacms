@@ -42,12 +42,17 @@ test.each(['/login', '/r/abc', '/style-guide', '/api/health', '/robots.txt'])(
   }
 );
 
-test.each(['/', '/login2', '/reports', '/r', '/api/health/x', '/change-password'])(
-  '%s is not public',
-  (path) => {
-    expect(visit(path).headers.get('location')).toContain('/login?next=');
-  }
-);
+test.each([
+  '/',
+  '/login2',
+  '/reports',
+  '/r',
+  '/api/health/x',
+  '/change-password',
+  '/choose-password',
+])('%s is not public', (path) => {
+  expect(visit(path).headers.get('location')).toContain('/login?next=');
+});
 
 test('a server action is left to its own login check, a page visit is not', () => {
   const headers = { 'next-action': 'abc' };

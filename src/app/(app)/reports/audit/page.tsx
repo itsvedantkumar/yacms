@@ -8,6 +8,7 @@ import { formatDateTime } from '@/components/format';
 import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { type AuditEntry, auditTrail } from '@/services/reports';
+import { backToReports } from '../report-links';
 import { auditSentence } from './sentence';
 
 export const metadata: Metadata = { title: 'Audit log' };
@@ -21,7 +22,7 @@ export default async function AuditPage({ searchParams }: Props) {
     typeof asked === 'string' && /^[1-9]\d{0,5}$/.test(asked) ? Number(asked) : 1;
   const { entries, hasMore } = await auditTrail(await getDb(), actor, { page });
   return (
-    <Page title="Audit log" subtitle="Who did what, newest first">
+    <Page title="Audit log" subtitle="Who did what, newest first" back={backToReports}>
       <DataTable
         caption="Audit log"
         rows={entries}

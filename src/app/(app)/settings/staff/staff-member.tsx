@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import type { Role } from '@/auth/permissions';
-import { linkClass } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { rowLinkClass } from '@/components/data-table';
 import { Dialog } from '@/components/dialog';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
@@ -35,7 +35,7 @@ export function StaffMember({ user }: { user: User }) {
     <>
       <button
         type="button"
-        className={`text-left ${linkClass}`}
+        className={`${rowLinkClass} text-left`}
         onClick={() => setIsOpen(true)}
       >
         {user.fullName}

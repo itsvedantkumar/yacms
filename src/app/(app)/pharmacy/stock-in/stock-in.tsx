@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
+import { Panel } from '@/components/panel';
 import { countUnits } from '@/domain/stock';
 import type { AddedStock, DeliveryMedicine } from '@/services/stock';
 import { DeliveryForm } from './delivery-form';
@@ -24,25 +25,27 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
   }
   return (
     <>
-      <div role="status">
-        <h2>Stock saved</h2>
-      </div>
-      <DataTable
-        caption="Added to stock"
-        rows={added.map((row, index) => ({ ...row, index }))}
-        rowKey={(row) => row.index}
-        rowHref={(row) => `/pharmacy/medicines/${row.medicineId}`}
-        empty={null}
-        columns={[
-          { header: 'Medicine', cell: (row) => row.medicineName },
-          { header: 'Batch', cell: (row) => row.batchNo },
-          {
-            header: 'Added',
-            isNumber: true,
-            cell: (row) => countUnits(row.units, row.unit),
-          },
-        ]}
-      />
+      <Panel>
+        <div role="status" className="mb-3">
+          <h2>Stock added</h2>
+        </div>
+        <DataTable
+          caption="Added to stock"
+          rows={added.map((row, index) => ({ ...row, index }))}
+          rowKey={(row) => row.index}
+          rowHref={(row) => `/pharmacy/medicines/${row.medicineId}`}
+          empty={null}
+          columns={[
+            { header: 'Medicine', cell: (row) => row.medicineName },
+            { header: 'Batch', cell: (row) => row.batchNo },
+            {
+              header: 'Added',
+              isNumber: true,
+              cell: (row) => countUnits(row.units, row.unit),
+            },
+          ]}
+        />
+      </Panel>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"

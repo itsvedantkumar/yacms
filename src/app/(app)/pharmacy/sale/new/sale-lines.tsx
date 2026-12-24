@@ -5,6 +5,7 @@ import { TextButton } from '@/components/button';
 import { FieldError } from '@/components/field';
 import { inputClass } from '@/components/input-class';
 import { SearchBox } from '@/components/search-box';
+import { isTypingElsewhere } from '@/components/use-early-input';
 import { StatusBadge } from '@/components/status-badge';
 import { formatINR } from '@/domain/money';
 import {
@@ -54,7 +55,8 @@ export function SaleLines({ lines, onChange, errors: sentErrors, focusKey }: Pro
 
   const focusSearch = () => searchRef.current?.querySelector('input')?.focus();
   useEffect(() => {
-    if (focusKey !== undefined) focusSearch();
+    if (focusKey === undefined || isTypingElsewhere(searchRef.current)) return;
+    focusSearch();
   }, [focusKey]);
   useEffect(() => {
     if (!picked) return;
@@ -82,14 +84,14 @@ export function SaleLines({ lines, onChange, errors: sentErrors, focusKey }: Pro
         <SearchBox<SaleMedicine>
           // Empty again after each medicine.
           key={picked?.count ?? 0}
-          label="Add medicine"
+          label={lines.length > 0 ? 'Next medicine' : 'Medicine'}
           placeholder="Type the name"
           url="/api/medicines/search"
           itemKey={(medicine) => medicine.id}
           renderItem={(medicine) => <MedicineOption medicine={medicine} />}
           onPick={add}
           onType={() => setSoldOut(undefined)}
-          emptyText="No medicine found. Check the spelling."
+          emptyText="Not found. Check the spelling."
           error={soldOut ?? (isShort ? undefined : errors.lines)}
         />
       </div>

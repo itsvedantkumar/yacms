@@ -30,6 +30,11 @@ export function DayAndSitting({
   errors,
 }: Props) {
   const own = doctor?.sittings ?? doctors.flatMap(({ sittings }) => sittings);
+  const hasOpen = own.some((sitting) => sitting.date === date && !sitting.closed);
+  const noSitting =
+    doctor && !hasOpen && errors.sittingId
+      ? 'Choose a day with a free sitting.'
+      : undefined;
   const days = [...new Set([today, date, ...own.map((sitting) => sitting.date)])].sort();
   return (
     <>
@@ -37,7 +42,7 @@ export function DayAndSitting({
         label="Date"
         value={date}
         onChange={(event) => onDate(event.target.value)}
-        error={errors.date}
+        error={errors.date ?? noSitting}
       >
         {days.map((day) => {
           // For the chosen day the sittings below say it.
@@ -52,7 +57,7 @@ export function DayAndSitting({
       {doctor ? (
         <Sittings
           {...{ today, date, onDate, doctor, sittingId, onSitting }}
-          error={sittingId === null ? errors.sittingId : undefined}
+          error={sittingId === null && hasOpen ? errors.sittingId : undefined}
         />
       ) : (
         <p className="text-quiet">Choose the doctor to see the sittings.</p>

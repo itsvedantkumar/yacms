@@ -12,6 +12,7 @@ import {
   stockMovements,
 } from '@/db/schema';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { getAdmission } from '@/services/admissions';
 import { logAudit } from '@/services/audit';
 import {
   cancelBill,
@@ -308,7 +309,7 @@ test('bills and discounts of the day, without cancelled bills', async () => {
   expect(day.cancelled).toMatchObject([{ billNo: wrong.billNo }]);
 });
 
-// Doctor collection
+// Doctors' share
 
 const june = { from: '2026-06-01', to: '2026-06-30' };
 const doctorIn = async (days = june) =>
@@ -427,9 +428,22 @@ test('a current admission is apart from what is billed', async () => {
   expect(view.admission).toMatchObject({
     chargesPaise: 100_000,
     onAccountPaise: 50_000,
+    roundOffPaise: 0,
     depositsPaise: 200_000,
     balancePaise: -50_000,
   });
+
+  // Paise are rounded off as on the final bill, so it is what the stay itself shows.
+  await db.insert(admissionCharges).values({ ...charge, qty: 1, unitPricePaise: 60_050 });
+  const { admission } = await statement(db, front, { patientId });
+  const { balancePaise } = await getAdmission(db, front, admissionId);
+  expect(admission).toMatchObject({
+    chargesPaise: 160_050,
+    roundOffPaise: 50,
+    balancePaise: 10_100,
+  });
+  expect(balancePaise).toBe(10_100);
+
   const lastWeek = await statement(db, front, { patientId, to: '2026-07-01' });
   expect(lastWeek.admission).toBeNull();
 });

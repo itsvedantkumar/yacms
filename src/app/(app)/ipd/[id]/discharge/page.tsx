@@ -31,9 +31,11 @@ export default async function DischargePage({ params }: Props) {
       flush={hasLines}
     >
       {!hasLines ? (
-        <EmptyState title="There is nothing to bill yet">
-          <p className="mb-4">Add the charges for this stay first.</p>
-          <LinkButton href={`/ipd/${admissionId}`}>Back to charges</LinkButton>
+        <EmptyState
+          title="There is nothing to bill yet"
+          action={<LinkButton href={`/ipd/${admissionId}`}>Back to charges</LinkButton>}
+        >
+          Add the charges for this stay first.
         </EmptyState>
       ) : (
         <DischargeForm

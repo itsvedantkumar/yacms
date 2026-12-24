@@ -18,7 +18,7 @@ import {
   listDischarged,
 } from '@/services/admissions';
 
-export const metadata: Metadata = { title: 'Admitted patients' };
+export const metadata: Metadata = { title: 'IPD' };
 
 const RECENT = 20;
 
@@ -31,7 +31,7 @@ export default async function AdmittedPage() {
   const discharged = isDesk ? await listDischarged(db, actor, { limit: RECENT }) : [];
   return (
     <Page
-      title="Admitted patients"
+      title="IPD"
       actions={
         isDesk && (
           <LinkButton href="/ipd/new" icon="add">
@@ -87,8 +87,12 @@ const BESIDE_OR_BELOW = 'text-small text-quiet wide:block';
 
 const STAY_COLUMNS: Column<AdmittedRow>[] = [
   PATIENT_COLUMN,
-  { header: 'Room or bed', cell: (row) => row.room },
-  // Wide enough for a usual name in one line, also beside a very long one of a patient.
+  // Wide enough for the header and a usual name in one line, also beside a very long
+  // name of a patient.
+  {
+    header: 'Room or bed',
+    cell: (row) => row.room && <div className="wide:min-w-20">{row.room}</div>,
+  },
   {
     header: 'Doctor',
     cell: (row) => <div className="wide:min-w-28">{row.doctorName}</div>,
@@ -112,18 +116,19 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
     isNumber: true,
     cell: ({ money }) => money && formatINR(money.totalPaise),
   },
+  // Money for the clinic and money of the patient: only one of them has an amount.
   {
-    header: 'Balance',
+    header: 'To pay',
     isNumber: true,
     cell: ({ money }) =>
-      money && (
-        <>
-          {formatINR(Math.abs(money.balancePaise))}{' '}
-          {money.balancePaise < 0 && (
-            <span className={BESIDE_OR_BELOW}>deposit left</span>
-          )}
-        </>
-      ),
+      money && money.balancePaise >= 0 && formatINR(money.balancePaise),
+  },
+  {
+    header: 'Deposit left',
+    isNumber: true,
+    className: 'whitespace-nowrap',
+    cell: ({ money }) =>
+      money && money.balancePaise < 0 && formatINR(-money.balancePaise),
   },
 ];
 

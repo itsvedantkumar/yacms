@@ -1,3 +1,4 @@
+import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
   expectNoSidewaysScroll,
@@ -167,7 +168,54 @@ test('the menu leads to the page to change the password', async ({ openAs }) => 
     .fill('not the same password');
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByText('The two new passwords are not the same.')).toBeVisible();
-  await page.getByRole('link', { name: 'Back to Home' }).click();
+  // It is a page like any other, and that for a temporary password is closed.
+  await expect((await openMenu(page)).locator('[aria-current]')).toHaveText([
+    'Change password',
+  ]);
+  await page.goto('/choose-password');
+  await expect(page).toHaveURL('/');
+});
+
+test('a temporary password opens nothing until it is replaced', async ({
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  const owner = await openAs('owner');
+  await owner.goto('/settings/staff');
+  await owner.getByRole('button', { name: 'Add staff' }).click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Full name').fill(unique('Tara Example'));
+  const username = unique('tara').toLowerCase().replaceAll(' ', '');
+  await dialog.getByLabel('Username').fill(username);
+  await dialog.getByText('Lab: lab bills').click();
+  await dialog.getByRole('button', { name: 'Add staff' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
+  const password = await dialog.locator('dd').last().innerText();
+
+  const page = await openAs(null);
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL('/choose-password');
+  for (const path of ['/', '/lab', '/not-allowed', '/change-password']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/choose-password');
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Choose a new password'
+  );
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+
+  await page.getByLabel('Current password', { exact: true }).fill(password);
+  await page.getByLabel('New password', { exact: true }).fill('my own secret 1');
+  await page.getByLabel('New password again', { exact: true }).fill('my own secret 1');
+  await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
@@ -184,7 +232,16 @@ test('an address that does not exist says so', async ({ openAs }) => {
   const response = await page.goto('/nothing-here');
   expect(response!.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await page.goto('/bills/2147483647');
-  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
-  await expect(page.getByRole('banner')).toBeVisible();
+  for (const [path, message] of [
+    ['/bills/2147483647', 'Bill not found'],
+    ['/patients/2147483647', 'Patient not found'],
+    ['/payments/2147483647/print', 'Receipt not found'],
+    ['/opd/sittings/2147483647/print', 'There is nothing here'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+    await expect(main(page).getByText(message)).toBeVisible();
+    await expect(page.getByRole('banner')).toBeVisible();
+    await expect(main(page).getByRole('link', { name: 'Home' })).toBeVisible();
+  }
 });

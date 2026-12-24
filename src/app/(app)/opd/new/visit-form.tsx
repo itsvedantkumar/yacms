@@ -11,6 +11,7 @@ import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
 import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
+import { isTypingElsewhere } from '@/components/use-early-input';
 import { sendAction, useForm } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import type { BookableDoctor, FollowUpWindow } from '@/services/appointments';
@@ -269,7 +270,8 @@ function useFollowUps(initial: FollowUpWindow[]) {
 function useFocusOnDoctor(hasPatient: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (hasPatient) ref.current?.querySelector('input')?.focus();
+    if (!hasPatient || isTypingElsewhere(ref.current)) return;
+    ref.current!.querySelector('input')?.focus();
   }, [hasPatient]);
   return ref;
 }

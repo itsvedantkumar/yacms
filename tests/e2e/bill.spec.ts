@@ -9,7 +9,7 @@ const amountOf = (page: Page, label: string) =>
 
 test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
   await page.goto(`/bills/${seeded.unpaid}`);
-  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+  await expect(page.getByText('Unpaid', { exact: true })).toBeVisible();
   await expect(amountOf(page, 'Balance due')).toHaveText('₹1,000');
 
   await page.getByRole('button', { name: 'Take payment' }).click();
@@ -75,6 +75,48 @@ test('the first button is the next step of this bill', async ({
   await expect(dialog.getByLabel('Amount given back')).toHaveValue('2000');
 });
 
+test('a bill looks the same on its page and beside the pending payments', async ({
+  page,
+  seeded,
+}) => {
+  /** From the name of the patient to the last of the buttons that every bill has. */
+  const read = async () => {
+    const copy = main(page).getByRole('button', { name: 'Copy link' });
+    await expect(copy).toBeVisible();
+    return main(page)
+      .locator('[data-bill-pane]')
+      .evaluate((pane) => {
+        const lines = (pane as HTMLElement).innerText.split('\n').filter(Boolean);
+        return lines.slice(0, lines.indexOf('Copy link') + 1);
+      });
+  };
+  await page.goto(`/bills/${seeded.partPaid}`);
+  const own = await read();
+  expect(own).toEqual([
+    expect.stringMatching(/^Billing Sample/),
+    expect.stringMatching(/^[A-Z]+-\d{6}, 52 y, Male, 9811111111$/),
+    expect.stringMatching(/^OPD\//),
+    'Part paid',
+    'Total',
+    '₹1,000',
+    'Paid',
+    '₹400',
+    'Balance due',
+    '₹600',
+    'Take payment',
+    'Print',
+    'Send on WhatsApp',
+    'Copy link',
+  ]);
+
+  await page.goto(`/dues?bill=${seeded.partPaid}`);
+  const [name, id, day, ...rest] = await read();
+  expect(day).toMatch(/^Billed on /);
+  expect([name, id, ...rest]).toEqual(own);
+  await main(page).getByRole('link', { name: own[2], exact: true }).click();
+  await expect(page).toHaveURL(`/bills/${seeded.partPaid}`);
+});
+
 test('a link to pay opens the payment at once', async ({ page, seeded }) => {
   await page.goto(`/bills/${seeded.partPaid}?pay=1`);
   const dialog = page.getByRole('dialog', { name: 'Take payment' });
@@ -87,7 +129,7 @@ test('a link to pay opens the payment at once', async ({ page, seeded }) => {
   await expect(dialog).toBeHidden();
 });
 
-test('the owner corrects the mode of a payment taken today', async ({
+test('the owner changes the mode of a payment taken today', async ({
   page,
   openAs,
   seeded,
@@ -95,12 +137,12 @@ test('the owner corrects the mode of a payment taken today', async ({
   await page.goto(`/bills/${seeded.paid}`);
   const table = page.getByRole('table', { name: 'Payments and refunds on this bill' });
   await expect(table).toContainText('UPI');
-  await expect(page.getByRole('button', { name: /^Correct the mode/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Change mode/ })).toBeHidden();
 
   const owner = await openAs('owner');
   await owner.goto(`/bills/${seeded.paid}`);
-  await owner.getByRole('button', { name: /^Correct the mode of RCP/ }).click();
-  const dialog = owner.getByRole('dialog', { name: 'Correct the payment mode' });
+  await owner.getByRole('button', { name: /^Change mode of RCP/ }).click();
+  const dialog = owner.getByRole('dialog', { name: 'Change mode' });
   await expect(dialog).toContainText('₹140 is saved as UPI');
   await expect(dialog.getByRole('radio', { name: 'UPI' })).toBeHidden();
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -114,7 +156,7 @@ test('the owner corrects the mode of a payment taken today', async ({
   await expect(dialog).toBeHidden();
 
   await page.reload();
-  await expect(table).toContainText('Corrected from UPI');
+  await expect(table).toContainText('Changed from UPI');
   await expect(amountOf(page, 'Paid')).toHaveText('₹140');
 });
 
@@ -258,7 +300,7 @@ test('a form sent from another website changes nothing', async ({ page, seeded }
 
   expect((await send('https://evil.example')).ok()).toBe(false);
   await page.goto(address);
-  await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+  await expect(page.getByText('Unpaid', { exact: true })).toBeVisible();
 
   // The same request from this site works, so it was the origin that was refused.
   expect((await send(new URL(page.url()).origin)).ok()).toBe(true);

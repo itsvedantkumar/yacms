@@ -77,12 +77,18 @@ test('the owner adds a doctor with sittings, and the desk can choose them', asyn
   await expect(desk.getByRole('main')).toContainText(name);
 
   await rowOf(page, name).getByRole('link').click();
-  await page.getByRole('button', { name: 'Take off the list' }).click();
+  // What takes something away is the last thing on the page.
+  const remove = page.getByRole('button', { name: 'Remove doctor' });
+  const saveDetails = page.getByRole('button', { name: 'Save details' });
+  expect((await remove.boundingBox())!.y).toBeGreaterThan(
+    (await saveDetails.boundingBox())!.y
+  );
+  await remove.click();
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Take off the list' })
+    .getByRole('dialog', { name: `Remove ${name}?` })
+    .getByRole('button', { name: 'Remove doctor' })
     .click();
-  await expect(page.getByRole('button', { name: 'Put back on the list' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Put doctor back' })).toBeVisible();
   await desk.reload();
   await expect(desk.getByRole('main')).toContainText('Dr Test One');
   await expect(desk.getByRole('main')).not.toContainText(name);
@@ -146,7 +152,7 @@ test('a price list is filled with the keyboard and changed in place', async ({
   await expect(rowOf(page, second)).toContainText('₹425.50');
 
   await page.getByRole('button', { name: `Change ${first}` }).click();
-  await row.getByRole('button', { name: 'Take off the list' }).click();
+  await row.getByRole('button', { name: 'Remove' }).click();
   await expect(
     rowOf(page, first).getByRole('button', { name: 'Put back' })
   ).toBeVisible();
@@ -176,7 +182,7 @@ test('new staff must choose their own password at the first sign-in', async ({
   await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
   const password = await dialog.locator('dd').last().innerText();
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(rowOf(page, fullName)).toContainText('Not yet');
+  await expect(rowOf(page, fullName)).toContainText('Never');
 
   const staff = await openAs(null);
   const signIn = async (typed: string) => {
@@ -186,9 +192,9 @@ test('new staff must choose their own password at the first sign-in', async ({
     await staff.getByRole('button', { name: 'Sign in' }).click();
   };
   await signIn(password);
-  await expect(staff).toHaveURL(/\/change-password$/);
+  await expect(staff).toHaveURL(/\/choose-password$/);
   await staff.goto('/lab');
-  await expect(staff).toHaveURL(/\/change-password$/);
+  await expect(staff).toHaveURL(/\/choose-password$/);
   await staff.getByLabel('Current password', { exact: true }).fill(password);
   await staff.getByLabel('New password', { exact: true }).fill('my own secret 1');
   await staff.getByLabel('New password again', { exact: true }).fill('my own secret 1');
@@ -213,7 +219,7 @@ test('new staff must choose their own password at the first sign-in', async ({
   await staff.goto('/');
   await expect(staff).toHaveURL(/\/login/);
   await signIn(second);
-  await expect(staff).toHaveURL(/\/change-password$/);
+  await expect(staff).toHaveURL(/\/choose-password$/);
 
   await page.getByRole('button', { name: fullName }).click();
   await dialog.getByRole('button', { name: 'Remove access' }).click();
@@ -221,7 +227,9 @@ test('new staff must choose their own password at the first sign-in', async ({
     .getByRole('dialog', { name: `Remove access for ${fullName}?` })
     .getByRole('button', { name: 'Remove access' })
     .click();
-  await expect(rowOf(page, fullName)).toContainText('No access');
+  await expect(rowOf(page, fullName).getByRole('cell').first()).toContainText(
+    'No access'
+  );
   await signIn(second);
   await expect(staff.getByText('Wrong username or password.')).toBeVisible();
   await expectNoSidewaysScroll(page);

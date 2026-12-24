@@ -38,7 +38,7 @@ export function DoctorDay({ doctor, date, visitId }: Props) {
                 <span className="text-quiet">
                   {taken} of {sitting.maxPatients} booked
                 </span>
-                {isAway && <StatusBadge tone="bad">Doctor away</StatusBadge>}
+                {isAway && <StatusBadge tone="warn">Doctor away</StatusBadge>}
               </div>
               {taken > 0 && (
                 <LinkButton
@@ -132,12 +132,9 @@ function VisitTable({
         {
           header: 'Phone',
           className: OWN_COLUMN,
-          cell: (visit) =>
-            visit.patient.phone ? (
-              <PhoneNumber phone={visit.patient.phone} mustCall={mustCall(visit)} />
-            ) : (
-              <span className="whitespace-nowrap text-quiet">Not given</span>
-            ),
+          cell: (visit) => (
+            <PhoneNumber phone={visit.patient.phone} mustCall={mustCall(visit)} />
+          ),
         },
         {
           header: 'Visit',
@@ -148,8 +145,7 @@ function VisitTable({
         {
           header: 'Fee',
           isNumber: true,
-          cell: ({ status, bill, feePaise }) =>
-            status === 'cancelled' ? null : formatINR(bill ? bill.totalPaise : feePaise),
+          cell: ({ bill, feePaise }) => formatINR(bill ? bill.totalPaise : feePaise),
         },
         { header: 'Status', cell: (visit) => <VisitStatus visit={visit} /> },
       ]}

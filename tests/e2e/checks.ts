@@ -17,8 +17,7 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const extra = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
-  // Less than zero where the page is short: the width kept free for the scroll bar.
-  expect(extra).toBeLessThanOrEqual(0);
+  expect(extra).toBe(0);
 }
 
 /** Every text size, corner and control height is one of the tokens in globals.css. */

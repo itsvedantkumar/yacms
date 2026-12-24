@@ -32,12 +32,18 @@ export default async function NewLabBillPage({ searchParams }: Props) {
       flush={tests.length > 0}
     >
       {tests.length === 0 ? (
-        <EmptyState title="There are no lab tests yet">
-          {can(actor, 'settings.manage') ? (
-            <LinkButton href="/settings/services">Add tests to the price list</LinkButton>
-          ) : (
-            'The owner adds them to the price list in Settings.'
-          )}
+        <EmptyState
+          title="There are no lab tests yet"
+          action={
+            can(actor, 'settings.manage') && (
+              <LinkButton href="/settings/services?dept=lab">
+                Add tests to the price list
+              </LinkButton>
+            )
+          }
+        >
+          {!can(actor, 'settings.manage') &&
+            'The owner adds them to the price list in Settings.'}
         </EmptyState>
       ) : (
         <LabBillForm

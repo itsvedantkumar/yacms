@@ -88,7 +88,7 @@ export function parseExpiry(text: string): string {
   const [, month = '', year = ''] =
     /^(\d{1,2})\s*[/.-]?\s*(\d{4}|\d{2})$/.exec(text.trim()) ?? [];
   if (Number(month) < 1 || Number(month) > 12) {
-    throw new ValidationError('Write the month and year, like 02/2027.', 'expiry');
+    throw new ValidationError('Enter the month and year, like 02/2027.', 'expiry');
   }
   const fullYear = year.length === 2 ? 2000 + Number(year) : Number(year);
   // Day 0 of the next month.

@@ -1,4 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
+'use client';
+
+import { type ComponentProps, type ReactNode, useRef } from 'react';
+import { useAutoFocus } from './use-early-input';
 
 type Props = {
   label: ReactNode;
@@ -10,9 +13,14 @@ type Props = {
 } & Omit<ComponentProps<'input'>, 'type' | 'children' | 'className'>;
 
 /** One thing to tick: a yes-or-no question, or one of several that may all be chosen. */
-export function TickBox({ label, hint, end, children, ...input }: Props) {
+export function TickBox({ label, hint, end, children, autoFocus, ...input }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const startsHere = useAutoFocus(ref, autoFocus);
   return (
-    <div className="flex min-h-control min-w-0 items-center rounded-md border border-edge bg-surface text-control has-checked:border-accent has-checked:bg-tint has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet">
+    <div
+      ref={ref}
+      className="flex min-h-control min-w-0 items-center rounded-md border border-edge bg-surface text-control in-aria-invalid:not-has-checked:not-has-disabled:border-danger has-checked:border-accent has-checked:bg-tint has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet"
+    >
       <label className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-md px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed">
         {/* One line stands in the middle of the box; of several, the tick is by the first. */}
         <span className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -20,6 +28,7 @@ export function TickBox({ label, hint, end, children, ...input }: Props) {
             type="checkbox"
             className="size-5 shrink-0 accent-accent focus-visible:outline-none"
             {...input}
+            autoFocus={startsHere}
           />
           <span className="min-w-0 wrap-break-word">
             {label}

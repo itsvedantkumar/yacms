@@ -88,7 +88,7 @@ export function RepeatCharges({ admissionId, last, title }: Props) {
         <>
           {/* Someone else added them all while the list was open. */}
           {!last && <FormError state={form.state} />}
-          <p role="status" className="mt-2 text-small text-quiet empty:hidden">
+          <p role="status" className="text-small text-quiet empty:hidden">
             {form.state.ok && form.state.message}
           </p>
         </>

@@ -6,7 +6,7 @@ export const GET = csvRoute(async (db, actor, query) => {
   const days = daysParam(Object.fromEntries(query));
   const { doctors, totals } = await doctorWise(db, actor, days);
   return {
-    name: `doctor-collection-${days.from}-to-${days.to}`,
+    name: `doctors-share-${days.from}-to-${days.to}`,
     header: [
       'From',
       'To',

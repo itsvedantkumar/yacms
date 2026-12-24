@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { FormError } from '@/components/form-error';
+import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
 import type { Visit } from '@/services/appointments';
@@ -30,22 +31,24 @@ export function MoveForm({ appointmentId, today, from, doctor }: Props) {
 
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
-      <DayAndSitting
-        today={today}
-        date={date}
-        onDate={(next) => {
-          setDate(next);
-          setChoice(null);
-        }}
-        doctors={[doctor]}
-        doctor={doctor}
-        sittingId={sitting?.id ?? null}
-        onSitting={setChoice}
-        errors={form.errors}
-      />
-      {sitting && (
-        <p className="font-semibold tabular-nums">New token: {sitting.nextToken}</p>
-      )}
+      <Panel className="space-y-5">
+        <DayAndSitting
+          today={today}
+          date={date}
+          onDate={(next) => {
+            setDate(next);
+            setChoice(null);
+          }}
+          doctors={[doctor]}
+          doctor={doctor}
+          sittingId={sitting?.id ?? null}
+          onSitting={setChoice}
+          errors={form.errors}
+        />
+        {sitting && (
+          <p className="font-semibold tabular-nums">New token: {sitting.nextToken}</p>
+        )}
+      </Panel>
       <FormError state={form.state} />
       <SubmitButton isPending={form.isPending} sticky>
         Move visit

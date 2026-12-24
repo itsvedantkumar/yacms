@@ -12,7 +12,7 @@ async function addMedicine(page: Page, name: string, batches: Batch[]) {
   const medicine = page.getByRole('dialog', { name: 'Add medicine' });
   await expect(medicine.getByLabel('Name and strength')).toBeFocused();
   await medicine.getByLabel('Name and strength').fill(name);
-  await medicine.getByRole('button', { name: 'Save medicine' }).click();
+  await medicine.getByRole('button', { name: 'Add medicine' }).click();
 
   // Its first row is there already.
   await expect(page.getByLabel('Supplier')).toBeFocused();
@@ -20,8 +20,8 @@ async function addMedicine(page: Page, name: string, batches: Batch[]) {
     if (i > 0) await pickNext(page, name);
     await fillRow(rowOf(page, name).nth(i), batch);
   }
-  await page.getByRole('button', { name: 'Save stock' }).click();
-  await expect(page.getByRole('heading', { name: 'Stock saved' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add stock' }).click();
+  await expect(page.getByRole('heading', { name: 'Stock added' })).toBeVisible();
   await main(page).getByRole('link', { name }).first().click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 }
@@ -55,7 +55,7 @@ async function registerPatient(page: Page, name: string) {
   await expect(dialog).toBeHidden();
 }
 
-const search = (page: Page) => page.getByRole('combobox', { name: 'Add medicine' });
+const search = (page: Page) => nextMedicine(page);
 
 /** Only with the keyboard: type, Enter, quantity, Enter. */
 async function addLine(page: Page, name: string, qty: string) {
@@ -220,7 +220,7 @@ test('a bill for an admitted patient can go on the IPD account', async ({
   await page.getByRole('option', { name: inPatient }).click();
   await page.getByLabel('Put on IPD account').check();
   await expect(page.getByLabel('Amount received')).toBeHidden();
-  await page.getByRole('button', { name: 'Make bill for ₹100' }).click();
+  await page.getByRole('button', { name: 'Put ₹100 on IPD account' }).click();
   await expect(page.getByText('It is paid at discharge.')).toBeVisible();
 });
 
@@ -287,7 +287,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   const addNew = async (name: string) => {
     await nextMedicine(page).fill(name);
     await expect(page.getByText('Not on the list yet.')).toBeVisible();
-    await page.getByRole('button', { name: 'New medicine' }).click();
+    await page.getByRole('button', { name: 'Add medicine' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add medicine' });
     await expect(dialog.getByLabel('Name and strength')).toHaveValue(name);
     await dialog.getByLabel('Name and strength').press('Enter');
@@ -295,7 +295,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   };
 
   await page.goto('/pharmacy');
-  await page.getByRole('link', { name: 'Stock in' }).click();
+  await page.getByRole('link', { name: 'Add stock' }).click();
   await type('Supplier (optional)', supplier);
   await expect(nextMedicine(page)).toBeFocused();
   await addNew(first);
@@ -314,12 +314,12 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await type('Packs received', '');
   await type('Pack size', '');
   await type('Pack MRP (₹)', '40');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   const expiry = rowOf(page, second).getByLabel('Expiry');
   const packs = rowOf(page, second).getByLabel('Packs received');
   await expect(expiry).toBeFocused();
   await expect(expiry).toHaveAccessibleDescription(
-    'Write the month and year, like 02/2027.'
+    'Enter the month and year, like 02/2027.'
   );
   await expect(packs).toHaveAccessibleDescription('Enter a number from 1 to 9999.');
   await expect(rowOf(page, first).locator('[aria-invalid]')).toHaveCount(0);
@@ -329,11 +329,11 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await expect(expiry).toHaveAccessibleDescription('');
   await expect(packs).toHaveAccessibleDescription('Enter a number from 1 to 9999.');
   await packs.fill('4');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(expiry).toHaveAccessibleDescription('This stock has already expired.');
   await expect(expiry).toHaveValue('12/2020');
   await expiry.fill('1299');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(page.getByRole('row', { name: first })).toContainText('150 tablets');
   await expect(page.getByRole('row', { name: second })).toContainText('40 tablets');
   await expectNoSidewaysScroll(page);
@@ -350,12 +350,12 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await type('Pack size', '');
   await expect(mrp).toHaveValue('90');
   await type('Pack MRP (₹)', '95');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(mrp).toHaveAccessibleDescription(
     'Batch AM1 is already in stock with MRP ₹90. Check the pack.'
   );
   await mrp.fill('90');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await main(page).getByRole('link', { name: first }).click();
   await expect(page.getByText('180 tablets in stock')).toBeVisible();
   await expect(page.getByRole('row', { name: 'AM1' })).toContainText(supplier);
@@ -375,10 +375,10 @@ test('a delivery sent again after the answer was lost is added once', async ({
     await route.fetch();
     await route.abort();
   });
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(page.getByText('The server did not answer.')).toBeVisible();
   await page.unroute('**/pharmacy/stock-in');
-  await page.getByRole('button', { name: 'Save stock' }).click();
+  await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(page.getByRole('row', { name })).toContainText('30 tablets');
   await main(page).getByRole('link', { name }).click();
   await expect(page.getByText('40 tablets in stock')).toBeVisible();

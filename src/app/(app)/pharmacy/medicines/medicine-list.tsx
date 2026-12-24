@@ -43,7 +43,9 @@ export function MedicineList({ medicines, tabs }: Props) {
       actions={
         <>
           <MedicineButton />
-          <LinkButton href="/pharmacy/stock-in">Stock in</LinkButton>
+          <LinkButton href="/pharmacy/stock-in" icon="add">
+            Add stock
+          </LinkButton>
         </>
       }
     >
@@ -59,7 +61,7 @@ export function MedicineList({ medicines, tabs }: Props) {
             </EmptyState>
           ) : (
             <EmptyState title="No medicines yet">
-              Enter your first delivery with &ldquo;Stock in&rdquo;.
+              Enter your first delivery with &ldquo;Add stock&rdquo;.
             </EmptyState>
           )
         }
@@ -100,7 +102,7 @@ function StockCell({ row }: { row: MedicineStock }) {
   if (row.inStock === 0) return <StatusBadge tone="bad">Out of stock</StatusBadge>;
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-2">
-      {isLow && <StatusBadge tone="warn">Low</StatusBadge>}
+      {isLow && <StatusBadge tone="warn">Running low</StatusBadge>}
       {countUnits(row.inStock, row.unit)}
     </span>
   );

@@ -133,13 +133,19 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
   await expect(page.getByText('₹0', { exact: true })).toBeVisible();
 });
 
-test('a known patient is booked and pays without the mouse', async ({ page, unique }) => {
+test('a known patient is booked and pays without the mouse', async ({
+  page,
+  unique,
+  browserName,
+}) => {
   // The laptop at the desk, whatever the project's own screen is.
   await page.setViewportSize({ width: 1280, height: 800 });
   const name = unique('Keys');
   await page.goto('/opd/new');
   await registerPatient(page, name);
 
+  // WebKit reports "Load failed" for a page that is left while its parts still load.
+  await page.waitForLoadState('networkidle');
   await page.goto('/opd/new');
   await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
   await page.keyboard.type(name);
@@ -147,9 +153,12 @@ test('a known patient is booked and pays without the mouse', async ({ page, uniq
   await page.keyboard.press('Enter');
   await expect(page.getByRole('group', { name: 'Patient' })).toContainText(name);
 
+  // On a Mac, Safari passes over buttons and choices unless Option is held as well.
+  const isMacSafari = browserName === 'webkit' && process.platform === 'darwin';
+  const next = isMacSafari ? 'Alt+Tab' : 'Tab';
   const tabTo = async (target: Locator) => {
     const isFocused = () => target.evaluate((node) => node === document.activeElement);
-    for (let i = 0; i < 12 && !(await isFocused()); i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 12 && !(await isFocused()); i++) await page.keyboard.press(next);
     await expect(target).toBeFocused();
   };
   const doctors = page.getByRole('radio', { name: /^Dr / });
@@ -201,7 +210,8 @@ test('a visit booked without its fee waits for it in the list', async ({
   const dialog = page.getByRole('dialog', { name: 'Take payment' });
   await expect(dialog.getByLabel('Amount received')).toHaveValue('300');
   await dialog.getByRole('button', { name: 'Save payment' }).click();
-  await expect(pane.getByText('Paid', { exact: true })).toBeVisible();
+  // The status, and the line with the amount.
+  await expect(pane.getByText('Paid', { exact: true })).toHaveCount(2);
 
   await pane.getByRole('button', { name: 'Cancel visit' }).click();
   await expect(
@@ -538,7 +548,10 @@ test('a pending bill is paid beside the list and leaves it', async ({ page, uniq
   // The bill stays open, to be printed.
   await expect(pane.getByText('Paid', { exact: true }).first()).toBeVisible();
   await expect(pane.getByRole('button', { name: 'Take payment' })).toBeHidden();
-  await expect(pane.getByRole('link', { name: 'Open the bill' })).toBeVisible();
+  await expect(pane.getByRole('link', { name: /^OPD\// })).toHaveAttribute(
+    'href',
+    /^\/bills\/\d+$/
+  );
 
   await page.goto('/dues?bill=999999999');
   await expect(page.getByText('Choose a bill to take its payment here.')).toBeVisible();

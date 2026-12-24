@@ -71,7 +71,7 @@ export default async function PatientsPage({ searchParams }: Props) {
             ),
           },
           {
-            header: 'Phone number',
+            header: 'Phone',
             cell: ({ phone }) =>
               phone && <span className="whitespace-nowrap tabular-nums">{phone}</span>,
           },

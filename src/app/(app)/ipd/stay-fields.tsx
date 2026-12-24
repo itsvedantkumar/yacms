@@ -1,6 +1,6 @@
 'use client';
 
-import { SelectField, TextField } from '@/components/field';
+import { FieldGrid, SelectField, TextField } from '@/components/field';
 
 export type DoctorOption = { id: number; name: string; speciality: string };
 
@@ -29,7 +29,7 @@ export function StayFields({ value, onChange, errors, doctors, autoFocus }: Prop
     autoFocus: autoFocus === key,
   });
   return (
-    <div className="grid gap-5 sm:grid-cols-2 sm:gap-x-4">
+    <FieldGrid>
       <SelectField label="Doctor" {...field('doctorId')}>
         <option value="" disabled>
           Choose
@@ -55,6 +55,6 @@ export function StayFields({ value, onChange, errors, doctors, autoFocus }: Prop
         maxLength={16}
         {...field('attendantPhone')}
       />
-    </div>
+    </FieldGrid>
   );
 }

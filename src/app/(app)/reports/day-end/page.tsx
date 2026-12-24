@@ -15,7 +15,7 @@ import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import { type DayEnd, dayEnd } from '@/services/reports';
 import { daysAgo } from '../days';
-import { CsvLink, QuickDays } from '../report-links';
+import { backToReports, CsvLink, QuickDays } from '../report-links';
 import { CashCount } from './cash-count';
 import { PaymentList } from './payment-list';
 
@@ -38,6 +38,7 @@ export default async function DayEndPage({ searchParams }: Props) {
     <Page
       title={isOwner ? 'Day-end collection' : 'My collection'}
       subtitle={formatDay(date)}
+      back={isOwner ? backToReports : undefined}
       filters={
         <QuickDays
           current={addressOf(date)}
@@ -144,9 +145,7 @@ function ByStaff({ report: { staff, totals } }: { report: DayEnd }) {
           ...MODE_CHOICES.map(({ value, label }) => ({
             header: label,
             isNumber: true,
-            // Most people use one or two modes; zeros would hide those.
-            cell: (row: DayEnd['staff'][number]) =>
-              row[`${value}Paise`] === 0 ? null : formatINR(row[`${value}Paise`]),
+            cell: (row: DayEnd['staff'][number]) => formatINR(row[`${value}Paise`]),
             total: formatINR(totals[`${value}Paise`]),
           })),
           {

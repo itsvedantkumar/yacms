@@ -23,7 +23,7 @@ How to move from the demo to real use. Some steps need someone comfortable typin
    If `DATABASE_URL` is empty, the login is created only on that computer. You are asked to change the password at first sign-in.
 
 7. **Fill in Settings**, signed in as the owner: address and phone, registration number, GST numbers (only if registered), drug licence number, receipt footer. Then add doctors with their sittings, fees, follow-up days and shares; the price lists; and staff logins, one per person.
-8. **Enter opening stock**, signed in as owner or pharmacy: add each medicine, with its GST rate and Schedule H1 mark, then enter batches under Stock in.
+8. **Enter opening stock**, signed in as owner or pharmacy: add each medicine, with its GST rate and Schedule H1 mark, then enter the batches with Add stock.
 9. **Set up backups and test one restore.** Turn on the database provider's backups, keep a second copy somewhere else, and restore into a spare database to prove it works. Write down who does this and how often. The app's CSV downloads are reports, not backups.
 10. **Try it with made-up entries, then start.** Print a receipt, open a receipt link on a phone, and check that each role sees only its screens. Test bills use up bill numbers and cannot be deleted, so either test before step 5 on the demo, or create the database again (and repeat steps 6 to 8) after testing.
 

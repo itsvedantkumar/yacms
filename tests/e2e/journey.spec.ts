@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 /** On the sale screen: finds the medicine, enters the tablets, makes the bill. */
 async function sell(page: Page, patientId: string, medicine: string, qty: string) {
   await page.goto(`/pharmacy/sale/new?patient=${patientId}`);
-  const search = page.getByRole('combobox', { name: 'Add medicine' });
+  const search = page.getByRole('combobox', { name: /^(Next medicine|Medicine)$/ });
   await search.fill(medicine);
   await page.getByRole('option', { name: medicine }).click();
   await page.getByLabel(`Quantity of ${medicine}`).fill(qty);
@@ -53,7 +53,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
   await expect(billHeading(pharmacy, 'PH')).toBeVisible();
   await lab.goto(`/lab/bill/new?patient=${id}`);
   await lab.getByRole('checkbox', { name: 'Thyroid profile' }).check();
-  await lab.getByRole('button', { name: 'Save lab bill, ₹550' }).click();
+  await lab.getByRole('button', { name: 'Make bill for ₹550' }).click();
   await expect(billHeading(lab, 'LAB')).toBeVisible();
 
   // Front desk: a stay with a deposit and two days in a room.
@@ -61,7 +61,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
   await desk.getByRole('link', { name: 'Admit' }).click();
   await desk.getByLabel('Doctor').selectOption({ label: 'Dr Test Two, Paediatrics' });
   await desk.getByRole('button', { name: 'Admit patient' }).click();
-  await expect(desk.getByText('Admitted', { exact: true })).toBeVisible();
+  await expect(desk.getByText('Admitted now', { exact: true })).toBeVisible();
   const stay = desk.url();
   const services = desk.getByLabel('Service');
   const room = services.locator('option').filter({ hasText: /^Room/ });

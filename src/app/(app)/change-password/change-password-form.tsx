@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { FormError } from '@/components/form-error';
+import { Panel } from '@/components/panel';
 import { PasswordField } from '@/components/password-field';
 import { SubmitButton } from '@/components/submit-button';
 import { sendAction } from '@/components/use-form';
@@ -11,12 +12,12 @@ import { changePassword } from './actions';
 const send = (previous: ActionState, form: FormData) =>
   sendAction(changePassword, form, previous);
 
-export function ChangePasswordForm() {
+/** `isPage`: on a `Page`, which has no card of its own around the form. */
+export function ChangePasswordForm({ isPage = false }: { isPage?: boolean }) {
   const [state, submit] = useActionState(send, { ok: false });
   const errors = state.fieldErrors;
-  return (
-    <form action={submit} className="space-y-5">
-      <FormError state={state} />
+  const fields = (
+    <>
       <PasswordField
         name="currentPassword"
         label="Current password"
@@ -39,7 +40,13 @@ export function ChangePasswordForm() {
         autoComplete="new-password"
         error={errors?.repeatPassword}
       />
-      <SubmitButton>Save new password</SubmitButton>
+    </>
+  );
+  return (
+    <form action={submit} className="space-y-5">
+      {isPage ? <Panel className="space-y-5">{fields}</Panel> : fields}
+      <FormError state={state} />
+      <SubmitButton sticky={isPage}>Save new password</SubmitButton>
     </form>
   );
 }

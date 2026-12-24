@@ -5,6 +5,7 @@ import { Button } from '../button';
 import { FormError } from '../form-error';
 import { Panel } from '../panel';
 import { SubmitButton } from '../submit-button';
+import { isTypingElsewhere } from '../use-early-input';
 import { useForm } from '../use-form';
 import { registerPatient } from './actions';
 import { NEW_PATIENT, type PatientDraft, PatientFields } from './patient-fields';
@@ -41,6 +42,7 @@ export function RegisterPatientForm({ onDone, initial, short, children }: Props)
   useEffect(() => {
     const inputs = [...ref.current!.querySelectorAll('input')];
     // Someone who typed before the page was ready is not moved away.
+    if (isTypingElsewhere(ref.current)) return;
     if (inputs.some((input) => input.value !== input.defaultValue)) return;
     inputs.find((input) => input.type === 'radio' || !input.value)?.focus();
   }, []);

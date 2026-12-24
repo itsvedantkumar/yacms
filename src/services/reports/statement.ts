@@ -10,6 +10,7 @@ import {
   billType,
   payments,
 } from '@/db/schema';
+import { computeBill } from '@/domain/billing';
 import { istDate } from '@/domain/dates';
 import { type BillRow, depositBalance, listBills } from '../bills';
 import type { BillType } from '../bills/insert';
@@ -25,6 +26,8 @@ type CurrentAdmission = {
   chargesPaise: number;
   /** Pharmacy and lab bills waiting for the final bill. */
   onAccountPaise: number;
+  /** To the rupee, as the final bill will be. */
+  roundOffPaise: number;
   depositsPaise: number;
   /** Below zero when the deposits are more than the charges so far. */
   balancePaise: number;
@@ -184,11 +187,15 @@ async function currentAdmission(
       )
     );
   const depositsPaise = await depositBalance(db, admission.id);
+  const grossPaise = charges!.paise + onAccount!.paise;
+  const line = { grossPaise, gstRateBp: 0, discountable: false };
+  const { roundOffPaise, totalPaise } = computeBill([line], 0, false);
   return {
     ...admission,
     chargesPaise: charges!.paise,
     onAccountPaise: onAccount!.paise,
+    roundOffPaise,
     depositsPaise,
-    balancePaise: charges!.paise + onAccount!.paise - depositsPaise,
+    balancePaise: totalPaise - depositsPaise,
   };
 }

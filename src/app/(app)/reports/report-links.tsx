@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { LinkButton } from '@/components/button';
 
+/** The arrow of every report, for whoever may open the list of them. */
+export const backToReports = { href: '/reports', label: 'Back to Reports' };
+
 /** A file, which must not be loaded before someone asks for it. */
 export function CsvLink({ href }: { href: string }) {
   return (
