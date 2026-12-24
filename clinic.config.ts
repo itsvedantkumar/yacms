@@ -16,9 +16,9 @@ export const clinicConfig: ClinicConfig = {
    * Main buttons, links and the chosen option. White text must be easy to read on both,
    * with a contrast of at least 4.5 to 1.
    */
-  accent: '#0b5a66',
+  accent: '#2456e6',
   /** The same colour, darker, under the mouse. */
-  accentDark: '#08464f',
+  accentDark: '#1c45c0',
 };
 
 type ClinicConfig = {

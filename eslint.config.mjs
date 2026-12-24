@@ -1,6 +1,7 @@
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
 import security from 'eslint-plugin-security';
+import noDrift from './eslint-rules/no-drift.mjs';
 
 const config = [
   {
@@ -29,6 +30,29 @@ const config = [
     // Paths here come from the developer or the build, never from a user.
     files: ['scripts/**', 'tests/**'],
     rules: { 'security/detect-non-literal-fs-filename': 'off' },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { style: { rules: { 'no-drift': noDrift } } },
+    rules: { 'style/no-drift': 'error' },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/icon.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['lucide-react', 'lucide-react/*'],
+              message:
+                'Add the icon to src/components/icon.tsx and use <Icon name="…" />.',
+            },
+          ],
+        },
+      ],
+    },
   },
 ];
 

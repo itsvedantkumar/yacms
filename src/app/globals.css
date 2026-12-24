@@ -1,27 +1,101 @@
 @import 'tailwindcss';
 
-@theme {
-  --font-sans:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+/* The whole scale: nothing outside it exists. The lint rule `style/no-drift` keeps other
+   sizes and colours out of the screens. Static, so that the style guide can read all. */
+@theme static {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
 
-  --text-small: 15px;
-  --text-small--line-height: 22px;
+  --font-weight-*: initial;
+  --font-weight-normal: 450;
+  --font-weight-medium: 550;
+  --font-weight-semibold: 640;
+  /* Paper only. */
+  --font-weight-bold: 700;
 
-  --color-ink: #1b2528;
-  --color-quiet: #54636a;
-  --color-line: #d9dfe1;
-  --color-edge: #7f8c91;
-  --color-page: #f5f7f7;
+  --text-*: initial;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-title: 18px;
+  --text-title--line-height: 24px;
+  --text-title--letter-spacing: -0.01em;
+  --text-number: 26px;
+  --text-number--line-height: 32px;
+  --text-number--letter-spacing: -0.02em;
+  --text-display: 44px;
+  --text-display--line-height: 48px;
+  --text-display--letter-spacing: -0.02em;
+  /* Inside boxes and buttons. */
+  --text-control: 15px;
+  --text-control--line-height: 22px;
+  --text-paper-small: 12px;
+  --text-paper-small--line-height: 16px;
+  --text-paper-body: 14px;
+  --text-paper-body--line-height: 20px;
+  --text-paper-strong: 16px;
+  --text-paper-strong--line-height: 24px;
+  --text-paper-title: 20px;
+  --text-paper-title--line-height: 28px;
+
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-ink: #14171f;
+  --color-quiet: #5d6779;
+  --color-line: #e4e7ec;
+  --color-line-soft: #eef0f4;
+  --color-line-strong: #cfd4dd;
+  /* Borders of boxes to type in. */
+  --color-edge: #868e9e;
+  /* Table heads, quiet areas and the side pane. */
+  --color-page: #f8f9fb;
+  --color-surface: #fff;
   /* From clinic.config.ts, set in layout.tsx. */
   --color-accent: var(--clinic-accent);
   --color-accent-dark: var(--clinic-accent-dark);
   --color-tint: color-mix(in srgb, var(--clinic-accent) 9%, white);
-  --color-danger: #b3261e;
-  --color-danger-dark: #8c1d17;
-  --color-danger-tint: #fcefee;
-  --color-warn: #5c3b00;
-  --color-warn-tint: #fdf3d9;
-  --color-warn-line: #ecdcae;
+  --color-accent-soft: color-mix(in srgb, var(--clinic-accent) 25%, white);
+  --color-danger: #b42318;
+  --color-danger-dark: #8f1c13;
+  --color-danger-tint: #fdecea;
+  --color-warn: #8a4a00;
+  --color-warn-tint: #fff1dc;
+  --color-warn-line: #f3d9ae;
+  --color-good: #12693a;
+  --color-good-tint: #e7f6ec;
+  --color-menu: #111827;
+  --color-menu-ink: #aab2c2;
+  --color-menu-active: #253049;
+  --color-menu-line: #283246;
+  --color-paper-quiet: #404040;
+  --color-paper-line: #d4d4d4;
+
+  --radius-*: initial;
+  /* Badges and menu items. */
+  --radius-sm: 6px;
+  /* Buttons and boxes. */
+  --radius-md: 8px;
+  /* Cards. */
+  --radius-lg: 10px;
+  /* Dialogs. */
+  --radius-xl: 12px;
+
+  --shadow-*: initial;
+  --shadow-pop: 0 8px 24px rgb(20 23 31 / 12%), 0 2px 6px rgb(20 23 31 / 8%);
+  --shadow-dialog: 0 24px 64px rgb(20 23 31 / 24%), 0 4px 12px rgb(20 23 31 / 10%);
+
+  --spacing-menu: 232px;
+  --spacing-header: 56px;
+  --spacing-pane: 400px;
+  --spacing-gutter: 24px;
+  --spacing-search: 320px;
+  --spacing-control: 40px;
+  --spacing-row: 48px;
+  --container-form: 720px;
+  --container-auth: 400px;
+  --container-paper: 148mm;
+  --container-site: 1120px;
 }
 
 /* Paper always gets the wide table: A4 is narrower than a tablet. */
@@ -42,64 +116,200 @@
   }
 }
 
+/* As built in, so that a tap on a touch screen leaves nothing coloured, plus
+   `data-force="hover"` and `data-force="focus"`, which show the state in the style guide. */
+@custom-variant hover {
+  &[data-force~='hover'] {
+    @slot;
+  }
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+@custom-variant focus-visible (&:focus-visible, &[data-force~='focus']);
+
 @layer base {
-  html {
-    color-scheme: light;
-    -webkit-text-size-adjust: 100%;
-  }
-
-  body {
-    font-size: 17px;
-    line-height: 24px;
-  }
-
-  h1 {
-    font-size: 24px;
-    line-height: 32px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-
-    @media (width >= 48rem) {
-      font-size: 28px;
-      line-height: 36px;
+  /* Fingers need 44 px, and an iPhone zooms in on a box with text under 16 px. */
+  @media (pointer: coarse), (width < 64rem) {
+    :root {
+      --spacing-control: 44px;
+      --text-control: 16px;
+      --spacing-gutter: 16px;
     }
   }
 
+  /* Lists and reports on paper; the margin of the sheet is their gutter. */
+  @media print {
+    :root {
+      --text-body: 13px;
+      --text-body--line-height: 18px;
+      --text-small: 12px;
+      --text-small--line-height: 16px;
+      --spacing-gutter: 0px;
+      --spacing-row: 0px;
+    }
+  }
+
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: var(--spacing-header);
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: var(--font-weight-normal);
+  }
+
+  h1 {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    letter-spacing: var(--text-title--letter-spacing);
+    font-weight: var(--font-weight-semibold);
+  }
+
   h2 {
-    font-size: 19px;
-    line-height: 26px;
-    font-weight: 650;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: var(--font-weight-semibold);
   }
 
   ::placeholder {
-    color: #5f6d73;
+    color: var(--color-quiet);
     opacity: 1;
   }
 
-  :focus-visible {
-    outline: 3px solid var(--color-accent);
+  :focus-visible,
+  [data-force~='focus'] {
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+  [data-shell='menu'] :is(:focus-visible, [data-force~='focus']) {
+    outline-color: var(--color-white);
   }
 
   button:not(:disabled) {
     cursor: pointer;
   }
+
+  /* A `DataTable` on a phone: every value has its label, and the first is the heading. */
+  @variant phone {
+    [data-label]::before {
+      flex-shrink: 0;
+      color: var(--color-quiet);
+      font-size: var(--text-small);
+      font-weight: var(--font-weight-normal);
+      content: attr(data-label);
+    }
+    [data-label]:first-child::before {
+      content: none;
+    }
+  }
+}
+
+/* A table row that is one link. Whatever else can be clicked in it lies above that link. */
+@utility linked-row {
+  position: relative;
+
+  & :is(a, button):not(.row-link) {
+    position: relative;
+    z-index: 1;
+  }
+}
+@utility row-link {
+  outline: none;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  &:focus-visible::after {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+}
+
+/* A dialog never touches the edges of the screen; what does not fit scrolls inside it. */
+@utility dialog-size {
+  width: calc(100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+}
+
+/* Across a cancelled bill. */
+@utility watermark {
+  position: absolute;
+  inset-inline: 0;
+  top: 38%;
+  rotate: -24deg;
+  text-align: center;
+  pointer-events: none;
+
+  &::before {
+    color: rgb(0 0 0 / 15%);
+    font-size: clamp(44px, 15vw, 88px);
+    line-height: 1;
+    font-weight: var(--font-weight-bold);
+    letter-spacing: 0.025em;
+    content: 'CANCELLED';
+  }
+}
+
+/* A folded `<details>` that is open on paper. */
+@utility unfold-on-paper {
+  @media print {
+    &::details-content {
+      content-visibility: visible;
+    }
+  }
+}
+
+/* A wide field and a narrow one beside it, such as a name and its price. */
+@utility grid-cols-wide-narrow {
+  grid-template-columns: minmax(0, 1fr) 10rem;
+}
+/* A wide part and one as wide as its content, such as a button. */
+@utility grid-cols-wide-auto {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+/* Labels, and the values beside them. */
+@utility grid-cols-auto-wide {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+/* As many small choices in a row as fit, such as the days of the week. */
+@utility grid-cols-chips {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+}
+/* A medicine in a sale: name, batch, quantity, amount. */
+@utility grid-cols-sale-line {
+  grid-template-columns: minmax(0, 1fr) 264px 80px auto;
+}
+/* A medicine in a delivery: name, batch, expiry, packs, prices, remove. */
+@utility grid-cols-delivery-row {
+  grid-template-columns: minmax(0, 1fr) 150px 120px 120px 100px 120px 64px;
+}
+/* A long list to tick, which scrolls so that the button below it stays in reach. */
+@utility max-h-picker {
+  max-height: 55dvh;
 }
 
 /* Leaves room for the fixed main button on a phone (`<SubmitButton sticky>`), also when
    the browser scrolls to the field that gets the focus. */
 @variant docked {
   body:has([data-sticky-button]) {
-    padding-bottom: 84px;
+    padding-bottom: calc(var(--spacing-control) + 40px);
   }
   html:has([data-sticky-button]) {
-    scroll-padding-bottom: 84px;
+    scroll-padding-bottom: calc(var(--spacing-control) + 40px);
   }
 }
 
 /* The same for a line that stays at the top (the lab worklist). */
 html:has([data-sticky-line]) {
-  scroll-padding-top: 48px;
+  scroll-padding-top: calc(var(--spacing-header) + 48px);
 }
 
 /* A form that marks a field already says what is wrong, next to that field. */

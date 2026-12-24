@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { Field } from './field';
+import { Icon } from './icon';
 import { inputClass } from './input-class';
 
 type Props<Item> = {
@@ -130,32 +131,37 @@ export function SearchBox<Item>({
       >
         <Field label={label} error={error}>
           {(props) => (
-            <input
-              {...props}
-              type="text"
-              role="combobox"
-              aria-expanded={isListOpen}
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-activedescendant={
-                isListOpen && marked >= 0 ? optionId(marked) : undefined
-              }
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus={autoFocus}
-              maxLength={60}
-              placeholder={placeholder}
-              className={inputClass}
-              value={typed}
-              onChange={(event) => {
-                setTyped(event.target.value);
-                setIsOpen(true);
-                setMarked(-1);
-                onType?.(event.target.value);
-              }}
-              onFocus={() => setIsOpen(true)}
-              onKeyDown={onKeyDown}
-            />
+            <span className="relative block">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-quiet">
+                <Icon name="search" />
+              </span>
+              <input
+                {...props}
+                type="text"
+                role="combobox"
+                aria-expanded={isListOpen}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  isListOpen && marked >= 0 ? optionId(marked) : undefined
+                }
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus={autoFocus}
+                maxLength={60}
+                placeholder={placeholder}
+                className={`${inputClass} pl-10`}
+                value={typed}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  setIsOpen(true);
+                  setMarked(-1);
+                  onType?.(event.target.value);
+                }}
+                onFocus={() => setIsOpen(true)}
+                onKeyDown={onKeyDown}
+              />
+            </span>
           )}
         </Field>
         <ul
@@ -163,7 +169,7 @@ export function SearchBox<Item>({
           role="listbox"
           aria-label={label}
           hidden={!isListOpen}
-          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-edge bg-white py-1 shadow-lg"
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-pop"
         >
           {items.map((item, i) => (
             <li
@@ -171,7 +177,7 @@ export function SearchBox<Item>({
               id={optionId(i)}
               role="option"
               aria-selected={i === marked}
-              className="cursor-pointer px-3.5 py-2 hover:bg-tint aria-selected:bg-tint"
+              className="cursor-pointer px-3 py-2 hover:bg-tint aria-selected:bg-tint"
               // Keeps the focus in the box, so that the list is still there for the click.
               onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
@@ -183,7 +189,7 @@ export function SearchBox<Item>({
         </ul>
       </div>
       {/* Always one line tall: a button below that moved would miss the click. */}
-      <p role="status" className="mt-1 min-h-[22px] text-small text-quiet">
+      <p role="status" className="mt-1 min-h-4.5 text-small text-quiet">
         {current === 'failed' ? FAILED : current?.length === 0 ? emptyText : null}
       </p>
     </div>

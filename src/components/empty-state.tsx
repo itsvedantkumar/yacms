@@ -9,9 +9,9 @@ type Props = {
 
 export function EmptyState({ title, children }: Props) {
   return (
-    <div className="rounded-[10px] border border-line bg-white px-4 py-10 text-center">
+    <div className="rounded-lg bg-page px-4 py-10 text-center">
       <p className="font-semibold">{title}</p>
-      {children && <div className="mt-2 text-quiet">{children}</div>}
+      {children && <div className="mt-1 text-quiet">{children}</div>}
     </div>
   );
 }

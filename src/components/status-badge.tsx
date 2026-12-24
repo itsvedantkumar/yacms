@@ -1,10 +1,10 @@
 import type { BillRow } from '@/services/bills/views';
 
 const TONES = {
-  good: 'border-[#9cc7ab] bg-[#e9f5ed] text-[#17572d]',
-  warn: 'border-warn-line bg-warn-tint text-warn',
-  bad: 'border-[#e5b5b1] bg-danger-tint text-danger-dark',
-  quiet: 'border-line bg-page text-quiet',
+  good: 'bg-good-tint text-good',
+  warn: 'bg-warn-tint text-warn',
+  bad: 'bg-danger-tint text-danger-dark',
+  quiet: 'bg-line-soft text-quiet',
 };
 export type Tone = keyof typeof TONES;
 
@@ -12,7 +12,7 @@ export type Tone = keyof typeof TONES;
 export function StatusBadge({ tone, children }: { tone: Tone; children: string }) {
   return (
     <span
-      className={`inline-block rounded-md border px-2 py-px text-small font-semibold whitespace-nowrap no-underline ${TONES[tone]}`}
+      className={`inline-block rounded-sm px-2 py-0.5 text-small font-medium whitespace-nowrap no-underline ${TONES[tone]}`}
     >
       {children}
     </span>

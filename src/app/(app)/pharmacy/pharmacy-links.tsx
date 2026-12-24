@@ -1,5 +1,5 @@
 import { type Actor, can } from '@/auth/permissions';
-import { SectionLinks } from '@/components/section-links';
+import { Tabs } from '@/components/tabs';
 import { ROUTES } from '../nav';
 
 const LINKS = [
@@ -15,5 +15,5 @@ const LINKS = [
  */
 export function PharmacyLinks({ actor }: { actor: Actor }) {
   const links = LINKS.filter(({ href }) => can(actor, ROUTES[href]));
-  return links.length > 1 && <SectionLinks label="Pharmacy" links={links} />;
+  return links.length > 1 && <Tabs label="Pharmacy" links={links} />;
 }

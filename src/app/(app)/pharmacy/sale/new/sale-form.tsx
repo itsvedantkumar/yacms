@@ -10,11 +10,11 @@ import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { sendAction, useForm, useRequestId } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import { splitAcrossBatches } from '@/domain/stock';
 import { typedQuantity } from '../../quantity';
-import { TickBox } from '../../tick-box';
 import { findAdmission, makeSale } from './actions';
 import { type SaleLine, SaleLines } from './sale-lines';
 import {

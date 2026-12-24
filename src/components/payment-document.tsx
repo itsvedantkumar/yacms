@@ -31,7 +31,7 @@ export function PaymentDocument({ view }: { view: PaymentView }) {
           payment.reason !== null && { label: 'Reason', value: payment.reason },
         ]}
       />
-      <p className="mt-4 flex justify-between gap-4 text-[20px]/7 font-bold">
+      <p className="flex justify-between gap-4 border-t border-black pt-4 text-paper-title font-bold">
         <span>{isRefund ? 'Amount given back' : 'Amount received'}</span>
         <span className="tabular-nums">{formatINR(payment.amountPaise)}</span>
       </p>

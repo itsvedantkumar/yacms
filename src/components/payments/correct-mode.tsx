@@ -25,7 +25,7 @@ export function CorrectModeButton({ payment }: Props) {
     <>
       {/* As tall as a finger needs, without making the row of the table taller. */}
       <TextButton
-        className="-my-3 text-small"
+        className="-my-3"
         aria-label={`Correct the mode of ${payment.receiptNo}`}
         onClick={() => setIsOpen(true)}
       >

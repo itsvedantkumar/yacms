@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import type { CSSProperties, ReactNode } from 'react';
@@ -21,7 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   return (
     <html lang="en-IN" style={colours}>
-      <body className="bg-page text-ink antialiased">{children}</body>
+      <body className="bg-surface text-ink antialiased">{children}</body>
     </html>
   );
 }

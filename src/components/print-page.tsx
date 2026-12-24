@@ -13,9 +13,11 @@ type Props = {
 export function PrintPage({ back, children }: Props) {
   return (
     <>
-      <div className="mx-auto mb-4 grid max-w-[148mm] grid-cols-2 gap-2 print:hidden">
+      <div className="mx-auto mb-4 grid max-w-paper grid-cols-2 gap-2 print:hidden">
         <PrintButton variant="primary" />
-        <LinkButton href={back}>Back</LinkButton>
+        <LinkButton href={back} icon="back">
+          Back
+        </LinkButton>
       </div>
       {children}
     </>

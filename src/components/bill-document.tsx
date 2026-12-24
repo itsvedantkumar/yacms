@@ -9,7 +9,8 @@ export function BillDocument({ view }: { view: BillView }) {
   const isCancelled = bill.status === 'cancelled';
   return (
     <PaperSheet>
-      {isCancelled && <CancelledMark />}
+      {/* Only a mark, drawn by the style sheet; the words are at the end of the bill. */}
+      {isCancelled && <div className="watermark" />}
       <SellerHeader seller={seller} title={bill.docTitle} />
       <Facts
         facts={[
@@ -44,18 +45,11 @@ export function BillDocument({ view }: { view: BillView }) {
       )}
       <PaperFooter by={`Billed by ${view.createdByName}`} seller={seller} />
       {doctor?.registrationNo && bill.type === 'opd' && (
-        <p className="mt-1 text-[12px]/4">
+        <p className="mt-1 text-paper-small">
           {doctor.name}, reg. no. {doctor.registrationNo}
         </p>
       )}
     </PaperSheet>
-  );
-}
-
-/** Only a mark, so it is drawn by the style sheet; the words are at the end of the bill. */
-function CancelledMark() {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-[38%] -rotate-24 text-center text-[clamp(44px,15vw,88px)]/none font-bold tracking-wide text-black/15 before:content-['CANCELLED']" />
   );
 }
 
@@ -74,7 +68,7 @@ export function doctorFact({ bill, doctor }: Pick<BillView, 'bill' | 'doctor'>) 
   return name ? { label: DOCTOR_LABELS[bill.type], value: name } : null;
 }
 
-const HEAD = 'py-1.5 font-semibold';
+const HEAD = 'py-1.5 text-paper-small font-semibold';
 const NUMBER = 'pl-3 text-right whitespace-nowrap tabular-nums';
 
 function ItemTable({
@@ -85,9 +79,9 @@ function ItemTable({
   isPharmacy: boolean;
 }) {
   return (
-    <table className="mt-1 w-full border-collapse">
+    <table className="w-full border-collapse">
       <thead>
-        <tr className="border-b border-black text-left">
+        <tr className="border-y border-black text-left">
           <th className={HEAD}>{isPharmacy ? 'Medicine' : 'Service'}</th>
           <th className={`${HEAD} ${NUMBER}`}>Qty</th>
           <th className={`${HEAD} ${NUMBER}`}>Rate</th>
@@ -98,11 +92,11 @@ function ItemTable({
         {items.map((item) => (
           <tr
             key={item.id}
-            className="break-inside-avoid border-b border-neutral-300 align-top"
+            className="break-inside-avoid border-b border-paper-line align-top"
           >
             <td className="py-1.5 wrap-anywhere">
               {item.description}
-              <div className="text-[12px]/4 text-neutral-700">{itemDetail(item)}</div>
+              <div className="text-paper-small text-paper-quiet">{itemDetail(item)}</div>
             </td>
             <td className={`py-1.5 ${NUMBER}`}>{item.qty}</td>
             <td className={`py-1.5 ${NUMBER}`}>{formatINR(item.unitPricePaise)}</td>
@@ -136,7 +130,7 @@ function Totals({ bill }: Pick<BillView, 'bill'>) {
   ];
   const isPlain = bill.discountPaise === 0 && bill.roundOffPaise === 0;
   return (
-    <dl className="mt-2 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
+    <dl className="mt-3 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
       {!isPlain &&
         lines.map(
           ({ label, paise }) =>
@@ -158,7 +152,7 @@ function Sum({
 }) {
   return (
     <div
-      className={`flex justify-between gap-4 ${isStrong ? 'text-[17px]/6 font-bold' : ''}`}
+      className={`flex justify-between gap-4 ${isStrong ? 'text-paper-strong font-bold not-first:border-t not-first:border-black not-first:pt-1' : ''}`}
     >
       <dt>{label}</dt>
       <dd className="tabular-nums">{formatINR(paise)}</dd>
@@ -180,12 +174,12 @@ function TaxSummary({ items }: Pick<BillView, 'items'>) {
   }
   const sorted = [...rows.values()].sort((a, b) => a.rateBp - b.rateBp);
   return (
-    <table className="mt-3 w-full border-collapse border-y border-black text-[12px]/4">
+    <table className="mt-4 w-full border-collapse text-paper-small">
       <caption className="pb-1 text-left font-semibold">
         GST included in the amounts above
       </caption>
       <thead>
-        <tr className="border-b border-black text-left">
+        <tr className="border-y border-paper-line text-left">
           <th className="py-1 font-semibold">Rate</th>
           <th className={`py-1 font-semibold ${NUMBER}`}>Taxable value</th>
           <th className={`py-1 font-semibold ${NUMBER}`}>CGST</th>
@@ -194,7 +188,7 @@ function TaxSummary({ items }: Pick<BillView, 'items'>) {
       </thead>
       <tbody>
         {sorted.map(({ rateBp, taxable, cgst, sgst }) => (
-          <tr key={rateBp}>
+          <tr key={rateBp} className="border-b border-paper-line">
             <td className="py-1">{rateBp / 100}%</td>
             <td className={`py-1 ${NUMBER}`}>{formatINR(taxable)}</td>
             <td className={`py-1 ${NUMBER}`}>{formatINR(cgst)}</td>
@@ -233,7 +227,7 @@ function PaymentList({ view: { bill, payments, ipNo } }: { view: BillView }) {
         );
       })}
       {bill.status !== 'cancelled' && (
-        <p className="mt-1 flex justify-between gap-4 text-[15px]/6 font-bold">
+        <p className="mt-1 flex justify-between gap-4 text-paper-strong font-bold">
           <span>{balancePaise < 0 ? 'Refund due' : 'Balance due'}</span>
           <span className="tabular-nums">{formatINR(Math.abs(balancePaise))}</span>
         </p>

@@ -7,10 +7,10 @@ import { Dialog, DialogButtons } from '@/components/dialog';
 import { SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
 import { MEDICINE_UNITS, type MedicineUnit } from '@/domain/stock';
 import type { Medicine } from '@/services/stock';
-import { TickBox } from '../tick-box';
 import { saveThisMedicine } from './actions';
 
 /** In basis points, as `medicines.gst_rate_bp`. */

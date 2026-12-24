@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { can } from '@/auth/permissions';
 import { requireUser } from '@/auth/session';
-import { SectionLinks } from '@/components/section-links';
+import { Tabs } from '@/components/tabs';
 
 export default async function LabLayout({ children }: { children: ReactNode }) {
   const actor = await requireUser();
@@ -9,7 +9,7 @@ export default async function LabLayout({ children }: { children: ReactNode }) {
     <>
       {/* The front desk sees only the bills, which needs no tabs. */}
       {can(actor, 'lab.status') && (
-        <SectionLinks
+        <Tabs
           label="Lab"
           links={[
             { href: '/lab', label: 'Samples and reports' },

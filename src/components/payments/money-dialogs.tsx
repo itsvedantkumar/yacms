@@ -78,7 +78,7 @@ function PaymentForm({ target, duePaise = 0, onClose }: FormProps) {
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
       {duePaise > 0 && (
-        <p className="flex justify-between text-[19px]/7 font-[650] tabular-nums">
+        <p className="flex justify-between gap-4 text-title font-semibold tabular-nums">
           <span>Balance due</span> <span>{formatINR(duePaise)}</span>
         </p>
       )}

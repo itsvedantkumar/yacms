@@ -5,7 +5,12 @@ import { Button } from './button';
 
 export function PrintButton(props: Pick<ComponentProps<typeof Button>, 'variant'>) {
   return (
-    <Button {...props} className="print:hidden" onClick={() => window.print()}>
+    <Button
+      {...props}
+      icon="print"
+      className="print:hidden"
+      onClick={() => window.print()}
+    >
       Print
     </Button>
   );

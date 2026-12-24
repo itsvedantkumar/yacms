@@ -12,7 +12,6 @@ import type { Service } from '@/services/catalog';
 import { changeDoctorAway } from './actions';
 import { CancelVisitButton } from './cancel-visit-button';
 import { CollectFeeButton } from './collect-fee-button';
-import { QUIET_BUTTON } from './quiet-button';
 import { UndoAwayButton } from './undo-away-button';
 
 type Props = {
@@ -41,7 +40,8 @@ export function DoctorDay({ doctor, date, isPast, services }: Props) {
           ) : (
             <ConfirmDialog
               trigger="Mark doctor away"
-              triggerClassName={`${QUIET_BUTTON} -mr-3 shrink-0`}
+              triggerVariant="quiet"
+              triggerClassName="-mr-3 shrink-0"
               title={`${name} is away?`}
               confirmLabel="Yes, doctor is away"
               action={changeDoctorAway}
@@ -143,7 +143,7 @@ function VisitTable({
                   <LinkButton
                     href={`/opd/${visit.id}/move`}
                     aria-label={`Move visit of ${visit.patient.name}`}
-                    className={isAway ? '' : `${QUIET_BUTTON} text-accent`}
+                    variant={isAway ? 'secondary' : 'quiet'}
                   >
                     Move
                   </LinkButton>

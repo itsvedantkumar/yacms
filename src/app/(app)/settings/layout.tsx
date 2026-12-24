@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { SectionLinks } from '@/components/section-links';
+import { Tabs } from '@/components/tabs';
 
 const LINKS = [
   { href: '/settings/clinic', label: 'Clinic' },
@@ -11,7 +11,7 @@ const LINKS = [
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
     <>
-      <SectionLinks label="Settings" links={LINKS} />
+      <Tabs label="Settings" links={LINKS} />
       {children}
     </>
   );

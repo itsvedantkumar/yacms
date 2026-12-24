@@ -29,9 +29,9 @@ export function Dialog({ title, onClose, children }: Props) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-4 text-ink shadow-2xl backdrop:bg-ink/50 md:p-6"
+      className="dialog-size m-auto max-w-lg overflow-y-auto rounded-xl bg-surface p-4 text-ink shadow-dialog backdrop:bg-ink/50 md:p-6"
     >
-      <h2 id={titleId} className="mb-4">
+      <h2 id={titleId} className="mb-4 text-title">
         {title}
       </h2>
       {children}
