@@ -8,14 +8,16 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 
 - `npm run dev`: the app on port 3000. Without `DATABASE_URL` it uses PGlite in `.data/pglite` and migrates it on first use. `next dev`, `next build` and `next start` also read `.env.local`.
 - `npm run check`: typecheck, lint, format check and all Vitest tests. One file: `npx vitest run tests/unit/money.test.ts`.
-- `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (393 px), against `next start` on port 3210 with a fresh, seeded database in `.data/e2e`. Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
+- `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (393 px), against `next start` on port 3210 with a fresh, seeded database in `.data/e2e`. The test projects `setup` (`setup.spec.ts`, port 3211, a clinic nobody has set up, with `SETUP_CODE`) and `demo` (`demo-public.spec.ts`, port 3212, a public demo) have servers of their own. Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
 - `SHOTS=1 npx playwright test screens`: a picture of every screen at every width, in `artifacts/screens`. Normal runs leave it out. The list of screens is `tests/e2e/screens.ts`, which the accessibility, frame and size checks use too: add every new screen there.
 - `LIVE_BASE_URL=https://... npx playwright test live-smoke`: the smoke test against a deployed clinic, with the logins in `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`. It registers a patient and makes a bill there, so never run it on a clinic in use.
 - On macOS, clicks in WebKit fail while the screen is locked. Unlock it, or run the tests in Playwright's Linux container.
 - `npm run format`: Prettier.
 - `npm run db:generate -- --name <what>`: writes a migration to `drizzle/` after a change to `src/db/schema.ts`.
 - `npm run db:migrate`: applies migrations to `DATABASE_URL_UNPOOLED`, else `DATABASE_URL`, else PGlite in `PGLITE_DIR` or `.data/pglite`.
-- `npm run seed:demo`: fills an unused clinic with a made-up one (`scripts/demo`). It does nothing unless `DEMO_BANNER=1`, all four `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY` and `DEMO_PW_LAB` are set, and there are no patients or staff yet. Every Vercel build runs it.
+- `npm run seed:demo`: fills an unused clinic with a made-up one (`scripts/demo`). It does nothing unless `DEMO_BANNER=1`, all four `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY` and `DEMO_PW_LAB` are set, and there are no patients or staff yet. With `DEMO_PUBLIC=1` it erases the demo and fills it again, and fails without the other settings. Every Vercel build runs it.
+- `scripts/build.ts`: the `next build` of Vercel (`vercel-build`). It derives `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` from `DATABASE_URL` when it is not set.
+- A database without a login opens `/setup`, which asks for `SETUP_CODE` (at least 8 characters).
 - Tests on a real Postgres, needed to prove anything about concurrency:
   `docker run -d --name clinic-pg -e POSTGRES_PASSWORD=pg -p 54329:5432 postgres:17`, then
   `TEST_DATABASE_URL=postgres://postgres:pg@localhost:54329/postgres npm test`.
@@ -32,7 +34,7 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 - A migration creates the one `clinic_settings` row, so code may rely on it. Update it; never insert or delete it.
 - After the first release, schema changes only add tables or nullable columns, because migrations run before the new code is live. Never edit a migration that is on `main`.
 - Node 24 on Vercel and in CI. The docs for the installed Next.js version are in `node_modules/next/dist/docs/`.
-- No clinic name, ID prefix or accent colour outside `clinic.config.ts` (first values, also of the demo, and pages that open without a login) and `clinic_settings` (everything signed in, printed or sent). Tests must pass with any config. Accent classes: `accent`, `accent-dark`, `tint`.
+- No clinic name, ID prefix or accent colour outside `clinic.config.ts` (first values, also of the demo, and the accent colours) and `clinic_settings` (names and ID prefix in use). Pages that open without a login show the saved name, and fall back to the config only without a database. Tests must pass with any config. Accent classes: `accent`, `accent-dark`, `tint`.
 
 ## Building a screen
 
