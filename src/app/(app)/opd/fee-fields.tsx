@@ -10,6 +10,7 @@ import {
   NO_DISCOUNT,
 } from '@/components/discount-fields';
 import { typedPaise } from '@/components/money-text';
+import { Panel } from '@/components/panel';
 import {
   ONE_PAYMENT,
   type PaymentDraft,
@@ -101,8 +102,10 @@ export function FeeFields({ fee, errors, isCollected = true }: Props) {
   return (
     <>
       <div className="space-y-1">
-        {lines.length > 0 && <LineList lines={[consultation, ...lines]} />}
-        <BillSummary bill={bill} label={isCollected ? 'Fee to collect' : 'Fee'} />
+        <Panel>
+          <LineList lines={[consultation, ...lines]} />
+          <BillSummary bill={bill} label={isCollected ? 'Fee to collect' : 'Fee'} />
+        </Panel>
         {isCollected && (
           <TextButton onClick={() => setIsAdding(true)}>
             {hasExtras ? 'Change items or discount' : 'Add item or discount'}

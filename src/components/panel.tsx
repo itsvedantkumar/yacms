@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 
 type Props = { title?: string; className?: string; children: ReactNode };
 
-/** A white card. Screens are made of these on the grey page. */
+/** A card, for what belongs together, such as one part of a form. */
 export function Panel({ title, className = '', children }: Props) {
   return (
     <section
-      className={`min-w-0 rounded-[10px] border border-line bg-white p-4 md:p-6 ${className}`}
+      className={`min-w-0 rounded-lg border border-line bg-surface p-4 md:p-5 ${className}`}
     >
-      {title && <h2 className="mb-4">{title}</h2>}
+      {title && <h2 className="mb-3">{title}</h2>}
       {children}
     </section>
   );

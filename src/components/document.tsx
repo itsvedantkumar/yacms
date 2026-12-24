@@ -5,13 +5,16 @@ import { ageAndSex } from './format';
 /** One column as wide as A5 paper. Everything is black on white, for any printer. */
 export function PaperSheet({ children }: { children: ReactNode }) {
   return (
-    <article className="relative mx-auto w-full max-w-[148mm] border border-line bg-white p-4 text-[14px]/5 text-black md:p-8 print:max-w-[148mm] print:border-0 print:p-0">
+    <article
+      data-paper
+      className="relative mx-auto w-full max-w-paper border border-line bg-surface p-4 text-paper-body text-black md:p-8 print:border-0 print:p-0"
+    >
       {children}
     </article>
   );
 }
 
-/** Who gives this paper: name, address and the numbers the law asks for. */
+/** Who gives this paper, with the numbers the law asks for, and what the paper is. */
 export function SellerHeader({ seller, title }: { seller: Seller; title: string }) {
   const numbers = [
     seller.registrationNo && `Reg. no. ${seller.registrationNo}`,
@@ -19,16 +22,18 @@ export function SellerHeader({ seller, title }: { seller: Seller; title: string 
     seller.drugLicenceNo && `Drug licence no. ${seller.drugLicenceNo}`,
   ].filter((number) => number !== null && number !== '');
   return (
-    <header className="border-b-2 border-black pb-3 text-center">
-      <p className="text-[20px]/7 font-bold">{seller.name}</p>
-      {seller.address && <p className="whitespace-pre-line">{seller.address}</p>}
-      {seller.phone && <p>Phone {seller.phone}</p>}
-      {numbers.map((number) => (
-        <p key={number}>{number}</p>
-      ))}
-      <h1 className="mt-3 text-[16px]/6 font-bold tracking-normal md:text-[16px]/6">
-        {title}
-      </h1>
+    <header className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3 border-b-2 border-black pb-4">
+      <div className="min-w-0 flex-1 basis-60 wrap-break-word">
+        <p className="text-paper-title font-bold">{seller.name}</p>
+        {seller.address && <p className="whitespace-pre-line">{seller.address}</p>}
+        {seller.phone && <p>Phone {seller.phone}</p>}
+        {numbers.map((number) => (
+          <p key={number} className="text-paper-small text-paper-quiet">
+            {number}
+          </p>
+        ))}
+      </div>
+      <h2 className="text-paper-strong font-bold">{title}</h2>
     </header>
   );
 }
@@ -38,12 +43,12 @@ type Fact = { label: string; value: ReactNode };
 /** Pairs such as "Bill no." and its number, in two columns. Empty ones are left out. */
 export function Facts({ facts }: { facts: (Fact | null | false)[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-b border-black py-3">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 py-4">
       {facts.map(
         (fact) =>
           fact && (
             <div key={fact.label} className="min-w-0">
-              <dt className="text-[12px]/4 text-neutral-700">{fact.label}</dt>
+              <dt className="text-paper-small text-paper-quiet">{fact.label}</dt>
               <dd className="font-semibold wrap-break-word">{fact.value}</dd>
             </div>
           )
@@ -62,7 +67,7 @@ export function patientFacts(patient: PatientSummary): Fact[] {
 
 export function PaperFooter({ by, seller }: { by: string; seller: Seller }) {
   return (
-    <footer className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-t border-black pt-3">
+    <footer className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-t border-black pt-3 text-paper-small">
       <p>{by}</p>
       <p className="whitespace-pre-line">{seller.footer}</p>
     </footer>

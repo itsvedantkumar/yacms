@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
-import { Panel } from '@/components/panel';
+import { Page } from '@/components/page';
 import { startWith } from '@/components/patients/start-with';
 import { NewPatientForm } from './new-patient-form';
 
@@ -14,11 +13,12 @@ export default async function NewPatientPage({ searchParams }: Props) {
   await requirePermission('patient.create');
   const { q } = await searchParams;
   return (
-    <div className="mx-auto max-w-[640px]">
-      <PageHeader title="Register patient" />
-      <Panel>
-        <NewPatientForm initial={typeof q === 'string' ? startWith(q.trim()) : {}} />
-      </Panel>
-    </div>
+    <Page
+      title="Register patient"
+      back={{ href: '/patients', label: 'Back to patients' }}
+      width="form"
+    >
+      <NewPatientForm initial={typeof q === 'string' ? startWith(q.trim()) : {}} />
+    </Page>
   );
 }

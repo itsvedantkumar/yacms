@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, TextButton } from '@/components/button';
+import { Button } from '@/components/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { EmptyState } from '@/components/empty-state';
 import { FieldError, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { formatTime } from '@/components/format';
 import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
 import type { Sitting } from '@/services/doctors';
 import { addWeeklySittings, changeSitting, deleteSitting } from '../actions';
@@ -28,31 +30,37 @@ export function SittingsPanel({
   );
   const close = () => setOpen(null);
   return (
-    <Panel title="Weekly sittings">
-      {sittings.length === 0 && open !== 'new' && (
-        <p className="text-quiet">No sittings yet, so nobody can book this doctor.</p>
-      )}
-      <ul className="divide-y divide-line">
-        {sittings.map((sitting) => (
-          <li key={sitting.id} className="py-3 first:pt-0">
-            {open === sitting.id ? (
-              <EditSitting sitting={sitting} onClose={close} />
-            ) : (
-              <SittingLine sitting={sitting} onEdit={() => setOpen(sitting.id)} />
-            )}
-          </li>
-        ))}
-      </ul>
-      {open === 'new' ? (
-        <div className={sittings.length > 0 ? 'border-t border-line pt-4' : ''}>
+    <section className="space-y-3">
+      <div className="flex min-h-control items-center justify-between gap-4">
+        <h2>Weekly sittings</h2>
+        {open !== 'new' && (
+          <Button icon="add" onClick={() => setOpen('new')}>
+            Add sitting
+          </Button>
+        )}
+      </div>
+      {open === 'new' && (
+        <Panel>
           <AddSittings doctorId={doctorId} onClose={close} />
-        </div>
-      ) : (
-        <Button className="mt-3 w-full" onClick={() => setOpen('new')}>
-          Add sitting
-        </Button>
+        </Panel>
       )}
-    </Panel>
+      {sittings.length === 0 && open !== 'new' && (
+        <EmptyState title="No sittings yet">Nobody can book this doctor.</EmptyState>
+      )}
+      {sittings.length > 0 && (
+        <ul className="divide-y divide-line-soft border-y border-line">
+          {sittings.map((sitting) => (
+            <li key={sitting.id} className="py-3">
+              {open === sitting.id ? (
+                <EditSitting sitting={sitting} onClose={close} />
+              ) : (
+                <SittingLine sitting={sitting} onEdit={() => setOpen(sitting.id)} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -64,19 +72,20 @@ function SittingLine({ sitting, onEdit }: { sitting: Row; onEdit: () => void }) 
   const day = dayOf(sitting);
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
+      <div className="grid min-w-0 flex-1 gap-x-4 md:grid-cols-3">
         <p className="font-semibold">{day}</p>
         <p>
           {formatTime(sitting.startTime)} to {formatTime(sitting.endTime)}
         </p>
-        <p className="text-small text-quiet">Up to {sitting.maxPatients} patients</p>
+        <p className="text-quiet">Up to {sitting.maxPatients} patients</p>
       </div>
-      <TextButton
+      <Button
+        variant="quiet"
         onClick={onEdit}
         aria-label={`Change ${day}, ${formatTime(sitting.startTime)}`}
       >
         Change
-      </TextButton>
+      </Button>
     </div>
   );
 }
@@ -159,23 +168,17 @@ function EditSitting({ sitting, onClose }: { sitting: Row; onClose: () => void }
 function DayBoxes({ error }: { error?: string }) {
   return (
     <fieldset aria-invalid={error ? true : undefined} aria-describedby="days-error">
-      <legend className="mb-2 font-semibold">Days</legend>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+      <legend className="mb-1.5 text-small font-medium">Days</legend>
+      <div className="grid grid-cols-chips gap-2">
         {WEEKDAYS.map(({ value, short, long }, i) => (
-          <label
+          <TickBox
             key={value}
-            className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-edge px-2.5 has-checked:border-accent has-checked:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-          >
-            <input
-              type="checkbox"
-              name="weekdays"
-              value={value}
-              aria-label={long}
-              autoFocus={i === 0}
-              className="size-5 shrink-0 accent-accent focus-visible:outline-none"
-            />
-            {short}
-          </label>
+            label={short}
+            name="weekdays"
+            value={value}
+            aria-label={long}
+            autoFocus={i === 0}
+          />
         ))}
       </div>
       <FieldError id="days-error">{error}</FieldError>
@@ -192,7 +195,7 @@ function HourFields({
   errors,
 }: Hours & { errors: Record<string, string> }) {
   return (
-    <div className="grid grid-cols-2 items-start gap-3">
+    <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-3">
       <TextField
         label="From"
         name="startTime"

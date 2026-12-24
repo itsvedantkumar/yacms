@@ -15,10 +15,8 @@ export function SittingList({ doctorName, date, sitting }: Props) {
   return (
     <PaperSheet>
       <header className="border-b-2 border-black pb-3">
-        <h1 className="text-[20px]/7 font-bold tracking-normal md:text-[20px]/7">
-          {doctorName}
-        </h1>
-        <p className="text-[16px]/6 font-semibold tabular-nums">
+        <h2 className="text-paper-title font-bold">{doctorName}</h2>
+        <p className="text-paper-strong font-semibold tabular-nums">
           {formatDay(date)}, {formatTime(sitting.startTime)} to{' '}
           {formatTime(sitting.endTime)}
         </p>
@@ -26,9 +24,9 @@ export function SittingList({ doctorName, date, sitting }: Props) {
           {visits.length} booked. Printed {formatDateTime(new Date())}.
         </p>
       </header>
-      <table className="w-full border-collapse text-[16px]/6">
+      <table className="w-full border-collapse text-paper-strong">
         <thead>
-          <tr className="border-b border-black text-left text-[14px]/5">
+          <tr className="border-b border-black text-left text-paper-body">
             <th className="w-16 py-1.5 font-semibold">Token</th>
             <th className="font-semibold">Patient</th>
             <th className="pl-3 text-right font-semibold">Fee</th>
@@ -38,14 +36,14 @@ export function SittingList({ doctorName, date, sitting }: Props) {
           {visits.map((visit) => (
             <tr
               key={visit.id}
-              className="break-inside-avoid border-b border-neutral-300 align-top"
+              className="break-inside-avoid border-b border-paper-line align-top"
             >
-              <td className="py-2 text-[20px]/6 font-bold tabular-nums">
+              <td className="py-2 text-paper-title font-bold tabular-nums">
                 {visit.tokenNo}
               </td>
               <td className="py-2 wrap-anywhere">
                 {visit.patient.name}
-                <div className="text-[13px]/5 text-neutral-700">
+                <div className="text-paper-body text-paper-quiet">
                   {ageAndSex(visit.patient)}
                 </div>
               </td>

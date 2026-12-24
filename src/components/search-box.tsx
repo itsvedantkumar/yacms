@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { Field } from './field';
+import { Icon } from './icon';
 import { inputClass } from './input-class';
 
 type Props<Item> = {
@@ -93,7 +94,6 @@ export function SearchBox<Item>({
   const current = found?.text === text ? found.items : null;
   const items = Array.isArray(current) ? current : [];
   const isListOpen = isOpen && items.length > 0;
-  const optionId = (index: number) => `${listId}-${index}`;
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
@@ -115,7 +115,9 @@ export function SearchBox<Item>({
           ? items.length - 1
           : (marked + step + items.length) % items.length;
       setMarked(next);
-      document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
+      document
+        .getElementById(optionId(listId, next))
+        ?.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -130,62 +132,98 @@ export function SearchBox<Item>({
       >
         <Field label={label} error={error}>
           {(props) => (
-            <input
-              {...props}
-              type="text"
-              role="combobox"
-              aria-expanded={isListOpen}
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-activedescendant={
-                isListOpen && marked >= 0 ? optionId(marked) : undefined
-              }
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus={autoFocus}
-              maxLength={60}
-              placeholder={placeholder}
-              className={inputClass}
-              value={typed}
-              onChange={(event) => {
-                setTyped(event.target.value);
-                setIsOpen(true);
-                setMarked(-1);
-                onType?.(event.target.value);
-              }}
-              onFocus={() => setIsOpen(true)}
-              onKeyDown={onKeyDown}
-            />
+            <span className="relative block">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-quiet">
+                <Icon name="search" />
+              </span>
+              <input
+                {...props}
+                type="text"
+                role="combobox"
+                aria-expanded={isListOpen}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  isListOpen && marked >= 0 ? optionId(listId, marked) : undefined
+                }
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus={autoFocus}
+                maxLength={60}
+                placeholder={placeholder}
+                className={`${inputClass} pl-10`}
+                value={typed}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  setIsOpen(true);
+                  setMarked(-1);
+                  onType?.(event.target.value);
+                }}
+                onFocus={() => setIsOpen(true)}
+                onKeyDown={onKeyDown}
+              />
+            </span>
           )}
         </Field>
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label={label}
-          hidden={!isListOpen}
-          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-edge bg-white py-1 shadow-lg"
-        >
-          {items.map((item, i) => (
-            <li
-              key={itemKey(item)}
-              id={optionId(i)}
-              role="option"
-              aria-selected={i === marked}
-              className="cursor-pointer px-3.5 py-2 hover:bg-tint aria-selected:bg-tint"
-              // Keeps the focus in the box, so that the list is still there for the click.
-              onPointerDown={(event) => event.preventDefault()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onPick(item)}
-            >
-              {renderItem(item)}
-            </li>
-          ))}
-        </ul>
+        <div hidden={!isListOpen} className="absolute inset-x-0 top-full z-20 mt-1">
+          <SearchResults
+            {...{ label, items, marked, itemKey, renderItem, onPick }}
+            id={listId}
+          />
+        </div>
       </div>
       {/* Always one line tall: a button below that moved would miss the click. */}
-      <p role="status" className="mt-1 min-h-[22px] text-small text-quiet">
+      <p role="status" className="mt-1 min-h-4.5 text-small text-quiet">
         {current === 'failed' ? FAILED : current?.length === 0 ? emptyText : null}
       </p>
     </div>
+  );
+}
+
+const optionId = (listId: string, index: number) => `${listId}-${index}`;
+
+type ResultsProps<Item> = Pick<
+  Props<Item>,
+  'label' | 'itemKey' | 'renderItem' | 'onPick'
+> & {
+  id: string;
+  items: Item[];
+  /** The one that Enter picks; -1 is none. */
+  marked: number;
+};
+
+/** The open list. */
+export function SearchResults<Item>({
+  id,
+  label,
+  items,
+  marked,
+  itemKey,
+  renderItem,
+  onPick,
+}: ResultsProps<Item>) {
+  return (
+    <ul
+      id={id}
+      role="listbox"
+      aria-label={label}
+      className="max-h-80 overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-pop"
+    >
+      {items.map((item, i) => (
+        <li
+          key={itemKey(item)}
+          id={optionId(id, i)}
+          role="option"
+          aria-selected={i === marked}
+          className="cursor-pointer px-3 py-2 hover:bg-tint aria-selected:bg-tint"
+          // Keeps the focus in the box, so that the list is still there for the click.
+          onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onPick(item)}
+        >
+          {renderItem(item)}
+        </li>
+      ))}
+    </ul>
   );
 }

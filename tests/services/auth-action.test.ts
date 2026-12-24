@@ -65,7 +65,7 @@ test('bad input gives one plain message per field', async () => {
   const state = await throwing(null)(IDLE, form({ name: '', age: '200' }));
   expect(state).toEqual({
     ok: false,
-    message: 'Please check the marked fields.',
+    message: 'Not saved yet. Check the form and save it again.',
     fieldErrors: { name: 'Enter the name.', age: 'Please check this.' },
   });
 });

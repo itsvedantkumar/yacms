@@ -40,9 +40,9 @@ export function InterimBill({
           { label: 'Days admitted', value: admission.days },
         ]}
       />
-      <table className="mt-1 w-full border-collapse">
+      <table className="w-full border-collapse">
         <thead>
-          <tr className="border-b border-black text-left">
+          <tr className="border-y border-black text-left text-paper-small">
             <th className="py-1.5 font-semibold">Service</th>
             <th className={`font-semibold ${NUMBER}`}>Qty</th>
             <th className={`font-semibold ${NUMBER}`}>Rate</th>
@@ -72,11 +72,11 @@ export function InterimBill({
           ))}
         </tbody>
       </table>
-      <div className="mt-2 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
+      <div className="mt-3 ml-auto grid w-full max-w-64 gap-1 break-inside-avoid">
         {running.roundOffPaise !== 0 && (
           <Line paise={running.roundOffPaise}>Round off</Line>
         )}
-        <Line paise={running.totalPaise} className="text-[17px]/6 font-bold">
+        <Line paise={running.totalPaise} className="text-paper-strong font-bold">
           Total so far
         </Line>
       </div>
@@ -92,7 +92,7 @@ export function InterimBill({
             Total deposits
           </Line>
         )}
-        <Line paise={Math.abs(balancePaise)} className="mt-1 text-[15px]/6 font-bold">
+        <Line paise={Math.abs(balancePaise)} className="mt-1 text-paper-strong font-bold">
           {balancePaise < 0 ? 'Deposit left' : 'Balance due'}
         </Line>
       </div>
@@ -112,10 +112,10 @@ function Item(props: {
   paise: number;
 }) {
   return (
-    <tr className="break-inside-avoid border-b border-neutral-300 align-top">
+    <tr className="break-inside-avoid border-b border-paper-line align-top">
       <td className="py-1.5 wrap-anywhere">
         {props.name}
-        <div className="text-[12px]/4 text-neutral-700">{props.date}</div>
+        <div className="text-paper-small text-paper-quiet">{props.date}</div>
       </td>
       <td className={NUMBER}>{props.qty}</td>
       <td className={NUMBER}>{formatINR(props.ratePaise)}</td>

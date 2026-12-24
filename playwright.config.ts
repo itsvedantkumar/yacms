@@ -20,6 +20,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // One server and one database behind all tests; PGlite answers one query at a time.
   workers: 3,
+  expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL, locale: 'en-IN', trace: 'retain-on-failure' },
   projects: [

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'lab' });
 
@@ -71,6 +71,47 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await expectNoSidewaysScroll(page);
   await expect(row).toContainText('Report ready');
   await expect(row).toContainText('₹850');
+  await row.getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
+});
+
+test('the lab moves between its two lists', async ({ page, openAs }) => {
+  await page.goto('/lab');
+  const tabs = main(page).getByRole('navigation', { name: 'Lab' });
+  await tabs.getByRole('link', { name: 'Lab bills' }).click();
+  await expect(page.getByRole('heading', { name: 'Lab bills', level: 1 })).toBeVisible();
+  await expect(tabs.getByRole('link', { name: 'Lab bills' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  // The header has the button already; the owner's header has another one.
+  await expect(main(page).getByRole('link', { name: 'New lab bill' })).toHaveCount(0);
+  const owner = await openAs('owner');
+  await owner.goto('/lab/bills');
+  await main(owner).getByRole('link', { name: 'New lab bill' }).click();
+  await expect(owner.getByRole('heading', { name: 'New lab bill' })).toBeVisible();
+  await main(owner).getByRole('link', { name: 'Back to Lab' }).click();
+  await expect(owner.getByRole('heading', { name: 'Lab', level: 1 })).toBeVisible();
+
+  // The front desk may only read the bills.
+  const desk = await openAs('front_desk');
+  await desk.goto('/lab/bills');
+  await expect(desk.getByRole('heading', { name: 'Lab bills', level: 1 })).toBeVisible();
+  await expect(desk.getByRole('navigation', { name: 'Lab', exact: true })).toHaveCount(0);
+  await expect(desk.getByRole('link', { name: 'New lab bill' })).toHaveCount(0);
+});
+
+test('what the last click did stays in view below the header', async ({ page }) => {
+  await page.goto('/lab');
+  // Low enough that the list is longer than the screen, however few bills it has.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 260 });
+  const line = page.getByText('The oldest is first.');
+  await expect(line).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 150));
+  await expect(line).toBeInViewport({ ratio: 1 });
+  const header = (await page.getByRole('banner').boundingBox())!;
+  const { y } = (await line.boundingBox())!;
+  expect(Math.round(y)).toBe(Math.round(header.y + header.height));
 });
 
 test('nothing is saved without a patient and a test', async ({ page }) => {

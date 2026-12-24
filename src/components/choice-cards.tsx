@@ -32,7 +32,7 @@ const COLUMNS = {
   1: 'grid',
   2: 'grid grid-cols-2',
   // Each as wide as its word needs: three equal columns would cut off "Female".
-  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-2 sm:grid sm:grid-cols-3',
+  3: 'flex flex-wrap *:flex-auto max-sm:*:gap-1.5 max-sm:*:px-1.5',
 };
 /** With a text at the end, two do not fit next to each other on a phone. */
 const TWO_WITH_END = 'grid sm:grid-cols-2';
@@ -63,7 +63,7 @@ export function ChoiceCards<Value extends string>({
       aria-invalid={error ? true : undefined}
       className="min-w-0"
     >
-      <legend className="mb-2 font-semibold">{legend}</legend>
+      <legend className="mb-1.5 text-small font-medium">{legend}</legend>
       {selectOnPhone && (
         <div className="md:hidden">
           <Select
@@ -86,7 +86,7 @@ export function ChoiceCards<Value extends string>({
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className="group flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-edge bg-white px-3.5 py-2.5 has-checked:border-accent has-checked:bg-tint has-checked:inset-ring has-checked:inset-ring-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-[#eef1f1] has-disabled:text-[#5d6a6f]"
+            className="group flex min-h-control cursor-pointer items-center gap-2.5 rounded-md border border-edge bg-surface px-3 py-2 text-control hover:bg-page has-checked:border-accent has-checked:bg-tint has-checked:font-medium has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:border-line has-disabled:bg-page has-disabled:text-quiet"
           >
             <input
               type="radio"
@@ -99,13 +99,13 @@ export function ChoiceCards<Value extends string>({
                     onChange: () => onChange(choice.value),
                   }
                 : { defaultChecked: defaultValue === choice.value })}
-              className="size-5 shrink-0 appearance-none rounded-full border-2 border-edge bg-white checked:border-6 checked:border-accent focus-visible:outline-none disabled:border-[#b4bdc0] disabled:bg-[#eef1f1]"
+              className="size-5 shrink-0 appearance-none rounded-full border-2 border-edge bg-surface checked:border-6 checked:border-accent focus-visible:outline-none disabled:border-line-strong disabled:bg-page"
             />
             {/* Where both do not fit, the end goes below the label. */}
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
               <span className="min-w-0 wrap-break-word">{choice.label}</span>
               {choice.end && (
-                <span className="text-small text-quiet tabular-nums group-has-checked:text-ink group-has-disabled:font-semibold group-has-disabled:text-inherit">
+                <span className="text-small text-quiet tabular-nums group-has-checked:text-ink group-has-disabled:font-medium">
                   {choice.end}
                 </span>
               )}

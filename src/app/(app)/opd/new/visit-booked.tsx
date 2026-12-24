@@ -2,50 +2,49 @@ import Link from 'next/link';
 import { ShareButtons } from '@/app/(app)/bills/[id]/share-buttons';
 import { LinkButton, linkButtonClass, linkClass } from '@/components/button';
 import { formatDay, formatTime } from '@/components/format';
+import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { PatientLines } from '@/components/patients/patient-hit';
 import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
-import type { Service } from '@/services/catalog';
-import { CollectFeeButton } from '../collect-fee-button';
 import { dayLabel } from '../day-label';
+import { opdHref } from '../opd-href';
 
 /** The token, to tell or hand to the patient, and what comes next. */
 export function VisitBooked({
   visit,
-  services,
   movedFrom,
 }: {
   visit: Visit;
-  services: Service[];
   /** The day it was on before, whose list may hold more patients to call. */
   movedFrom?: string;
 }) {
   const { bill, patient, doctor } = visit;
   return (
-    <div className="mx-auto max-w-lg md:pt-4">
+    <Page title={movedFrom ? 'Visit moved' : 'Visit booked'} width="form">
       <Panel className="space-y-5">
-        <div className="text-center">
-          <h1 className="text-quiet">{movedFrom ? 'Visit moved' : 'Visit booked'}</h1>
-          <p className="my-2 text-[56px]/[64px] font-[650] tabular-nums">
-            Token {visit.tokenNo}
-          </p>
-          <p className="font-semibold">{doctor.name}</p>
-          <p className="tabular-nums">
-            {dayLabel(visit.date, istDate())},{' '}
-            <span className="whitespace-nowrap">{formatTime(visit.startTime)}</span>
-          </p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 tabular-nums">
+          <p className="text-display font-semibold">Token {visit.tokenNo}</p>
+          <div>
+            <p className="font-semibold">{doctor.name}</p>
+            <p>
+              {dayLabel(visit.date, istDate())},{' '}
+              <span className="whitespace-nowrap">{formatTime(visit.startTime)}</span>
+            </p>
+          </div>
         </div>
-        <div className="space-y-3 border-y border-line py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-line py-4">
           <PatientLines patient={patient} />
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-            <span>{formatINR(bill ? bill.totalPaise : visit.feePaise)}</span>
+            <span className="font-semibold">
+              {formatINR(bill ? bill.totalPaise : visit.feePaise)}
+            </span>
             {bill ? (
               <>
                 <BillStatusBadge bill={bill} />
-                <Link href={`/bills/${bill.id}`} className={`text-small ${linkClass}`}>
+                <Link href={`/bills/${bill.id}`} className={linkClass}>
                   {bill.billNo}
                 </Link>
               </>
@@ -54,44 +53,45 @@ export function VisitBooked({
             )}
           </p>
         </div>
-        <div className="grid gap-2">
-          {movedFrom ? (
+        <div className="grid gap-2 sm:grid-cols-3">
+          {movedFrom && (
+            <LinkButton
+              href={opdHref({ date: movedFrom, doctor: doctor.id })}
+              variant="primary"
+              className="sm:col-span-full"
+            >
+              Back to the list of {formatDay(movedFrom)}
+            </LinkButton>
+          )}
+          {bill && (
             <>
-              <LinkButton href={`/opd?date=${movedFrom}`} variant="primary">
-                Back to the list of {formatDay(movedFrom)}
-              </LinkButton>
-              {bill && (
-                <>
-                  <LinkButton href={`/bills/${bill.id}/print`}>Print</LinkButton>
-                  <ShareButtons billId={bill.id} hasPhone={patient.phone !== null} />
-                </>
-              )}
-            </>
-          ) : bill ? (
-            <>
-              <LinkButton href={`/bills/${bill.id}/print`} variant="primary">
+              <LinkButton
+                href={`/bills/${bill.id}/print`}
+                variant={movedFrom ? 'secondary' : 'primary'}
+                icon="print"
+              >
                 Print
               </LinkButton>
-              <LinkButton href="/opd/new">New visit</LinkButton>
               <ShareButtons billId={bill.id} hasPhone={patient.phone !== null} />
             </>
-          ) : (
-            <>
-              <LinkButton href="/opd/new" variant="primary">
-                New visit
-              </LinkButton>
-              <CollectFeeButton visit={visit} services={services} />
-            </>
+          )}
+          {!bill && !movedFrom && (
+            <LinkButton
+              href={opdHref({ date: visit.date, doctor: doctor.id, visit: visit.id })}
+            >
+              Collect fee
+            </LinkButton>
           )}
         </div>
-        {!movedFrom && (
-          <p className="text-center">
-            <Link href={`/opd?date=${visit.date}`} className={linkButtonClass}>
-              See the OPD list
-            </Link>
-          </p>
-        )}
       </Panel>
-    </div>
+      {!movedFrom && (
+        <Link
+          href={opdHref({ date: visit.date, doctor: doctor.id })}
+          className={linkButtonClass}
+        >
+          See the OPD list
+        </Link>
+      )}
+    </Page>
   );
 }

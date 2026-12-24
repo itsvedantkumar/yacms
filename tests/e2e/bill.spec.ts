@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { EXPIRED_TOKEN, expect, expectNoSidewaysScroll, test } from './fixtures';
+import { EXPIRED_TOKEN, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
 
@@ -49,6 +49,30 @@ test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
   await expect(paper).toContainText('Paid by Cash');
   await expect(paper).toContainText('ref. UPI 7781');
   await expectNoSidewaysScroll(page);
+});
+
+test('the first button is the next step of this bill', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  const first = (window: Page) => main(window).locator('[data-button]').first();
+  await page.goto(`/bills/${seeded.partPaid}`);
+  await expect(first(page)).toHaveText('Take payment');
+  await page.goto(`/bills/${seeded.paid}`);
+  await expect(first(page)).toHaveText('Print');
+
+  // Only the owner can give the money back.
+  await page.goto(`/bills/${seeded.refundDue}`);
+  await expect(page.getByText('Only the owner can give the money back.')).toBeVisible();
+  await expect(first(page)).toHaveText('Print');
+  const owner = await openAs('owner');
+  await owner.goto(`/bills/${seeded.refundDue}`);
+  await expect(amountOf(owner, 'Refund due')).toHaveText('₹2,000');
+  await expect(first(owner)).toHaveText('Refund money');
+  await first(owner).click();
+  const dialog = owner.getByRole('dialog', { name: 'Refund money' });
+  await expect(dialog.getByLabel('Amount given back')).toHaveValue('2000');
 });
 
 test('a link to pay opens the payment at once', async ({ page, seeded }) => {
@@ -120,7 +144,8 @@ test('only the paper is printed', async ({ page, seeded }) => {
   await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('article')).toBeVisible();
-  await expect(page.locator('header').first()).toBeHidden();
+  await expect(page.locator('[data-shell="header"]')).toBeHidden();
+  await expect(page.locator('[data-shell="title"]').first()).toBeHidden();
   await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
   await expect(page.getByText('Demo. Do not enter')).toBeHidden();
 });
@@ -134,6 +159,9 @@ test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded 
   const patient = await openAs(null);
   const response = await patient.goto(url);
   expect(response!.headers()['cache-control']).toMatch(/private.*no-store/);
+  await expect(
+    patient.getByRole('heading', { name: 'Receipt from Example Clinic', level: 1 })
+  ).toBeVisible();
   const paper = patient.getByRole('article');
   await expect(paper).toContainText('One Thousand Rupees Only');
   await expect(paper).toContainText('Balance due₹600');

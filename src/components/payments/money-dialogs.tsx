@@ -78,7 +78,7 @@ function PaymentForm({ target, duePaise = 0, onClose }: FormProps) {
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
       {duePaise > 0 && (
-        <p className="flex justify-between text-[19px]/7 font-[650] tabular-nums">
+        <p className="flex justify-between gap-4 text-title font-semibold tabular-nums">
           <span>Balance due</span> <span>{formatINR(duePaise)}</span>
         </p>
       )}
@@ -103,9 +103,12 @@ export function RefundButton({
   label = 'Refund money',
   maxPaise,
   suggestedPaise = maxPaise,
+  variant = 'danger',
   className,
   target,
 }: Props & {
+  /** `primary` where the refund is the next step. */
+  variant?: 'primary' | 'danger';
   /** What was paid on the bill, or what is left of the deposits. */
   maxPaise: number;
   /** What the box starts with, when it is not all of it. */
@@ -116,7 +119,7 @@ export function RefundButton({
   const props = { target, maxPaise, suggestedPaise };
   return (
     <>
-      <Button variant="danger" className={className} onClick={() => setIsOpen(true)}>
+      <Button variant={variant} className={className} onClick={() => setIsOpen(true)}>
         {label}
       </Button>
       {isOpen && (

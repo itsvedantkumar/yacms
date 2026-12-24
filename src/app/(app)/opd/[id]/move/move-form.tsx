@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { LinkButton } from '@/components/button';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
@@ -30,7 +29,7 @@ export function MoveForm({ appointmentId, today, from, doctor }: Props) {
   useRefreshAfterRefusal(form.state);
 
   return (
-    <form onSubmit={form.onSubmit} className="space-y-6">
+    <form onSubmit={form.onSubmit} className="space-y-5">
       <DayAndSitting
         today={today}
         date={date}
@@ -48,12 +47,9 @@ export function MoveForm({ appointmentId, today, from, doctor }: Props) {
         <p className="font-semibold tabular-nums">New token: {sitting.nextToken}</p>
       )}
       <FormError state={form.state} />
-      <div className="grid gap-2 sm:grid-cols-2">
-        <SubmitButton isPending={form.isPending} sticky>
-          Move visit
-        </SubmitButton>
-        <LinkButton href={`/opd?date=${from.date}`}>Go back</LinkButton>
-      </div>
+      <SubmitButton isPending={form.isPending} sticky>
+        Move visit
+      </SubmitButton>
     </form>
   );
 }

@@ -81,7 +81,7 @@ export const collectVisitFee = authedAction(
   z.object({ appointmentId: idSchema, ...feeFields }),
   async ({ db, actor, input: { discount, ...input } }) => {
     await collectFee(db, actor, { ...input, discountPaise: discount });
-    redirect(`/opd/new?booked=${input.appointmentId}`);
+    refresh();
   }
 );
 

@@ -10,6 +10,7 @@ import { Panel } from '@/components/panel';
 import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
@@ -82,79 +83,84 @@ export function LabBillForm({ initialPatient, tests, doctors }: Props) {
   }
 
   const total = formatINR(bill.totalPaise);
-  return (
-    <form
-      onSubmit={form.onSubmit}
-      className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
-    >
-      <Panel className="space-y-6">
-        <PatientPicker
-          value={patient}
-          onChange={changePatient}
-          error={form.errors.patientId}
-          autoFocus={!initialPatient}
-        />
-        <TestPicker
-          tests={tests}
-          chosenIds={chosenIds}
-          onToggle={toggle}
-          error={chosenIds.length === 0 ? form.errors.testIds : undefined}
-          boxRef={testBoxRef}
-          autoFocus={initialPatient !== null}
-        />
-        <ReferrerFields
-          doctors={doctors}
-          value={referrer}
-          onChange={setReferrer}
-          error={form.errors.prescriberName}
-        />
-      </Panel>
-      <Panel title="This bill" className="space-y-5">
-        <ChosenTests tests={chosen} onRemove={toggle} />
-        {chosen.length > 0 && (
-          <>
-            <BillSummary bill={bill} />
-            <DiscountFields
-              value={discount}
-              onChange={setDiscount}
-              error={discountError ?? form.errors.discount}
-              reasonError={form.errors.discountReason}
-            />
-          </>
-        )}
-        {admission.error && (
-          <p role="alert" className="text-small text-danger">
-            Could not check whether this patient is admitted. {admission.error}
-          </p>
-        )}
-        {admission.ipNo !== null && (
-          <div className="space-y-3">
-            <p>This patient is admitted, {admission.ipNo}.</p>
-            <ChoiceCards
-              legend="Payment"
-              choices={PAY_CHOICES}
-              value={payWhen}
-              onChange={setPayWhen}
-            />
-          </div>
-        )}
-        {chosen.length > 0 && !onIpdAccount && (
-          <PaymentFields
-            duePaise={bill.totalPaise}
-            value={payments}
-            onChange={setPayments}
-            errors={form.errors}
+  const payment = (
+    <>
+      <h2>This bill</h2>
+      <ChosenTests tests={chosen} onRemove={toggle} />
+      {chosen.length > 0 && (
+        <>
+          <BillSummary bill={bill} />
+          <DiscountFields
+            value={discount}
+            onChange={setDiscount}
+            error={discountError ?? form.errors.discount}
+            reasonError={form.errors.discountReason}
           />
-        )}
-        <FormError state={form.state} />
-        <SubmitButton isPending={form.isPending} sticky>
-          {chosen.length === 0
-            ? 'Save lab bill'
-            : onIpdAccount
-              ? `Put ${total} on IPD account`
-              : `Save lab bill, ${total}`}
-        </SubmitButton>
-      </Panel>
+        </>
+      )}
+      {admission.error && (
+        <p role="alert" className="text-small text-danger">
+          Could not check whether this patient is admitted. {admission.error}
+        </p>
+      )}
+      {admission.ipNo !== null && (
+        <div className="space-y-3">
+          <p>This patient is admitted, {admission.ipNo}.</p>
+          <ChoiceCards
+            legend="Payment"
+            choices={PAY_CHOICES}
+            value={payWhen}
+            onChange={setPayWhen}
+          />
+        </div>
+      )}
+      {chosen.length > 0 && !onIpdAccount && (
+        <PaymentFields
+          duePaise={bill.totalPaise}
+          value={payments}
+          onChange={setPayments}
+          errors={form.errors}
+        />
+      )}
+      <FormError state={form.state} />
+      <SubmitButton isPending={form.isPending} sticky>
+        {chosen.length === 0
+          ? 'Save lab bill'
+          : onIpdAccount
+            ? `Put ${total} on IPD account`
+            : `Save lab bill, ${total}`}
+      </SubmitButton>
+    </>
+  );
+
+  return (
+    <form onSubmit={form.onSubmit}>
+      <Split mode="stack" pane={payment}>
+        <Panel>
+          <PatientPicker
+            value={patient}
+            onChange={changePatient}
+            error={form.errors.patientId}
+            autoFocus={!initialPatient}
+          />
+        </Panel>
+        <Panel className="space-y-5">
+          <TestPicker
+            tests={tests}
+            chosenIds={chosenIds}
+            onToggle={toggle}
+            error={chosenIds.length === 0 ? form.errors.testIds : undefined}
+            boxRef={testBoxRef}
+            autoFocus={initialPatient !== null}
+          />
+          <ReferrerFields
+            doctors={doctors}
+            value={referrer}
+            onChange={setReferrer}
+            error={form.errors.prescriberName}
+          />
+        </Panel>
+      </Split>
     </form>
   );
 }

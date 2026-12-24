@@ -165,7 +165,7 @@ function Line({ line: { medicine, qty }, error, onQty, onEnter, onRemove }: Line
     onEnter();
   }
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 py-4 @2xl:grid-cols-[minmax(0,1fr)_264px_80px_auto]">
+    <li className="grid grid-cols-wide-auto items-start gap-x-4 gap-y-2 py-4 @2xl:grid-cols-sale-line">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="min-w-0 font-semibold wrap-break-word">{name}</span>
@@ -214,11 +214,11 @@ function Line({ line: { medicine, qty }, error, onQty, onEnter, onRemove }: Line
         )}
         <FieldError id={`qty-error-${id}`}>{problem}</FieldError>
       </div>
-      <div className="py-3 text-right tabular-nums @max-2xl:row-start-2">
+      <div className="flex h-control items-center justify-end tabular-nums @max-2xl:row-start-2">
         {formatINR(parts.reduce((total, part) => total + part.grossPaise, 0))}
       </div>
       <TextButton
-        className="@max-2xl:col-start-2 @max-2xl:row-start-1 @max-2xl:-mt-2.5"
+        className="justify-self-end @max-2xl:col-start-2 @max-2xl:row-start-1 @max-2xl:-mt-2.5"
         aria-label={`Remove ${name}`}
         onClick={onRemove}
       >

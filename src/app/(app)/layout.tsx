@@ -1,26 +1,37 @@
 import type { ReactNode } from 'react';
 import { requireUser } from '@/auth/session';
 import { DemoBanner } from '@/components/demo-banner';
-import { ROLE_LABELS } from '@/components/format';
 import { getDb } from '@/db/client';
 import { getClinicName } from '@/services/clinic-name';
-import { menuLinks } from './nav';
-import { TopBar } from './top-bar';
+import { AppHeader } from './app-header';
+import { AppMenu } from './app-menu';
+import { headerActions, menuItems } from './nav';
 
+/**
+ * The frame of every signed-in screen: menu, demo line and header. The title beside the
+ * header and everything below it come from `Page`, which must be the only thing a page
+ * renders here.
+ */
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   return (
-    <>
-      <DemoBanner />
-      <TopBar
+    <div className="shell">
+      <a
+        href="#content"
+        className="fixed -top-20 left-2 z-30 flex h-control items-center rounded-md bg-surface px-4 font-medium text-accent shadow-pop focus:top-2 print:hidden"
+      >
+        Skip to content
+      </a>
+      <AppMenu
         clinicName={await getClinicName(await getDb())}
-        name={user.name}
-        roleLabel={ROLE_LABELS[user.role]}
-        links={menuLinks(user)}
+        user={{ name: user.name, role: user.role }}
+        items={menuItems(user)}
       />
-      <main className="mx-auto max-w-[1280px] px-4 py-4 md:px-8 md:py-5 print:max-w-none print:p-0">
-        {children}
-      </main>
-    </>
+      <div className="shell-content row-start-1">
+        <DemoBanner />
+      </div>
+      <AppHeader actions={headerActions(user)} />
+      {children}
+    </div>
   );
 }

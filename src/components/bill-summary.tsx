@@ -38,7 +38,7 @@ export function BillSummary({ bill, label = 'Total' }: Props) {
       {parts.map((part) => (
         <Line key={part.label} {...part} />
       ))}
-      <div className="flex justify-between gap-4 text-[19px]/7 font-[650]">
+      <div className="flex justify-between gap-4 text-title font-semibold not-first:mt-1 not-first:border-t not-first:border-line not-first:pt-2">
         <dt>{label}</dt>
         <dd aria-live="polite">{formatINR(bill.totalPaise)}</dd>
       </div>

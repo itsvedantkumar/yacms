@@ -55,18 +55,19 @@ export function StatementDocument({ view, days, by }: Props) {
   );
 }
 
-const HEAD = 'py-1.5 font-semibold';
+const HEAD = 'py-1.5 text-paper-small font-semibold';
 const NUMBER = 'pl-2 text-right whitespace-nowrap tabular-nums md:pl-3';
-const ROW = 'break-inside-avoid border-b border-neutral-300 align-top';
-const DETAIL = 'text-[12px]/4 text-neutral-700';
+const ROW = 'break-inside-avoid border-b border-paper-line align-top';
+const DETAIL = 'text-paper-small text-paper-quiet';
+/** On a phone a number breaks at a slash rather than push the amounts off the paper. */
+const RECORD_NO = 'wide:whitespace-nowrap';
 /** The padding makes it easier to tap and moves nothing. */
-const RECORD =
-  '-my-3 py-3 whitespace-nowrap underline underline-offset-2 print:no-underline';
+const RECORD = `-my-3 py-3 underline underline-offset-2 ${RECORD_NO}`;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-4">
-      <h2 className="text-[15px]/6 font-bold">{title}</h2>
+      <h2 className="text-paper-strong font-bold">{title}</h2>
       {children}
     </section>
   );
@@ -103,7 +104,7 @@ function Bills({ bills }: Pick<Statement, 'bills'>) {
 function BillLine({ bill }: { bill: Bill }) {
   const isCancelled = bill.status === 'cancelled';
   const isOwed = !isCancelled && !bill.onIpdAccount;
-  const struck = isCancelled ? 'text-neutral-700 line-through' : '';
+  const struck = isCancelled ? 'text-paper-quiet line-through' : '';
   return (
     <tr className={ROW}>
       <td className="py-1.5">
@@ -163,7 +164,7 @@ function Payments({ payments }: Pick<Statement, 'payments'>) {
                   {MODE_LABELS[payment.mode]}
                 </div>
               </td>
-              <td className="py-1.5 whitespace-nowrap">
+              <td className={`py-1.5 ${RECORD_NO}`}>
                 {payment.billNo ?? payment.ipNo}
                 {payment.billNo === null && <div className={DETAIL}>Deposit</div>}
               </td>
@@ -188,7 +189,7 @@ function Sums({ lines, result }: { lines: Line[]; result: Line }) {
           <dd className="tabular-nums">{formatINR(paise)}</dd>
         </div>
       ))}
-      <div className="mt-1 flex justify-between gap-4 border-t border-black pt-1.5 text-[17px]/6 font-bold">
+      <div className="mt-1 flex justify-between gap-4 border-t border-black pt-1.5 text-paper-strong font-bold">
         <dt>{result.label}</dt>
         <dd className="tabular-nums">{formatINR(result.paise)}</dd>
       </div>
@@ -229,7 +230,7 @@ function CurrentAdmission({
   admission: NonNullable<Statement['admission']>;
 }) {
   return (
-    <div className="mt-4 break-inside-avoid border border-black px-3 pb-3 [&>section]:mt-2">
+    <div className="mt-4 break-inside-avoid border border-black px-3 pb-3 *:mt-2">
       <Section title={`Now admitted, ${admission.ipNo}`}>
         <p className={DETAIL}>
           Since {formatDateTime(admission.admittedAt)}. Not yet billed, so not in the

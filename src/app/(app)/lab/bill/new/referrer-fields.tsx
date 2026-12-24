@@ -17,7 +17,7 @@ type Props = {
 
 export function ReferrerFields({ doctors, value, onChange, error }: Props) {
   return (
-    <div className="grid gap-5 lg:grid-cols-2 lg:gap-3">
+    <div className="grid gap-x-3 gap-y-5 md:grid-cols-2">
       <SelectField
         label="Referred by"
         optional

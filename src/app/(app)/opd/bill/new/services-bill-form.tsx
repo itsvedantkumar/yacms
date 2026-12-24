@@ -9,11 +9,12 @@ import { Panel } from '@/components/panel';
 import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
 import type { Service } from '@/services/catalog';
 import { makeServicesBill } from '../../actions';
-import { itemLines, NO_ITEMS, NO_LINES_ERROR, toBillLines } from '../../items';
+import { itemLines, NO_ITEMS, toBillLines } from '../../items';
 import { ItemsFields } from '../../items-fields';
 
 type Props = {
@@ -50,67 +51,73 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
   });
   // About the items as a whole: there are none, or the doctor is missing.
   const { lines: linesError, ...errors } = form.errors;
-  // "Please check the marked fields" goes when what was missing is there.
-  const isFixed =
-    (errors.patientId && patient) || (linesError === NO_LINES_ERROR && lines.length > 0);
 
   return (
-    <form
-      onSubmit={form.onSubmit}
-      className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
-    >
-      <Panel className="space-y-6">
-        <PatientPicker
-          value={patient}
-          onChange={setPatient}
-          error={errors.patientId}
-          autoFocus
-        />
-        <ItemsFields
-          services={services}
-          value={items}
-          onChange={setItems}
-          errors={lines.length === 0 ? form.errors : errors}
-        />
-        {needsDoctor && (
-          <SelectField
-            label="Doctor for this service"
-            value={doctorId ?? ''}
-            onChange={(event) => setDoctorId(Number(event.target.value))}
-            error={doctorId === null ? linesError : undefined}
-          >
-            <option value="" disabled>
-              Choose
-            </option>
-            {doctors.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-      </Panel>
-      <Panel className="space-y-5">
-        <BillSummary bill={bill} />
-        <DiscountFields
-          value={discount}
-          onChange={setDiscount}
-          error={error ?? errors.discount}
-          reasonError={errors.discountReason}
-        />
-        {bill.totalPaise > 0 && (
-          <PaymentFields
-            duePaise={bill.totalPaise}
-            value={payments}
-            onChange={setPayments}
-            errors={errors}
+    <form onSubmit={form.onSubmit}>
+      <Split
+        mode="stack"
+        pane={
+          <>
+            <BillSummary bill={bill} />
+            <DiscountFields
+              value={discount}
+              onChange={setDiscount}
+              error={error ?? errors.discount}
+              reasonError={errors.discountReason}
+            />
+            {bill.totalPaise > 0 && (
+              <PaymentFields
+                duePaise={bill.totalPaise}
+                value={payments}
+                onChange={setPayments}
+                errors={errors}
+              />
+            )}
+            <FormError state={form.state} />
+            <SubmitButton isPending={form.isPending} sticky>
+              Make bill
+            </SubmitButton>
+          </>
+        }
+      >
+        <p className="text-quiet">
+          For services only, such as a dressing or an injection. To see a doctor, make a
+          new OPD visit.
+        </p>
+        <Panel>
+          <PatientPicker
+            value={patient}
+            onChange={setPatient}
+            error={errors.patientId}
+            autoFocus
           />
-        )}
-        {!isFixed && <FormError state={form.state} />}
-        <SubmitButton isPending={form.isPending} sticky>
-          Make bill
-        </SubmitButton>
-      </Panel>
+        </Panel>
+        <Panel className="space-y-5">
+          <ItemsFields
+            services={services}
+            value={items}
+            onChange={setItems}
+            errors={lines.length === 0 ? form.errors : errors}
+          />
+          {needsDoctor && (
+            <SelectField
+              label="Doctor for this service"
+              value={doctorId ?? ''}
+              onChange={(event) => setDoctorId(Number(event.target.value))}
+              error={doctorId === null ? linesError : undefined}
+            >
+              <option value="" disabled>
+                Choose
+              </option>
+              {doctors.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        </Panel>
+      </Split>
     </form>
   );
 }

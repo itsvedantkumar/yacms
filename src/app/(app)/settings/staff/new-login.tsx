@@ -19,11 +19,11 @@ export function NewLogin({ username, password, onClose }: Props) {
   }
   return (
     <div className="grid gap-5">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-line bg-page p-4">
+      <dl className="grid grid-cols-auto-wide items-baseline gap-x-4 gap-y-2 rounded-lg border border-line bg-page p-4">
         <dt className="text-quiet">Username</dt>
-        <dd className="font-mono font-semibold wrap-break-word">{username}</dd>
+        <dd className="text-title font-semibold wrap-break-word">{username}</dd>
         <dt className="text-quiet">Password</dt>
-        <dd className="font-mono font-semibold wrap-break-word">{password}</dd>
+        <dd className="text-title font-semibold wrap-break-word">{password}</dd>
       </dl>
       <p>
         Copy it now, it is shown only this once. At the first sign-in a new password must

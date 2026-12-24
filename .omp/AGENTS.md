@@ -9,7 +9,7 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 - `npm run dev`: the app on port 3000. Without `DATABASE_URL` it uses PGlite in `.data/pglite` and migrates it on first use. `next dev`, `next build` and `next start` also read `.env.local`.
 - `npm run check`: typecheck, lint, format check and all Vitest tests. One file: `npx vitest run tests/unit/money.test.ts`.
 - `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (393 px), against `next start` on port 3210 with a fresh, seeded database in `.data/e2e`. Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
-- `SHOTS=1 npx playwright test screens`: a picture of every screen at every width, in `artifacts/screens`. Normal runs leave it out. The list of screens is `tests/e2e/screens.ts`, which the accessibility check uses too: add every new screen there.
+- `SHOTS=1 npx playwright test screens`: a picture of every screen at every width, in `artifacts/screens`. Normal runs leave it out. The list of screens is `tests/e2e/screens.ts`, which the accessibility, frame and size checks use too: add every new screen there.
 - `LIVE_BASE_URL=https://... npx playwright test live-smoke`: the smoke test against a deployed clinic, with the logins in `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`. It registers a patient and makes a bill there, so never run it on a clinic in use.
 - On macOS, clicks in WebKit fail while the screen is locked. Unlock it, or run the tests in Playwright's Linux container.
 - `npm run format`: Prettier.
@@ -36,84 +36,65 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 
 ## Building a screen
 
-Look: [docs/decisions/0002-layout.md](../docs/decisions/0002-layout.md). Reuse `src/components` before writing markup; the bill page (`src/app/(app)/bills/[id]`) is a full example. The layout gives the top bar, the page width, `loading`, `error` and `not-found`.
+Look: [docs/decisions/0004-workbench-design-system.md](../docs/decisions/0004-workbench-design-system.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the header, `loading`, `error` and `not-found`.
 
 ### Page
 
-```tsx
-export const metadata: Metadata = { title: 'New OPD visit' };
+Every signed-in screen returns one `Page` (`src/components/page.tsx`) and nothing around it.
 
-export default async function NewVisitPage({ searchParams }: Props) {
-  const actor = await requirePermission('appointment.manage'); // first line; else "Not allowed"
+```tsx
+export const metadata: Metadata = { title: 'Doctors' };
+
+export default async function DoctorsPage() {
+  const actor = await requirePermission('settings.manage'); // first line; else "Not allowed"
   const doctors = await listDoctors(await getDb(), actor);
   return (
-    <>
-      <PageHeader title="New OPD visit" />
-      <VisitForm doctors={doctors} />
-    </>
+    <Page title="Doctors" actions={<AddDoctorButton />}>
+      <DataTable
+        caption="Doctors"
+        rows={doctors}
+        rowKey={(doctor) => doctor.id}
+        rowHref={(doctor) => `/settings/doctors/${doctor.id}`}
+        columns={[{ header: 'Doctor', cell: (doctor) => doctor.name }]}
+        empty={<EmptyState title="No doctors yet">Add the first doctor.</EmptyState>}
+      />
+    </Page>
   );
 }
 ```
 
-- The permission is the one in `src/app/(app)/nav.ts`; `tests/unit/pages-guarded.test.ts` opens every page as every role.
-- `[id]`: `idParam((await params).id)`, then `await orNotFound(getThing(db, actor, id))` (`src/auth/page-access.ts`).
-- Preselect a patient with `?patient=<id>`: load it, pass `toPatientHit(patient)` to the form.
-- White cards are `Panel`. Columns collapse below `md` (768 px). One primary button per screen.
-- A client file (`'use client'`) exports components and hooks only. A server component that imports a constant or helper from it gets an empty stand-in, without an error.
+| Kind of screen           | Build it with                                                              |
+| ------------------------ | -------------------------------------------------------------------------- |
+| List                     | `Page` with `filters`, a `DataTable`                                       |
+| List with details beside | `<Page flush>`, `<Split mode="sheet" listHref hint pane>`                  |
+| Form                     | `<Page width="form">`                                                      |
+| Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                |
+| Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane            |
+| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet` (`document.tsx`) |
+| Message                  | `MessagePage`                                                              |
 
-### Form
+- Other `Page` props: `subtitle`, `badge`, `tabs`, and `actions` for this screen's own buttons. Without `flush` the blocks get their margin and gap.
+- The permission is the one in `src/app/(app)/nav.ts`. `[id]`: `idParam((await params).id)`, then `await orNotFound(getThing(db, actor, id))` (`src/auth/page-access.ts`). `?patient=<id>`: pass `toPatientHit(patient)` to the form.
+- One primary button per screen. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
 
-```tsx
-'use client';
-const requestId = useRequestId(); // for createBill, discharge, payment, refund, stock in
-const [patient, setPatient] = useState<PatientHit | null>(null);
-const [discount, setDiscount] = useState(NO_DISCOUNT);
-const [payments, setPayments] = useState(ONE_PAYMENT);
-const { bill, error } = previewBill(lines, discount.amount, taxed);
-const form = useForm(saveVisit, {
-  getInput: () => ({
-    requestId,
-    patientId: patient?.id,
-    discount: discount.amount,
-    discountReason: discount.reason,
-    payments: paymentsInput(payments, bill.totalPaise),
-  }),
-});
-<form onSubmit={form.onSubmit}>
-  <PatientPicker value={patient} onChange={setPatient} error={form.errors.patientId} />
-  <BillSummary bill={bill} label="Fee to collect" />
-  <DiscountFields
-    value={discount}
-    onChange={setDiscount}
-    error={error ?? form.errors.discount}
-    reasonError={form.errors.discountReason}
-  />
-  <PaymentFields
-    duePaise={bill.totalPaise}
-    value={payments}
-    onChange={setPayments}
-    errors={form.errors}
-  />
-  <FormError state={form.state} />
-  <SubmitButton isPending={form.isPending} sticky>
-    Book and collect fee
-  </SubmitButton>
-</form>;
-```
+### Sizes and colours
 
-- The action is an `authedAction` in `actions.ts` beside the page. Schema parts are in `src/domain/form-schemas.ts`: `requestIdSchema`, `idSchema`, `rupeesSchema` (required amount, typed rupees to paise), `optionalRupeesSchema` (empty is zero), `z.array(paymentSchema)`, `reasonSchema`. End with `redirect()`, or `refresh()` from `next/cache` to stay on the page.
-- Money boxes are `MoneyInput` and hold text; send the text. `typedPaise` and `moneyText` (`money-text.ts`) convert for live totals.
-- Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (2 to 7 choices; `selectOnPhone` for doctors). Mark what may stay empty with `optional`. No `required` attribute: the server's message is shown next to the field.
-- `SearchBox` finds any record while typing; its route is `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`). Not `GET`: what is typed would end up in the hosting's request log.
-- Patients: `RegisterPatientForm` (asks "Already registered?" by itself) and `PatientFields` with `patientSchema` for editing.
-- `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or, for deposits, `target={{ admissionId }}`. `ConfirmDialog` is for anything that cannot be undone; `withReason` adds the reason.
+The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `style/no-drift` (`eslint-rules/no-drift.mjs`) rejects, in `src/app` and `src/components`, arbitrary values and properties (`w-[13px]`), hex colours, and Tailwind's own colours and text sizes (`text-gray-500`, `text-sm`). When something is missing, add a named token there, or an `@utility`. Icons come from `<Icon name="…" />` only.
 
-### Lists, dates, print
+### Forms, lists, dates
 
-- `DataTable` with `empty={<EmptyState …>}` that says what to do next. Bills show `BillStatusBadge`; other states `StatusBadge`.
-- `DateFilter` puts days in the address; read them with `dayParam(searchParams.date)`. Show days and times with `formatDay`, `formatTime` and `formatDateTime` (`format.ts`), which also has the names of roles, modes and bill types.
-- `SectionLinks` in a section's `layout.tsx` are its tabs.
-- A print page is `<PrintPage back="/ipd/1"><PaperSheet>…</PaperSheet></PrintPage>` with the parts in `document.tsx`. Chrome that must not print has `print:hidden`.
+- `useForm(action, { getInput })`, with `useRequestId()` for `createBill`, discharge, payment, refund and stock in. The action is an `authedAction` in `actions.ts` beside the page; schema parts are in `src/domain/form-schemas.ts`. End with `redirect()`, or `refresh()` from `next/cache`.
+- Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (`selectOnPhone` for doctors), `MoneyInput` (holds text; `typedPaise` and `moneyText` in `money-text.ts`). Mark what may stay empty with `optional`. No `required` attribute. `FormError` and `SubmitButton` (`sticky` on a long page) end a form.
+- Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.
+- `SearchBox` routes are `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`), never `GET`: the text would reach the request log. Patients: `RegisterPatientForm`, and `PatientFields` with `patientSchema` to edit.
+- Lists take `empty={<EmptyState …>}` that says what to do next; `BillStatusBadge` for bills, else `StatusBadge`. `DateFilter` puts days in the address (`dayParam` reads them). Format with `format.ts`. `Tabs` go in `Page tabs`.
+
+### A new route
+
+1. Add it with its permission to `ROUTES` in `nav.ts` (and to `MENU` there only for a new menu line).
+2. Add a screen to `SCREENS` in `tests/e2e/screens.ts`; a page outside `ROUTES` also goes in `OTHER_ROUTES`.
+
+Then `tests/unit/pages-guarded.test.ts` opens it as every role and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
 
 ### End-to-end spec
 

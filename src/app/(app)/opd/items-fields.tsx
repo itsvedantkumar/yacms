@@ -5,6 +5,7 @@ import { TextButton } from '@/components/button';
 import { FieldError, TextField } from '@/components/field';
 import { inputClass } from '@/components/input-class';
 import { MoneyInput } from '@/components/money-input';
+import { TickBox } from '@/components/tick-box';
 import { formatINR } from '@/domain/money';
 import type { Service } from '@/services/catalog';
 import type { ItemsDraft } from './items';
@@ -43,11 +44,11 @@ export function ItemsFields({ services, value, onChange, errors }: Props) {
         aria-describedby={errors.lines ? errorId : undefined}
         className="@container min-w-0"
       >
-        <legend className="mb-2 font-semibold">Services</legend>
+        <legend className="mb-1.5 text-small font-medium">Services</legend>
         {services.length === 0 && (
           <p className="text-quiet">No OPD services on the price list yet.</p>
         )}
-        <ul className="grid gap-2 @xl:grid-cols-2">
+        <ul className="grid gap-2 @lg:grid-cols-2">
           {services.map((service) => (
             <ServiceTick
               key={service.id}
@@ -67,7 +68,7 @@ export function ItemsFields({ services, value, onChange, errors }: Props) {
             key={i}
             role="group"
             aria-label={`Other item ${i + 1}`}
-            className="grid gap-x-3 gap-y-4 sm:grid-cols-[1fr_160px] sm:gap-y-1"
+            className="grid gap-x-3 gap-y-4 sm:grid-cols-wide-narrow sm:gap-y-1"
           >
             <TextField
               label="Other item"
@@ -121,21 +122,15 @@ function ServiceTick({
   const isTicked = qty !== undefined;
   return (
     <li>
-      <div className="flex min-h-12 items-center rounded-lg border border-edge bg-white has-[input:checked]:border-accent has-[input:checked]:bg-tint has-[input:checked]:inset-ring has-[input:checked]:inset-ring-accent">
-        <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
-          <input
-            type="checkbox"
-            checked={isTicked}
-            onChange={(event) => onChange(event.target.checked ? '1' : undefined)}
-            className="size-5 shrink-0 accent-accent focus-visible:outline-none"
-          />
-          <span className="min-w-0 wrap-break-word">{name}</span>
-          <span className="ml-auto text-small whitespace-nowrap text-quiet tabular-nums">
-            {formatINR(pricePaise)}
-          </span>
-        </label>
+      <TickBox
+        label={name}
+        end={formatINR(pricePaise)}
+        checked={isTicked}
+        onChange={(event) => onChange(event.target.checked ? '1' : undefined)}
+      >
         {isTicked && (
-          <span className="flex items-center gap-1.5 pr-1.5 text-quiet">
+          // Over the border of the tick box, which is no taller for it.
+          <span className="-my-px -mr-px flex w-20 shrink-0 items-center gap-1.5 text-quiet">
             <span aria-hidden>×</span>
             <input
               aria-label={`Quantity of ${name}`}
@@ -147,11 +142,11 @@ function ServiceTick({
               value={qty}
               onChange={(event) => onChange(event.target.value)}
               onFocus={(event) => event.target.select()}
-              className={`${inputClass} min-h-10! w-14! px-1! py-1! text-center text-ink tabular-nums`}
+              className={`${inputClass} text-right text-ink tabular-nums`}
             />
           </span>
         )}
-      </div>
+      </TickBox>
       <FieldError id={errorId}>{error}</FieldError>
     </li>
   );

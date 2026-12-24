@@ -1,23 +1,19 @@
-import type { ReactNode } from 'react';
-import { LinkButton } from './button';
+import type { ComponentProps, ReactNode } from 'react';
+import { Page } from './page';
 import { PrintButton } from './print-button';
 
-type Props = {
-  /** Where "Back" goes: the record this paper belongs to. */
-  back: string;
+type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters'> & {
   /** A `PaperSheet`, such as `BillDocument`. */
   children: ReactNode;
 };
 
-/** A print page: buttons that stay off the paper, and the paper. */
-export function PrintPage({ back, children }: Props) {
+/** A print page: the paper, and around it what stays off the paper. */
+export function PrintPage({ children, ...page }: Props) {
   return (
-    <>
-      <div className="mx-auto mb-4 grid max-w-[148mm] grid-cols-2 gap-2 print:hidden">
-        <PrintButton variant="primary" />
-        <LinkButton href={back}>Back</LinkButton>
+    <Page {...page} actions={<PrintButton variant="primary" />} flush>
+      <div className="flex-1 bg-page px-gutter py-5 print:bg-surface print:p-0">
+        {children}
       </div>
-      {children}
-    </>
+    </Page>
   );
 }

@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../button';
 import { FormError } from '../form-error';
+import { Panel } from '../panel';
 import { SubmitButton } from '../submit-button';
 import { useForm } from '../use-form';
 import { registerPatient } from './actions';
@@ -14,7 +15,7 @@ type Props = {
   onDone: (patient: PatientHit) => void;
   /** Already known, such as the name that was searched for. */
   initial?: Partial<PatientDraft>;
-  /** Only the fields needed at the counter. */
+  /** Only the fields needed at the counter, for a dialog. */
   short?: boolean;
   /** Another button next to "Register patient". */
   children?: ReactNode;
@@ -44,11 +45,15 @@ export function RegisterPatientForm({ onDone, initial, short, children }: Props)
     inputs.find((input) => input.type === 'radio' || !input.value)?.focus();
   }, []);
 
+  // A dialog is a card already.
+  const Box = short ? 'div' : Panel;
   return (
     <form ref={ref} onSubmit={form.onSubmit} className="space-y-5">
       {duplicates.length > 0 ? (
         <>
-          <DuplicateList patients={duplicates} onPick={onDone} />
+          <Box>
+            <DuplicateList patients={duplicates} onPick={onDone} />
+          </Box>
           <FormError state={form.state} />
           <div className="grid gap-2 pt-1 sm:grid-cols-2">
             <SubmitButton variant="secondary" isPending={form.isPending}>
@@ -59,15 +64,19 @@ export function RegisterPatientForm({ onDone, initial, short, children }: Props)
         </>
       ) : (
         <>
-          <PatientFields
-            value={draft}
-            onChange={setDraft}
-            errors={form.errors}
-            short={short}
-          />
+          <Box className="space-y-5">
+            <PatientFields
+              value={draft}
+              onChange={setDraft}
+              errors={form.errors}
+              short={short}
+            />
+          </Box>
           <FormError state={form.state} />
-          <div className="grid gap-2 pt-1 sm:grid-cols-2">
-            <SubmitButton isPending={form.isPending}>Register patient</SubmitButton>
+          <div className={children ? 'grid gap-2 pt-1 sm:grid-cols-2' : ''}>
+            <SubmitButton isPending={form.isPending} sticky={!short}>
+              Register patient
+            </SubmitButton>
             {children}
           </div>
         </>
@@ -98,7 +107,7 @@ function DuplicateList({
               type="button"
               autoFocus={i === 0}
               onClick={() => onPick(patient)}
-              className="w-full rounded-lg border border-edge bg-white px-3.5 py-2.5 text-left hover:border-accent hover:bg-tint"
+              className="w-full rounded-md border border-edge bg-surface px-3 py-2.5 text-left hover:border-accent hover:bg-tint"
             >
               <PatientLines patient={patient} />
             </button>

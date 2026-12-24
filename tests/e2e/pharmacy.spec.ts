@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'pharmacy' });
 
@@ -22,8 +22,8 @@ async function addMedicine(page: Page, name: string, batches: Batch[]) {
   }
   await page.getByRole('button', { name: 'Save stock' }).click();
   await expect(page.getByRole('heading', { name: 'Stock saved' })).toBeVisible();
-  await page.getByRole('link', { name }).first().click();
-  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await main(page).getByRole('link', { name }).first().click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 }
 
 const rowOf = (page: Page, name: string) => page.getByRole('group', { name });
@@ -92,13 +92,36 @@ test('stock comes in by pack and is sold by the tablet', async ({ page, unique }
   await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Batch DL-1, Exp 02/2099')).toBeVisible();
   const billNo = (await page.getByRole('heading', { level: 1 }).innerText()).slice(5);
-  await expect(page.getByRole('link', { name: 'New sale' })).toBeVisible();
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link', { name: 'New sale' })).toBeVisible();
 
   await page.goto('/pharmacy/bills');
   await expect(page.getByRole('row', { name: billNo })).toContainText('₹120');
   await page.goto('/pharmacy/medicines');
   await page.getByLabel('Find a medicine').fill(name);
   await expect(page.getByRole('row', { name })).toContainText('130 tablets');
+});
+
+test('a sale needs no mouse', async ({ page, unique }) => {
+  const patient = unique('Tara');
+  await page.goto('/pharmacy/sale/new');
+  await registerPatient(page, patient);
+  await page.goto('/pharmacy/sale/new');
+  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  await expect(patientBox).toBeFocused();
+  await page.keyboard.type(patient);
+  await expect(page.getByRole('option', { name: patient })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(search(page)).toBeFocused();
+  await addLine(page, 'Paracetamol 500', '10');
+  // On through the boxes to the money, where Enter makes the bill.
+  const amount = page.getByLabel('Amount received');
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(amount).toBeFocused({ timeout: 50 });
+  }).toPass({ intervals: [0] });
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /^Bill PH\// })).toBeVisible();
 });
 
 test('the total is right across batches with different prices', async ({
@@ -333,7 +356,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   );
   await mrp.fill('90');
   await page.getByRole('button', { name: 'Save stock' }).click();
-  await page.getByRole('link', { name: first }).click();
+  await main(page).getByRole('link', { name: first }).click();
   await expect(page.getByText('180 tablets in stock')).toBeVisible();
   await expect(page.getByRole('row', { name: 'AM1' })).toContainText(supplier);
 });
@@ -357,7 +380,7 @@ test('a delivery sent again after the answer was lost is added once', async ({
   await page.unroute('**/pharmacy/stock-in');
   await page.getByRole('button', { name: 'Save stock' }).click();
   await expect(page.getByRole('row', { name })).toContainText('30 tablets');
-  await page.getByRole('link', { name }).click();
+  await main(page).getByRole('link', { name }).click();
   await expect(page.getByText('40 tablets in stock')).toBeVisible();
 });
 
@@ -391,6 +414,33 @@ test('the alerts show what runs low and what has expired', async ({ page }) => {
     'page'
   );
   await expectNoSidewaysScroll(page);
+});
+
+test('a medicine shows all of a name that is too long for the title', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Amoxicillin and Potassium Clavulanate 625 Extended Release');
+  await addMedicine(page, name, [{ no: 'LN-1', expiry: '0199', mrp: '50', packs: '1' }]);
+  await expect(main(page).getByRole('paragraph').filter({ hasText: name })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await page.getByRole('link', { name: 'Back to the medicines' }).click();
+  await expect(page.getByRole('heading', { name: 'Medicines', level: 1 })).toBeVisible();
+});
+
+test('everyone who sells has "New sale" once on the pharmacy pages', async ({
+  page,
+  openAs,
+}) => {
+  const owner = await openAs('owner');
+  for (const path of ['/pharmacy', '/pharmacy/bills']) {
+    // The pharmacy has it in the header, the owner has "New visit" there.
+    await page.goto(path);
+    await expect(page.getByRole('link', { name: 'New sale' })).toHaveCount(1);
+    await owner.goto(path);
+    await expect(main(owner).getByRole('link', { name: 'New sale' })).toBeVisible();
+    await expect(owner.getByRole('link', { name: 'New sale' })).toHaveCount(1);
+  }
 });
 
 test('the front desk sees the bills but cannot sell', async ({ openAs }) => {

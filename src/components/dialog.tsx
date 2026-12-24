@@ -2,6 +2,7 @@
 
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { dialogClass } from './dialog-class';
 
 type Props = { title: string; onClose: () => void; children: ReactNode };
 
@@ -29,9 +30,9 @@ export function Dialog({ title, onClose, children }: Props) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-4 text-ink shadow-2xl backdrop:bg-ink/50 md:p-6"
+      className={`${dialogClass} backdrop:bg-ink/50`}
     >
-      <h2 id={titleId} className="mb-4">
+      <h2 id={titleId} className="mb-4 text-title">
         {title}
       </h2>
       {children}

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { LinkButton } from '@/components/button';
 import { FormError } from '@/components/form-error';
+import { Panel } from '@/components/panel';
 import { type PatientDraft, PatientFields } from '@/components/patients/patient-fields';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
@@ -15,12 +15,13 @@ export function EditPatientForm({ patientId, initial }: Props) {
   const form = useForm(savePatient, { getInput: () => ({ ...draft, patientId }) });
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
-      <PatientFields value={draft} onChange={setDraft} errors={form.errors} />
+      <Panel className="space-y-5">
+        <PatientFields value={draft} onChange={setDraft} errors={form.errors} />
+      </Panel>
       <FormError state={form.state} />
-      <div className="grid gap-2 pt-1 sm:grid-cols-2">
-        <SubmitButton isPending={form.isPending}>Save changes</SubmitButton>
-        <LinkButton href={`/patients/${patientId}`}>Go back</LinkButton>
-      </div>
+      <SubmitButton isPending={form.isPending} sticky>
+        Save changes
+      </SubmitButton>
     </form>
   );
 }

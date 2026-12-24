@@ -1,7 +1,11 @@
+import { Page } from '@/components/page';
+
 export default function Loading() {
   return (
-    <p role="status" className="py-16 text-center text-quiet">
-      Loading…
-    </p>
+    <Page title="Loading…">
+      <p role="status" className="text-quiet">
+        One moment.
+      </p>
+    </Page>
   );
 }

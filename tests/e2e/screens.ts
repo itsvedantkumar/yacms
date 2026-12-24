@@ -1,22 +1,37 @@
 import type { Page } from '@playwright/test';
+import type { ROUTES } from '../../src/app/(app)/nav';
 import type { Role } from '../../src/auth/permissions';
 import { istDate } from '../../src/domain/dates';
 
-/** Every screen, for the accessibility check and the pictures. */
+/** Every screen, for the checks that go over all of them and for the pictures. */
 export type Screen = {
   name: string;
   /** `null` is signed out. */
   role: Role | null;
   /** Its address, or how to find one that exists, whatever the database holds. */
   path: string | ((page: Page) => Promise<string>);
+  /** The page this shows. Those in `ROUTES` have the menu and the header. */
+  route: keyof typeof ROUTES | (typeof OTHER_ROUTES)[number];
 };
+
+/** Pages outside the menu; the last is any address that does not exist. */
+export const OTHER_ROUTES = [
+  '/login',
+  '/change-password',
+  '/r/[token]',
+  '/style-guide',
+  '/nothing-here',
+] as const;
 
 const inDays = (days: number) => istDate(new Date(Date.now() + days * 86_400_000));
 
-/** The content comes after the frame of the page. */
-async function openPath(page: Page, path: string) {
+/**
+ * The content comes after the frame of the page, whose title is "Loading…" until then.
+ * For a test that reads or measures at once, and does not first expect something.
+ */
+export async function openPath(page: Page, path: string) {
   await page.goto(path);
-  await page.locator('h1, article').first().waitFor();
+  await page.locator('h1:not(:text-is("Loading…"))').first().waitFor();
 }
 
 /** The first link that looks like this on the first of these screens that has one. */
@@ -24,7 +39,7 @@ async function linkOn(page: Page, pattern: RegExp, ...paths: string[]): Promise<
   for (const path of paths) {
     await openPath(page, path);
     // Not by role, which leaves out a list that is still closed.
-    const links = page.locator('main a[href]');
+    const links = page.locator('a[href]');
     const addresses = await links.evaluateAll((all) =>
       all.map((link) => link.getAttribute('href')!)
     );
@@ -38,82 +53,123 @@ const BILL = /^\/bills\/\d+/;
 const patient = (page: Page) => linkOn(page, /^\/patients\/\d+$/, '/patients');
 const stay = (page: Page) => linkOn(page, /^\/ipd\/\d+$/, '/ipd');
 const withoutQuery = (address: string) => address.split('?')[0]!;
-const dueBill = async (page: Page) => withoutQuery(await linkOn(page, BILL, '/dues'));
-/** Today can still be empty; the seeds have a visit on one of these days. */
-const opdDays = ['/opd', `/opd?date=${inDays(20)}`];
+const duePane = (page: Page) => linkOn(page, /^\/dues\?bill=\d+/, '/dues');
+const dueBill = async (page: Page) =>
+  withoutQuery(await linkOn(page, BILL, await duePane(page)));
+/** The seeds have a visit on this day, with their second doctor. */
+const opdDay = `/opd?date=${inDays(20)}&doctor=2`;
+const visit = (page: Page) => linkOn(page, /^\/opd\?.*visit=\d+/, opdDay);
 
 export const SCREENS: Screen[] = [
-  { name: 'login', role: null, path: '/login' },
-  { name: 'receipt-unknown', role: null, path: '/r/made-up' },
+  { name: 'login', route: '/login', role: null, path: '/login' },
+  { name: 'receipt-unknown', route: '/r/[token]', role: null, path: '/r/made-up' },
+  { name: 'style-guide', route: '/style-guide', role: null, path: '/style-guide' },
 
-  { name: 'home-desk', role: 'front_desk', path: '/' },
-  { name: 'home-pharmacy', role: 'pharmacy', path: '/' },
-  { name: 'home-lab', role: 'lab', path: '/' },
-  { name: 'home-owner', role: 'owner', path: '/' },
-  { name: 'change-password', role: 'lab', path: '/change-password' },
-  { name: 'not-allowed', role: 'lab', path: '/settings/staff' },
-  { name: 'not-found', role: 'lab', path: '/nothing-here' },
+  { name: 'home-desk', route: '/', role: 'front_desk', path: '/' },
+  { name: 'home-pharmacy', route: '/', role: 'pharmacy', path: '/' },
+  { name: 'home-lab', route: '/', role: 'lab', path: '/' },
+  { name: 'home-owner', route: '/', role: 'owner', path: '/' },
+  {
+    name: 'change-password',
+    route: '/change-password',
+    role: 'lab',
+    path: '/change-password',
+  },
+  { name: 'not-allowed', route: '/not-allowed', role: 'lab', path: '/settings/staff' },
+  { name: 'not-found', route: '/nothing-here', role: 'lab', path: '/nothing-here' },
+  { name: 'bill-unknown', route: '/bills/[id]', role: 'lab', path: '/bills/2147483647' },
 
-  { name: 'patients', role: 'front_desk', path: '/patients' },
-  { name: 'patients-none', role: 'front_desk', path: '/patients?q=qqqqqq' },
-  { name: 'patient-new', role: 'front_desk', path: '/patients/new' },
-  { name: 'patient', role: 'front_desk', path: patient },
+  { name: 'patients', route: '/patients', role: 'front_desk', path: '/patients' },
+  {
+    name: 'patients-none',
+    route: '/patients',
+    role: 'front_desk',
+    path: '/patients?q=qqqqqq',
+  },
+  {
+    name: 'patient-new',
+    route: '/patients/new',
+    role: 'front_desk',
+    path: '/patients/new',
+  },
+  { name: 'patient', route: '/patients/[id]', role: 'front_desk', path: patient },
   {
     name: 'patient-edit',
+    route: '/patients/[id]/edit',
     role: 'front_desk',
     path: async (page) => `${await patient(page)}/edit`,
   },
   {
     name: 'statement',
+    route: '/statement/[patientId]',
     role: 'front_desk',
     path: async (page) => (await patient(page)).replace('patients', 'statement'),
   },
 
-  { name: 'opd', role: 'front_desk', path: '/opd' },
-  { name: 'opd-other-day', role: 'front_desk', path: `/opd?date=${inDays(20)}` },
-  { name: 'opd-new', role: 'front_desk', path: '/opd/new' },
+  { name: 'opd', route: '/opd', role: 'front_desk', path: '/opd' },
+  {
+    name: 'opd-other-day',
+    route: '/opd',
+    role: 'front_desk',
+    path: opdDay,
+  },
+  { name: 'opd-visit', route: '/opd', role: 'front_desk', path: visit },
+  { name: 'opd-new', route: '/opd/new', role: 'front_desk', path: '/opd/new' },
   {
     name: 'opd-move',
+    route: '/opd/[id]/move',
     role: 'front_desk',
-    path: (page) => linkOn(page, /^\/opd\/\d+\/move/, ...opdDays),
+    path: async (page) => linkOn(page, /^\/opd\/\d+\/move/, await visit(page)),
   },
   {
     name: 'opd-sitting-print',
+    route: '/opd/sittings/[id]/print',
     role: 'front_desk',
-    path: (page) => linkOn(page, /^\/opd\/sittings\/\d+\/print/, ...opdDays),
+    path: (page) => linkOn(page, /^\/opd\/sittings\/\d+\/print/, opdDay),
   },
-  { name: 'opd-bill-new', role: 'front_desk', path: '/opd/bill/new' },
+  {
+    name: 'opd-bill-new',
+    route: '/opd/bill/new',
+    role: 'front_desk',
+    path: '/opd/bill/new',
+  },
 
-  { name: 'ipd', role: 'front_desk', path: '/ipd' },
-  { name: 'ipd-pharmacy', role: 'pharmacy', path: '/ipd' },
-  { name: 'ipd-new', role: 'front_desk', path: '/ipd/new' },
-  { name: 'stay', role: 'front_desk', path: stay },
+  { name: 'ipd', route: '/ipd', role: 'front_desk', path: '/ipd' },
+  { name: 'ipd-pharmacy', route: '/ipd', role: 'pharmacy', path: '/ipd' },
+  { name: 'ipd-new', route: '/ipd/new', role: 'front_desk', path: '/ipd/new' },
+  { name: 'stay', route: '/ipd/[id]', role: 'front_desk', path: stay },
   {
     name: 'stay-interim',
+    route: '/ipd/[id]/interim',
     role: 'front_desk',
     path: async (page) => `${await stay(page)}/interim`,
   },
   {
     name: 'stay-discharge',
+    route: '/ipd/[id]/discharge',
     role: 'front_desk',
     path: async (page) => `${await stay(page)}/discharge`,
   },
 
-  { name: 'dues', role: 'front_desk', path: '/dues' },
-  { name: 'bill', role: 'front_desk', path: dueBill },
-  { name: 'bill-owner', role: 'owner', path: dueBill },
+  { name: 'dues', route: '/dues', role: 'front_desk', path: '/dues' },
+  { name: 'dues-bill', route: '/dues', role: 'front_desk', path: duePane },
+  { name: 'bill', route: '/bills/[id]', role: 'front_desk', path: dueBill },
+  { name: 'bill-owner', route: '/bills/[id]', role: 'owner', path: dueBill },
   {
     name: 'bill-pharmacy',
+    route: '/bills/[id]',
     role: 'pharmacy',
     path: (page) => linkOn(page, BILL, '/pharmacy/bills'),
   },
   {
     name: 'bill-print',
+    route: '/bills/[id]/print',
     role: 'front_desk',
     path: async (page) => `${await dueBill(page)}/print`,
   },
   {
     name: 'payment-print',
+    route: '/payments/[id]/print',
     role: 'front_desk',
     path: (page) =>
       linkOn(
@@ -124,38 +180,100 @@ export const SCREENS: Screen[] = [
       ),
   },
 
-  { name: 'pharmacy', role: 'pharmacy', path: '/pharmacy' },
-  { name: 'sale-new', role: 'pharmacy', path: '/pharmacy/sale/new' },
-  { name: 'stock-in', role: 'pharmacy', path: '/pharmacy/stock-in' },
-  { name: 'pharmacy-bills', role: 'pharmacy', path: '/pharmacy/bills' },
-  { name: 'medicines', role: 'pharmacy', path: '/pharmacy/medicines' },
+  { name: 'pharmacy', route: '/pharmacy', role: 'pharmacy', path: '/pharmacy' },
+  {
+    name: 'sale-new',
+    route: '/pharmacy/sale/new',
+    role: 'pharmacy',
+    path: '/pharmacy/sale/new',
+  },
+  {
+    name: 'stock-in',
+    route: '/pharmacy/stock-in',
+    role: 'pharmacy',
+    path: '/pharmacy/stock-in',
+  },
+  {
+    name: 'pharmacy-bills',
+    route: '/pharmacy/bills',
+    role: 'pharmacy',
+    path: '/pharmacy/bills',
+  },
+  {
+    name: 'medicines',
+    route: '/pharmacy/medicines',
+    role: 'pharmacy',
+    path: '/pharmacy/medicines',
+  },
   {
     name: 'medicine',
+    route: '/pharmacy/medicines/[id]',
     role: 'pharmacy',
     path: (page) => linkOn(page, /^\/pharmacy\/medicines\/\d+$/, '/pharmacy/medicines'),
   },
-  { name: 'h1-register', role: 'pharmacy', path: '/pharmacy/h1-register' },
+  {
+    name: 'h1-register',
+    route: '/pharmacy/h1-register',
+    role: 'pharmacy',
+    path: '/pharmacy/h1-register',
+  },
 
-  { name: 'lab', role: 'lab', path: '/lab' },
-  { name: 'lab-bill-new', role: 'lab', path: '/lab/bill/new' },
-  { name: 'lab-bills', role: 'lab', path: '/lab/bills' },
+  { name: 'lab', route: '/lab', role: 'lab', path: '/lab' },
+  { name: 'lab-bill-new', route: '/lab/bill/new', role: 'lab', path: '/lab/bill/new' },
+  { name: 'lab-bills', route: '/lab/bills', role: 'lab', path: '/lab/bills' },
 
-  { name: 'reports', role: 'owner', path: '/reports' },
-  { name: 'day-end', role: 'owner', path: '/reports/day-end' },
-  { name: 'day-end-none', role: 'owner', path: '/reports/day-end?date=2026-01-15' },
-  { name: 'day-end-own', role: 'front_desk', path: '/reports/day-end' },
-  { name: 'doctors-report', role: 'owner', path: '/reports/doctors' },
-  { name: 'audit', role: 'owner', path: '/reports/audit' },
+  { name: 'reports', route: '/reports', role: 'owner', path: '/reports' },
+  { name: 'day-end', route: '/reports/day-end', role: 'owner', path: '/reports/day-end' },
+  {
+    name: 'day-end-none',
+    route: '/reports/day-end',
+    role: 'owner',
+    path: '/reports/day-end?date=2026-01-15',
+  },
+  {
+    name: 'day-end-own',
+    route: '/reports/day-end',
+    role: 'front_desk',
+    path: '/reports/day-end',
+  },
+  {
+    name: 'doctors-report',
+    route: '/reports/doctors',
+    role: 'owner',
+    path: '/reports/doctors',
+  },
+  { name: 'audit', route: '/reports/audit', role: 'owner', path: '/reports/audit' },
 
-  { name: 'settings-clinic', role: 'owner', path: '/settings/clinic' },
-  { name: 'settings-doctors', role: 'owner', path: '/settings/doctors' },
+  {
+    name: 'settings-clinic',
+    route: '/settings/clinic',
+    role: 'owner',
+    path: '/settings/clinic',
+  },
+  {
+    name: 'settings-doctors',
+    route: '/settings/doctors',
+    role: 'owner',
+    path: '/settings/doctors',
+  },
   {
     name: 'settings-doctor',
+    route: '/settings/doctors/[id]',
     role: 'owner',
     path: (page) => linkOn(page, /^\/settings\/doctors\/\d+$/, '/settings/doctors'),
   },
-  { name: 'settings-services', role: 'owner', path: '/settings/services' },
-  { name: 'settings-staff', role: 'owner', path: '/settings/staff' },
+  {
+    name: 'settings-services',
+    route: '/settings/services',
+    role: 'owner',
+    path: '/settings/services',
+  },
+  {
+    name: 'settings-staff',
+    route: '/settings/staff',
+    role: 'owner',
+    path: '/settings/staff',
+  },
 ];
 
 export async function openScreen(page: Page, { path }: Screen): Promise<void> {

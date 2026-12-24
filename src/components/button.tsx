@@ -1,48 +1,73 @@
 import Link from 'next/link';
 import type { ComponentProps } from 'react';
+import { Icon, type IconName } from './icon';
 
 const VARIANTS = {
   /** The one main action of a screen or dialog. */
   primary:
-    'border-accent bg-accent text-white hover:border-accent-dark hover:bg-accent-dark',
-  secondary: 'border-edge bg-white hover:border-accent hover:text-accent',
+    'border-accent bg-accent text-white not-disabled:hover:border-accent-dark not-disabled:hover:bg-accent-dark',
+  secondary:
+    'border-line-strong bg-surface text-ink not-disabled:hover:border-edge not-disabled:hover:bg-page',
   /** Cancelling, refunding and the like. */
-  danger: 'border-danger bg-white text-danger hover:bg-danger-tint',
+  danger:
+    'border-line-strong bg-surface text-danger not-disabled:hover:border-danger not-disabled:hover:bg-danger-tint',
+  /** Only the words, for actions that repeat down a list. */
+  quiet: 'border-transparent text-accent not-disabled:hover:bg-tint',
 };
 const SHAPE =
-  'inline-flex min-h-12 items-center justify-center rounded-lg border px-5 py-2.5 text-center font-semibold disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex h-control items-center justify-center gap-2 rounded-md border px-3 text-control font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
 
 const LINK_LOOK =
-  'font-semibold text-accent underline decoration-1 underline-offset-[3px]';
-/** The padding makes it tall enough to tap; the margin keeps it from moving anything. */
-export const linkClass = `-my-3 py-3 ${LINK_LOOK}`;
+  'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
+/**
+ * The padding makes it tall enough to tap; the margin keeps it from moving anything.
+ * Both go with keyboard focus, so that the ring stands around the words only.
+ */
+export const linkClass = `-my-3 rounded-sm py-3 focus-visible:my-0 focus-visible:py-0 ${LINK_LOOK}`;
 /** For a button that looks like a link; as tall as a finger needs. */
-export const linkButtonClass = `inline-flex min-h-11 items-center ${LINK_LOOK}`;
+export const linkButtonClass = `inline-flex min-h-control items-center ${LINK_LOOK}`;
 
-type Variant = keyof typeof VARIANTS;
+type Look = {
+  variant?: keyof typeof VARIANTS;
+  /** Before the words. */
+  icon?: IconName;
+};
 
 export function Button({
   variant = 'secondary',
+  icon,
   className = '',
   type = 'button',
+  children,
   ...props
-}: ComponentProps<'button'> & { variant?: Variant }) {
+}: ComponentProps<'button'> & Look) {
   return (
     <button
       type={type}
+      data-button
       className={`${SHAPE} ${VARIANTS[variant]} ${className}`}
       {...props}
-    />
+    >
+      {icon && <Icon name={icon} />}
+      {children}
+    </button>
   );
 }
 
 /** A link that looks like a button. */
 export function LinkButton({
   variant = 'secondary',
+  icon,
   className = '',
+  children,
   ...props
-}: ComponentProps<typeof Link> & { variant?: Variant }) {
-  return <Link className={`${SHAPE} ${VARIANTS[variant]} ${className}`} {...props} />;
+}: ComponentProps<typeof Link> & Look) {
+  return (
+    <Link data-button className={`${SHAPE} ${VARIANTS[variant]} ${className}`} {...props}>
+      {icon && <Icon name={icon} />}
+      {children}
+    </Link>
+  );
 }
 
 /** A small action next to something, such as "Change". */

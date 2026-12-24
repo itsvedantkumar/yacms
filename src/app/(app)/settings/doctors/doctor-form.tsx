@@ -92,29 +92,30 @@ export function DoctorForm({ doctor, onCancel }: Props) {
         />
       </div>
       {/* Last, so that Tab goes from one fact that is needed to the next. */}
-      <div className="grid gap-x-3 gap-y-5 sm:grid-cols-2">
-        <TextField
-          label="Qualification"
-          name="qualification"
-          optional
-          maxLength={100}
-          defaultValue={doctor?.qualification ?? ''}
-          error={errors.qualification}
-        />
-        <TextField
-          label="Registration no."
-          name="registrationNo"
-          optional
-          maxLength={100}
-          defaultValue={doctor?.registrationNo ?? ''}
-          error={errors.registrationNo}
-        />
-      </div>
+      <TextField
+        label="Qualification"
+        name="qualification"
+        optional
+        maxLength={100}
+        defaultValue={doctor?.qualification ?? ''}
+        error={errors.qualification}
+      />
+      <TextField
+        label="Registration no."
+        name="registrationNo"
+        optional
+        maxLength={100}
+        defaultValue={doctor?.registrationNo ?? ''}
+        error={errors.registrationNo}
+      />
       <FormError state={form.state} />
       {doctor ? (
         <>
           <SavedNote isShown={isSaved} />
-          <SubmitButton isPending={form.isPending}>Save details</SubmitButton>
+          {/* The main button is that of an open sitting, beside this form. */}
+          <SubmitButton variant="secondary" isPending={form.isPending}>
+            Save details
+          </SubmitButton>
           <p className="text-small text-quiet">
             A new fee or share counts from the next bill. Earlier bills do not change.
           </p>

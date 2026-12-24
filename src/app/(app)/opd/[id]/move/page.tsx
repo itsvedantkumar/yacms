@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { formatTime } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { PatientLines } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
@@ -23,22 +23,23 @@ export default async function MoveVisitPage({ params }: Props) {
   if (visit.status === 'cancelled') redirect(`/opd?date=${visit.date}`);
   const { doctor, date, startTime, tokenNo, patient, bill } = visit;
   return (
-    <div className="mx-auto max-w-[640px]">
-      <PageHeader
-        title="Move visit"
-        subtitle={
-          bill
-            ? 'The bill moves along. The patient gets a new token.'
-            : 'The patient gets a new token.'
-        }
-      />
-      <Panel className="space-y-6">
+    <Page
+      title="Move visit"
+      back={{ href: `/opd?visit=${appointmentId}`, label: 'Back to OPD' }}
+      width="form"
+    >
+      <Panel className="space-y-5">
         <div>
           <PatientLines patient={patient} />
           <p className="mt-2 tabular-nums">
             Now: {doctor.name}, {dayLabel(date, today)},{' '}
             <span className="whitespace-nowrap">{formatTime(startTime)}</span>,{' '}
             <span className="whitespace-nowrap">token {tokenNo}</span>
+          </p>
+          <p className="text-quiet">
+            {bill
+              ? 'The bill moves along. The patient gets a new token.'
+              : 'The patient gets a new token.'}
           </p>
         </div>
         <MoveForm
@@ -48,6 +49,6 @@ export default async function MoveVisitPage({ params }: Props) {
           doctor={{ name: doctor.name, sittings }}
         />
       </Panel>
-    </div>
+    </Page>
   );
 }

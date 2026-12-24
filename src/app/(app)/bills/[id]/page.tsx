@@ -9,14 +9,18 @@ import { LinkButton, linkClass } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table';
-import { EmptyState } from '@/components/empty-state';
-import { BILL_TYPE_LABELS, formatDateTime, MODE_CHOICES } from '@/components/format';
+import {
+  ageAndSex,
+  BILL_TYPE_LABELS,
+  formatDateTime,
+  MODE_CHOICES,
+} from '@/components/format';
 import { Notice } from '@/components/notice';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
-import { PatientLines } from '@/components/patients/patient-hit';
 import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
 import { PaymentModeCell } from '@/components/payments/payment-mode-cell';
+import { Split } from '@/components/split';
 import { BillStatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
@@ -32,13 +36,15 @@ type Props = {
   searchParams: Promise<{ pay?: string | string[] }>;
 };
 
-/** The next patient. An IPD bill has none: it starts from the admission. */
-const NEXT_JOBS = {
-  opd: { href: '/opd/new', label: 'New OPD visit' },
-  pharmacy: { href: '/pharmacy/sale/new', label: 'New sale' },
-  lab: { href: '/lab/bill/new', label: 'New lab bill' },
-  ipd: null,
-};
+/** Whoever may read a bill may open these. */
+function backLink({ type, admissionId }: BillView['bill']) {
+  return {
+    opd: { href: '/opd', label: 'Back to OPD' },
+    ipd: { href: `/ipd/${admissionId}`, label: 'Back to the stay' },
+    pharmacy: { href: '/pharmacy/bills', label: 'Back to pharmacy bills' },
+    lab: { href: '/lab/bills', label: 'Back to lab bills' },
+  }[type];
+}
 
 export default async function BillPage({ params, searchParams }: Props) {
   const actor = await requireUser();
@@ -46,25 +52,29 @@ export default async function BillPage({ params, searchParams }: Props) {
   const view = await orNotFound(getBill(await getDb(), actor, billId));
   const { bill } = view;
   const { pay } = await searchParams;
-  const next = can(actor, `bill.create.${bill.type}`) ? NEXT_JOBS[bill.type] : null;
   return (
-    <>
-      <PageHeader
-        title={`Bill ${bill.billNo}`}
-        badge={<BillStatusBadge bill={bill} />}
-        subtitle={`${BILL_TYPE_LABELS[bill.type]}, ${formatDateTime(bill.createdAt)}, by ${view.createdByName}`}
+    <Page
+      title={`Bill ${bill.billNo}`}
+      badge={<BillStatusBadge bill={bill} />}
+      subtitle={BILL_TYPE_LABELS[bill.type]}
+      back={backLink(bill)}
+      flush
+    >
+      <Split
+        mode="stack"
+        pane={
+          // A tablet has room for the payments beside the money.
+          <div className="grid items-start gap-5 @3xl/main:grid-cols-2 @5xl/main:grid-cols-1">
+            <Money view={view} actor={actor} isPaying={pay === '1'} />
+            <Payments payments={view.payments} mayCorrect={can(actor, 'money.reverse')} />
+          </div>
+        }
       >
-        {next && <LinkButton href={next.href}>{next.label}</LinkButton>}
-      </PageHeader>
-      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Money view={view} actor={actor} isPaying={pay === '1'} />
-        <div className="grid min-w-0 gap-4 md:gap-5 lg:order-first">
-          <About view={view} />
-          <Items items={view.items} />
-          <Payments payments={view.payments} mayCorrect={can(actor, 'money.reverse')} />
-        </div>
-      </div>
-    </>
+        <BillNotice view={view} mayReverse={can(actor, 'money.reverse')} />
+        <About view={view} />
+        <Items items={view.items} />
+      </Split>
+    </Page>
   );
 }
 
@@ -82,9 +92,10 @@ function Money({
   const isOpen = bill.status === 'issued' && !bill.onIpdAccount;
   const mayReverse = can(actor, 'money.reverse');
   const canPay = isOpen && bill.balancePaise > 0;
+  const mustRefund = isOpen && bill.balancePaise < 0 && mayReverse;
   return (
-    <Panel className="space-y-5">
-      <div className="space-y-3">
+    <div className="space-y-5">
+      <Panel className="space-y-3">
         <BillSummary bill={bill} />
         {isOpen && (
           <div className="grid gap-1 border-t border-line pt-3 tabular-nums">
@@ -92,7 +103,7 @@ function Money({
               <span className="text-quiet">Paid</span>{' '}
               <span>{formatINR(bill.paidPaise)}</span>
             </p>
-            <p className="flex justify-between gap-4 text-[19px]/7 font-[650]">
+            <p className="flex justify-between gap-4 text-title font-semibold">
               <span>{bill.balancePaise < 0 ? 'Refund due' : 'Balance due'}</span>
               <span>{formatINR(Math.abs(bill.balancePaise))}</span>
             </p>
@@ -101,26 +112,41 @@ function Money({
         {bill.discountReason && (
           <p className="text-small text-quiet">Discount reason: {bill.discountReason}</p>
         )}
-      </div>
-      <BillNotice view={view} mayReverse={mayReverse} />
-      <div className="grid gap-2">
+      </Panel>
+      <div className="flex flex-wrap gap-2 *:grow print:hidden">
         {canPay && (
           <TakePaymentButton
             target={{ billId: bill.id }}
             duePaise={bill.balancePaise}
             startsOpen={isPaying}
+            className="basis-full"
           />
         )}
-        <LinkButton
-          href={`/bills/${bill.id}/print`}
-          variant={canPay ? 'secondary' : 'primary'}
-        >
-          Print
-        </LinkButton>
+        {mustRefund && (
+          <RefundButton
+            target={{ billId: bill.id }}
+            maxPaise={bill.paidPaise}
+            suggestedPaise={-bill.balancePaise}
+            variant="primary"
+            className="basis-full"
+          />
+        )}
+        {canPay || mustRefund ? (
+          <LinkButton href={`/bills/${bill.id}/print`}>Print</LinkButton>
+        ) : (
+          <LinkButton
+            href={`/bills/${bill.id}/print`}
+            variant="primary"
+            icon="print"
+            className="basis-full"
+          >
+            Print
+          </LinkButton>
+        )}
         <ShareButtons billId={bill.id} hasPhone={patient.phone !== null} />
       </div>
       {mayReverse && <OwnerButtons bill={bill} />}
-    </Panel>
+    </div>
   );
 }
 
@@ -159,13 +185,9 @@ function OwnerButtons({ bill }: Pick<BillView, 'bill'>) {
   const isFinal = bill.type === 'ipd';
   const willRefund = !isFinal && bill.paidPaise > 0;
   return (
-    <div className="grid gap-2 border-t border-line pt-5">
-      {bill.paidPaise > 0 && (
-        <RefundButton
-          target={{ billId: bill.id }}
-          maxPaise={bill.paidPaise}
-          suggestedPaise={bill.balancePaise < 0 ? -bill.balancePaise : bill.paidPaise}
-        />
+    <div className="flex flex-wrap gap-2 *:grow print:hidden">
+      {bill.paidPaise > 0 && bill.balancePaise >= 0 && (
+        <RefundButton target={{ billId: bill.id }} maxPaise={bill.paidPaise} />
       )}
       <ConfirmDialog
         trigger="Cancel bill"
@@ -198,26 +220,35 @@ const CANCEL_EFFECT = {
 };
 
 function About({ view }: { view: BillView }) {
-  const { patient, tokenNo } = view;
-  const token = tokenNo === null ? null : { label: 'Token', value: tokenNo };
-  const facts = [doctorFact(view), token].filter((fact) => fact !== null);
+  const { bill, patient, tokenNo, ipNo, createdByName } = view;
+  const facts: { label: string; value: string | number }[] = [
+    doctorFact(view),
+    tokenNo !== null && { label: 'Token', value: tokenNo },
+    // On an IPD account the notice above names it.
+    ipNo !== null && !bill.onIpdAccount && { label: 'Admission', value: ipNo },
+    { label: 'Billed on', value: formatDateTime(bill.createdAt) },
+    { label: 'Billed by', value: createdByName },
+  ].filter((fact) => !!fact);
   return (
-    <Panel className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
-      <Link href={`/patients/${patient.id}`} className="group min-w-0">
-        <div className="text-small text-quiet">Patient</div>
-        <div className="group-hover:text-accent group-hover:underline">
-          <PatientLines patient={patient} />
-        </div>
-      </Link>
-      <dl className="flex flex-wrap gap-x-10 gap-y-2">
-        {facts.map(({ label, value }) => (
-          <div key={label}>
-            <dt className="text-small text-quiet">{label}</dt>
-            <dd>{value}</dd>
+    <dl className="flex flex-wrap gap-x-10 gap-y-3">
+      <div className="min-w-0">
+        <dt className="text-small text-quiet">Patient</dt>
+        <dd>
+          <Link href={`/patients/${patient.id}`} className={linkClass}>
+            {patient.name}
+          </Link>
+          <div className="text-small text-quiet tabular-nums">
+            {[patient.uhid, ageAndSex(patient), patient.phone].filter(Boolean).join(', ')}
           </div>
-        ))}
-      </dl>
-    </Panel>
+        </dd>
+      </div>
+      {facts.map(({ label, value }) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-small text-quiet">{label}</dt>
+          <dd className="wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -240,14 +271,26 @@ function Items({ items }: Pick<BillView, 'items'>) {
                   {item.description}
                 </Link>
               )}
-              <div className="text-small font-normal text-quiet">{itemDetail(item)}</div>
+              <div className="text-small font-normal text-quiet">
+                {itemDetail(item)}
+                <div className="tabular-nums wide:hidden">
+                  {item.qty} × {formatINR(item.unitPricePaise)}
+                </div>
+              </div>
             </>
           ),
         },
-        { header: 'Quantity', isNumber: true, cell: (item) => item.qty },
+        // On a phone these two are one line, below the name.
+        {
+          header: 'Quantity',
+          isNumber: true,
+          className: 'phone:hidden',
+          cell: (item) => item.qty,
+        },
         {
           header: 'Rate',
           isNumber: true,
+          className: 'phone:hidden',
           cell: (item) => formatINR(item.unitPricePaise),
         },
         { header: 'Amount', isNumber: true, cell: (item) => formatINR(item.grossPaise) },
@@ -260,34 +303,40 @@ function Payments({
   payments,
   mayCorrect,
 }: Pick<BillView, 'payments'> & { mayCorrect: boolean }) {
+  if (payments.length === 0) return null;
   return (
     <section>
       <h2 className="mb-3">Payments</h2>
       <DataTable
         caption="Payments and refunds on this bill"
+        inset
         rows={payments}
         rowKey={(payment) => payment.id}
-        empty={<EmptyState title="No payments" />}
+        empty={null}
         columns={[
           {
             header: 'Receipt',
-            cell: (payment) => (
-              <Link
-                href={`/payments/${payment.id}/print`}
-                className={`${linkClass} whitespace-nowrap`}
-              >
-                {payment.receiptNo}
-              </Link>
+            cell: ({ id, receiptNo, createdAt, receivedByName }) => (
+              <>
+                <Link
+                  href={`/payments/${id}/print`}
+                  className={`${linkClass} whitespace-nowrap`}
+                >
+                  {receiptNo}
+                </Link>
+                <div className="text-small font-normal text-quiet">
+                  {formatDateTime(createdAt)}
+                  <div>{receivedByName}</div>
+                </div>
+              </>
             ),
           },
-          { header: 'Date', cell: (payment) => formatDateTime(payment.createdAt) },
           {
             header: 'Mode',
             cell: (payment) => (
               <PaymentModeCell payment={payment} mayCorrect={mayCorrect} />
             ),
           },
-          { header: 'Taken by', cell: (payment) => payment.receivedByName },
           {
             header: 'Amount',
             isNumber: true,

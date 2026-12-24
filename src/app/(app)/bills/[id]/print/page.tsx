@@ -15,7 +15,10 @@ export default async function PrintBillPage({ params }: Props) {
   const billId = idParam((await params).id);
   const view = await orNotFound(getBill(await getDb(), actor, billId));
   return (
-    <PrintPage back={`/bills/${billId}`}>
+    <PrintPage
+      title="Print bill"
+      back={{ href: `/bills/${billId}`, label: 'Back to the bill' }}
+    >
       <BillDocument view={view} />
     </PrintPage>
   );

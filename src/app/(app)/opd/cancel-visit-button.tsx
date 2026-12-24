@@ -6,7 +6,6 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Dialog, DialogButtons } from '@/components/dialog';
 import type { Visit } from '@/services/appointments';
 import { cancelVisit } from './actions';
-import { QUIET_BUTTON } from './quiet-button';
 
 export function CancelVisitButton({ visit }: { visit: Visit }) {
   const title = `Cancel token ${visit.tokenNo}, ${visit.patient.name}?`;
@@ -14,7 +13,6 @@ export function CancelVisitButton({ visit }: { visit: Visit }) {
   return (
     <ConfirmDialog
       trigger="Cancel visit"
-      triggerClassName={QUIET_BUTTON}
       title={title}
       confirmLabel="Cancel this visit"
       action={cancelVisit}
@@ -31,7 +29,7 @@ function CancelBillFirst({ title, billId }: { title: string; billId: number }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <Button variant="danger" className={QUIET_BUTTON} onClick={() => setIsOpen(true)}>
+      <Button variant="danger" onClick={() => setIsOpen(true)}>
         Cancel visit
       </Button>
       {isOpen && (

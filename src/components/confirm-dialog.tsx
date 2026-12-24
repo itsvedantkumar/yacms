@@ -12,6 +12,8 @@ import { useForm } from './use-form';
 type Props<Input> = {
   /** The button that opens the dialog. */
   trigger: string;
+  /** `quiet` where it repeats down a list. */
+  triggerVariant?: 'danger' | 'quiet';
   triggerClassName?: string;
   title: string;
   confirmLabel: string;
@@ -31,7 +33,7 @@ export function ConfirmDialog<Input>(props: Props<Input>) {
   return (
     <>
       <Button
-        variant="danger"
+        variant={props.triggerVariant ?? 'danger'}
         className={props.triggerClassName}
         onClick={() => setIsOpen(true)}
       >

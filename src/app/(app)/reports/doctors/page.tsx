@@ -3,7 +3,8 @@ import { requirePermission } from '@/auth/page-access';
 import { DataTable } from '@/components/data-table';
 import { DateFilter } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
+import { PrintButton } from '@/components/print-button';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { doctorWise } from '@/services/reports';
@@ -23,19 +24,27 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
   const addressOf = ({ from, to }: typeof days) =>
     `/reports/doctors?from=${from}&to=${to}`;
   return (
-    <>
-      <PageHeader title="Doctor collection" subtitle={formatDays(days)}>
-        <CsvLink href={`/reports/doctors/csv?from=${days.from}&to=${days.to}`} />
-      </PageHeader>
-      <QuickDays
-        current={addressOf(days)}
-        choices={[
-          { href: addressOf(monthDays('this')), label: 'This month' },
-          { href: addressOf(monthDays('last')), label: 'Last month' },
-        ]}
-      >
-        <DateFilter action="/reports/doctors" {...days} />
-      </QuickDays>
+    <Page
+      title="Doctor collection"
+      subtitle={formatDays(days)}
+      filters={
+        <QuickDays
+          current={addressOf(days)}
+          choices={[
+            { href: addressOf(monthDays('this')), label: 'This month' },
+            { href: addressOf(monthDays('last')), label: 'Last month' },
+          ]}
+        >
+          <DateFilter action="/reports/doctors" {...days} />
+        </QuickDays>
+      }
+      actions={
+        <>
+          <PrintButton />
+          <CsvLink href={`/reports/doctors/csv?from=${days.from}&to=${days.to}`} />
+        </>
+      }
+    >
       <DataTable
         caption="Amount billed and shares by doctor"
         rows={doctors}
@@ -75,10 +84,10 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
           },
         ]}
       />
-      <p className="mt-3 text-small text-quiet">
+      <p className="max-w-form text-small text-quiet">
         Billed is after discount, whether or not it is paid yet. Cancelled bills are left
         out. Each bill keeps the share that was set when it was made.
       </p>
-    </>
+    </Page>
   );
 }

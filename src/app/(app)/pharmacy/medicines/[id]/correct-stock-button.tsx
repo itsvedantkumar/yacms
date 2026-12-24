@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, TextButton } from '@/components/button';
+import { Button } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { Dialog, DialogButtons } from '@/components/dialog';
 import { TextField } from '@/components/field';
@@ -27,14 +27,15 @@ export function CorrectStockButton(props: Props) {
   const { batch, isExpired } = props;
   return (
     <>
-      <TextButton
-        // As high as a finger needs, without making the row higher.
-        className="-my-2.5"
+      <Button
+        variant="quiet"
+        // As high as a finger needs, without making the row higher; the words are in line.
+        className="-mx-3 -my-1.5 phone:-my-2.5"
         aria-label={`Correct stock of batch ${batch.batchNo}`}
         onClick={() => setIsOpen(true)}
       >
         {isExpired && batch.qtyOnHand > 0 ? 'Take out' : 'Correct'}
-      </TextButton>
+      </Button>
       {isOpen && (
         <Dialog title={`Correct stock of batch ${batch.batchNo}`} onClose={close}>
           <CorrectStockForm {...props} onClose={close} />

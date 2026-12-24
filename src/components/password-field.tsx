@@ -21,7 +21,7 @@ export function PasswordField({ label, error, hint, ...input }: Props) {
             maxLength={128}
             autoCapitalize="none"
             spellCheck={false}
-            className={`${inputClass} pr-20`}
+            className={`${inputClass} pr-16`}
             {...input}
             {...props}
             type={isShown ? 'text' : 'password'}
@@ -30,7 +30,7 @@ export function PasswordField({ label, error, hint, ...input }: Props) {
             type="button"
             onClick={() => setIsShown(!isShown)}
             aria-label={`${isShown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute top-0 right-0 h-12 px-4 font-semibold text-accent"
+            className="absolute top-0 right-0 h-control rounded-md px-3 text-control font-medium text-accent"
           >
             {isShown ? 'Hide' : 'Show'}
           </button>

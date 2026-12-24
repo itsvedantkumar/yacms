@@ -26,6 +26,13 @@ async function admit(page: Page, name: string) {
   await expect(page.getByRole('heading', { name })).toBeVisible();
 }
 
+/** The line above the charges of each day, with their sum; the latest day comes first. */
+const daySums = (page: Page) =>
+  page
+    .getByRole('table', { name: 'Charges' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader') });
+
 async function addCharge(page: Page, service: RegExp, qty = '1') {
   const services = page.getByLabel('Service');
   const option = services.locator('option').filter({ hasText: service });
@@ -80,6 +87,7 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   await expect(ambulance.getByText(/^Removed by .+: Came by taxi$/)).toBeVisible();
   await expect(ambulance.getByRole('button', { name: 'Remove' })).toBeHidden();
   await expect(amountOf(page, 'Total so far')).toHaveText('₹3,700');
+  await expect(daySums(page)).toHaveText([/₹3,700$/]);
 
   await takeDeposit(page, '1000');
   await expect(amountOf(page, 'Balance due')).toHaveText('₹2,700');
@@ -146,6 +154,7 @@ test('the charges of yesterday are added again, less what is unticked', async ({
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Added 2 charges, ₹2,000.')).toBeVisible();
   await expect(amountOf(page, 'Total so far')).toHaveText('₹4,600');
+  await expect(daySums(page)).toHaveText([/₹2,000$/, /₹2,600$/]);
 
   // The one that is left is still offered; the others are marked.
   await page.getByRole('button', { name: 'Add yesterday’s charges again' }).click();
@@ -196,6 +205,26 @@ test('the room, doctor and attendant can be corrected until discharge', async ({
   await page.goto(stay);
   await expect(page.getByText('Discharged', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit stay' })).toBeHidden();
+});
+
+test('on a small screen the balance is above the charges and leads to the money', async ({
+  page,
+  unique,
+}) => {
+  await admit(page, unique('Usha'));
+  await addCharge(page, /^Room/, '2');
+  const deposit = page.getByRole('button', { name: 'Take deposit' });
+  const toMoney = page.getByRole('link', { name: 'Balance due ₹3,000' });
+
+  await page.setViewportSize({ width: 393, height: 700 });
+  await expect(deposit).not.toBeInViewport();
+  await toMoney.click();
+  await expect(deposit).toBeInViewport();
+
+  // Beside the charges the money is always in view.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(toMoney).toBeHidden();
+  await expect(deposit).toBeInViewport();
 });
 
 test('what a patient still owes is shown before admitting', async ({ page, seeded }) => {

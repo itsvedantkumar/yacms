@@ -9,12 +9,13 @@ import { Panel } from '@/components/panel';
 import type { PatientHit } from '@/components/patients/patient-hit';
 import { PatientPicker } from '@/components/patients/patient-picker';
 import { ONE_PAYMENT, PaymentFields, paymentsInput } from '@/components/payment-fields';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { sendAction, useForm, useRequestId } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import { splitAcrossBatches } from '@/domain/stock';
 import { typedQuantity } from '../../quantity';
-import { TickBox } from '../../tick-box';
 import { findAdmission, makeSale } from './actions';
 import { type SaleLine, SaleLines } from './sale-lines';
 import {
@@ -90,12 +91,51 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
     if (patientIdRef.current === next.id) setAdmission(data ?? null);
   }
 
+  const payment = (
+    <>
+      <BillSummary bill={bill} />
+      <DiscountFields
+        value={discount}
+        onChange={setDiscount}
+        error={discountError ?? form.errors.discount}
+        reasonError={form.errors.discountReason}
+      />
+      {admission && (
+        <TickBox
+          label="Put on IPD account"
+          hint={[`Admitted, ${admission.ipNo}`, admission.room, 'Paid at discharge']
+            .filter(Boolean)
+            .join('. ')}
+          checked={isOnAccount}
+          onChange={(event) => setIsOnAccount(event.target.checked)}
+        />
+      )}
+      {!isOnAccount && (
+        <PaymentFields
+          duePaise={bill.totalPaise}
+          value={payments}
+          onChange={setPayments}
+          errors={form.errors}
+        />
+      )}
+      {hasChanged && (
+        <Notice>
+          The stock has just changed, and with it the price. Nothing is saved yet. Check
+          the new total and make the bill again.
+        </Notice>
+      )}
+      <FormError state={form.state} />
+      <SubmitButton isPending={form.isPending} sticky>
+        {bill.totalPaise > 0
+          ? `Make bill for ${formatINR(bill.totalPaise)}`
+          : 'Make bill'}
+      </SubmitButton>
+    </>
+  );
+
   return (
-    <form
-      onSubmit={form.onSubmit}
-      className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
-    >
-      <div className="grid min-w-0 gap-4 md:gap-5">
+    <form onSubmit={form.onSubmit}>
+      <Split mode="stack" pane={payment}>
         <Panel>
           <PatientPicker
             value={patient}
@@ -122,46 +162,7 @@ export function SaleForm({ initialPatient, initialAdmission, doctors, taxRules }
             error={form.errors.prescriberName}
           />
         </Panel>
-      </div>
-      <Panel className="space-y-5">
-        <BillSummary bill={bill} />
-        <DiscountFields
-          value={discount}
-          onChange={setDiscount}
-          error={discountError ?? form.errors.discount}
-          reasonError={form.errors.discountReason}
-        />
-        {admission && (
-          <TickBox
-            label="Put on IPD account"
-            hint={[`Admitted, ${admission.ipNo}`, admission.room, 'Paid at discharge']
-              .filter(Boolean)
-              .join('. ')}
-            checked={isOnAccount}
-            onChange={(event) => setIsOnAccount(event.target.checked)}
-          />
-        )}
-        {!isOnAccount && (
-          <PaymentFields
-            duePaise={bill.totalPaise}
-            value={payments}
-            onChange={setPayments}
-            errors={form.errors}
-          />
-        )}
-        {hasChanged && (
-          <Notice>
-            The stock has just changed, and with it the price. Nothing is saved yet. Check
-            the new total and make the bill again.
-          </Notice>
-        )}
-        <FormError state={form.state} />
-        <SubmitButton isPending={form.isPending} sticky>
-          {bill.totalPaise > 0
-            ? `Make bill for ${formatINR(bill.totalPaise)}`
-            : 'Make bill'}
-        </SubmitButton>
-      </Panel>
+      </Split>
     </form>
   );
 }

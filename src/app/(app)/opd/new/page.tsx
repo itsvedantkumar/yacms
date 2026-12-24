@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { dayParam } from '@/components/date-filter';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { followUpWindows, getVisit, openSittings } from '@/services/appointments';
@@ -25,25 +25,18 @@ export default async function NewVisitPage({ searchParams }: Props) {
   const actor = await requirePermission('appointment.manage');
   const { patient, booked, movedFrom } = await searchParams;
   const db = await getDb();
-  const services = await listServices(db, actor, 'opd', { activeOnly: true });
 
   if (booked) {
     const visit = await orNotFound(getVisit(db, actor, idParam(booked)));
     if (visit.status === 'cancelled') redirect(`/opd?date=${visit.date}`);
-    return (
-      <VisitBooked
-        visit={visit}
-        services={services}
-        movedFrom={movedFrom && dayParam(movedFrom)}
-      />
-    );
+    return <VisitBooked visit={visit} movedFrom={movedFrom && dayParam(movedFrom)} />;
   }
 
   const patientId = patient ? idParam(patient) : null;
+  const services = await listServices(db, actor, 'opd', { activeOnly: true });
   const { today, asOf, doctors } = await openSittings(db, actor);
   return (
-    <>
-      <PageHeader title="New OPD visit" />
+    <Page title="New OPD visit" back={{ href: '/opd', label: 'Back to OPD' }} flush>
       <VisitForm
         today={today}
         openedAt={asOf.toISOString()}
@@ -58,6 +51,6 @@ export default async function NewVisitPage({ searchParams }: Props) {
               }
         }
       />
-    </>
+    </Page>
   );
 }

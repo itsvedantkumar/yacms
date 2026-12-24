@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { getDeliveryMedicine, listSuppliers } from '@/services/stock';
 import { StockIn } from './stock-in';
@@ -17,10 +17,12 @@ export default async function StockInPage({ searchParams }: Props) {
     medicine ? orNotFound(getDeliveryMedicine(db, actor, idParam(medicine))) : null,
     listSuppliers(db, actor),
   ]);
+  const back = firstMedicine
+    ? { href: `/pharmacy/medicines/${firstMedicine.id}`, label: 'Back to the medicine' }
+    : { href: '/pharmacy', label: 'Back to Pharmacy' };
   return (
-    <>
-      <PageHeader title="Stock in" subtitle="Enter what a supplier has delivered" />
+    <Page title="Stock in" back={back}>
       <StockIn firstMedicine={firstMedicine} suppliers={suppliers} />
-    </>
+    </Page>
   );
 }

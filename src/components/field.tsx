@@ -1,7 +1,8 @@
 'use client';
 
 import { type ComponentProps, type ReactNode, useId, useRef } from 'react';
-import { inputClass } from './input-class';
+import { Icon } from './icon';
+import { inputClass, textAreaClass } from './input-class';
 import { useEarlyInput } from './use-early-input';
 
 type FieldProps = {
@@ -34,7 +35,7 @@ export function Field({
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean);
   return (
     <div ref={ref} className="min-w-0">
-      <label htmlFor={id} className="mb-2 block font-semibold">
+      <label htmlFor={id} className="mb-1.5 block text-small font-medium">
         {label}
         {optional && <span className="font-normal text-quiet"> (optional)</span>}
       </label>
@@ -93,7 +94,7 @@ export function TextAreaField({
 }: FieldProps & Omit<ComponentProps<'textarea'>, 'id'>) {
   return (
     <Field {...{ label, error, hint, optional }}>
-      {(props) => <textarea rows={3} className={inputClass} {...input} {...props} />}
+      {(props) => <textarea rows={3} className={textAreaClass} {...input} {...props} />}
     </Field>
   );
 }
@@ -115,8 +116,11 @@ export function SelectField({
 
 export function Select(props: ComponentProps<'select'>) {
   return (
-    <span className="relative block after:pointer-events-none after:absolute after:top-1/2 after:right-4 after:-mt-1.5 after:size-2 after:rotate-45 after:border-r-2 after:border-b-2 after:border-quiet">
-      <select className={`${inputClass} appearance-none truncate pr-10`} {...props} />
+    <span className="relative block">
+      <select className={`${inputClass} appearance-none truncate pr-9`} {...props} />
+      <span className="pointer-events-none absolute inset-y-0 right-3 flex rotate-90 items-center text-quiet">
+        <Icon name="chevron" size={16} />
+      </span>
     </span>
   );
 }

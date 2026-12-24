@@ -1,5 +1,7 @@
 # 0002: Layout
 
+Replaced on 2026-12-24 by [0004](0004-workbench-design-system.md).
+
 Decided on 2026-12-23 from three rendered options: **B, top bar and search first**.
 
 - One top bar: Home, "Find a patient" search, and the user's name with Sign out. On the home screen the bar shows the clinic name instead of Home and search.

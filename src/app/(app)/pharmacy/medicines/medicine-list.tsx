@@ -1,50 +1,67 @@
 'use client';
 
-import Link from 'next/link';
-import { useState } from 'react';
-import { linkClass } from '@/components/button';
+import { type ReactNode, useState } from 'react';
+import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { TextField } from '@/components/field';
+import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { countUnits, formatExpiry } from '@/domain/stock';
 import type { MedicineStock } from '@/services/stock';
+import { MedicineButton } from './medicine-button';
 
-/** All medicines, narrowed down while typing. */
-export function MedicineTable({ medicines }: { medicines: MedicineStock[] }) {
+type Props = { medicines: MedicineStock[]; tabs: ReactNode };
+
+/** The page of all medicines, narrowed down while typing. */
+export function MedicineList({ medicines, tabs }: Props) {
   const [typed, setTyped] = useState('');
   const text = typed.trim().toLowerCase();
   const rows = medicines.filter(({ name, manufacturer }) =>
     `${name} ${manufacturer ?? ''}`.toLowerCase().includes(text)
   );
-  if (medicines.length === 0) {
-    return (
-      <EmptyState title="No medicines yet">
-        Enter your first delivery with &ldquo;Stock in&rdquo;.
-      </EmptyState>
-    );
-  }
+  const hasMedicines = medicines.length > 0;
   return (
-    <>
-      <div className="mb-5 max-w-md">
-        <TextField
-          label="Find a medicine"
-          type="search"
-          placeholder="Name or manufacturer"
-          autoFocus
-          maxLength={60}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-        />
-      </div>
+    <Page
+      title="Medicines"
+      tabs={tabs}
+      filters={
+        hasMedicines && (
+          <div className="md:w-search">
+            <TextField
+              label="Find a medicine"
+              type="search"
+              placeholder="Name or manufacturer"
+              autoFocus
+              maxLength={60}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </div>
+        )
+      }
+      actions={
+        <>
+          <MedicineButton />
+          <LinkButton href="/pharmacy/stock-in">Stock in</LinkButton>
+        </>
+      }
+    >
       <DataTable
         caption="Medicines and their stock"
         rows={rows}
         rowKey={(row) => row.id}
+        rowHref={(row) => `/pharmacy/medicines/${row.id}`}
         empty={
-          <EmptyState title="No medicine with this name">
-            Check the spelling, or add it with &ldquo;Add medicine&rdquo;.
-          </EmptyState>
+          hasMedicines ? (
+            <EmptyState title="No medicine with this name">
+              Check the spelling, or add it with &ldquo;Add medicine&rdquo;.
+            </EmptyState>
+          ) : (
+            <EmptyState title="No medicines yet">
+              Enter your first delivery with &ldquo;Stock in&rdquo;.
+            </EmptyState>
+          )
         }
         columns={[
           {
@@ -52,9 +69,7 @@ export function MedicineTable({ medicines }: { medicines: MedicineStock[] }) {
             cell: (row) => (
               <>
                 <span className="flex flex-wrap items-center gap-x-2">
-                  <Link href={`/pharmacy/medicines/${row.id}`} className={linkClass}>
-                    {row.name}
-                  </Link>
+                  {row.name}
                   {!row.isActive && (
                     <StatusBadge tone="quiet">No longer sold</StatusBadge>
                   )}
@@ -76,7 +91,7 @@ export function MedicineTable({ medicines }: { medicines: MedicineStock[] }) {
           },
         ]}
       />
-    </>
+    </Page>
   );
 }
 

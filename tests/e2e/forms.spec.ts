@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, USERS } from './fixtures';
+import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
 
@@ -34,7 +35,7 @@ test('what is typed before the scripts have loaded is kept', async ({ page, uniq
   await expect(page.getByLabel('Age in years')).toHaveValue('52');
   await register.click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-  await expect(page.getByText('52 y, Female')).toBeVisible();
+  await expect(page.getByText(/^[A-Z]+-\d{6}, 52 y, Female$/)).toBeVisible();
 });
 
 test('a list and a search are kept too', async ({ page }) => {
@@ -56,7 +57,7 @@ test('signing in works with the username typed early', async ({ openAs }) => {
   loadScripts();
   await page.getByLabel('Password', { exact: true }).fill(USERS.front_desk.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('navigation', { name: 'Jobs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
 });
 
 test('Enter before the search has answered picks the one result', async ({ page }) => {
@@ -132,7 +133,7 @@ test('the choices of sex are side by side on a small phone', async ({ page }) =>
     const all = await places(within);
     expect(all).toEqual(Array(3).fill({ top: all[0]!.top, isOneLine: true }));
   };
-  await page.goto('/patients/new');
+  await openPath(page, '/patients/new');
   await expectOneRow(page.getByRole('radiogroup', { name: 'Sex' }));
   await page.goto('/ipd/new');
   await page.getByRole('button', { name: 'Register new patient' }).click();

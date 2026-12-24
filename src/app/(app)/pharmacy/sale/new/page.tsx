@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { toPatientHit } from '@/components/patients/patient-hit';
 import { getDb } from '@/db/client';
 import { getOpenAdmission } from '@/services/admissions';
@@ -26,14 +26,13 @@ export default async function NewSalePage({ searchParams }: Props) {
     saleTaxRules(db, actor),
   ]);
   return (
-    <>
-      <PageHeader title="New sale" />
+    <Page title="New sale" back={{ href: '/pharmacy', label: 'Back to Pharmacy' }} flush>
       <SaleForm
         initialPatient={patient && toPatientHit(patient)}
         initialAdmission={admission}
         doctors={doctors.map(({ id, name }) => ({ id, name }))}
         taxRules={taxRules}
       />
-    </>
+    </Page>
   );
 }

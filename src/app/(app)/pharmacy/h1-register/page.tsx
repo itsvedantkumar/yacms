@@ -6,7 +6,7 @@ import { DataTable } from '@/components/data-table';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
-import { PageHeader } from '@/components/page-header';
+import { Page } from '@/components/page';
 import { PrintButton } from '@/components/print-button';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
@@ -25,15 +25,13 @@ export default async function H1RegisterPage({ searchParams }: Props) {
   const to = dayParam(params.to);
   const sales = await h1Register(await getDb(), actor, { fromDate: from, toDate: to });
   return (
-    <>
-      <PharmacyLinks actor={actor} />
-      <PageHeader
-        title="Schedule H1 register"
-        subtitle={`Sales from ${formatDay(from)} to ${formatDay(to)}`}
-      >
-        {sales.length > 0 && <PrintButton />}
-      </PageHeader>
-      <DateFilter action="/pharmacy/h1-register" from={from} to={to} />
+    <Page
+      title="Schedule H1 register"
+      subtitle={`${formatDay(from)} to ${formatDay(to)}`}
+      tabs={<PharmacyLinks actor={actor} />}
+      filters={<DateFilter action="/pharmacy/h1-register" from={from} to={to} />}
+      actions={sales.length > 0 && <PrintButton />}
+    >
       <DataTable
         caption="Schedule H1 medicines sold, oldest first"
         rows={sales}
@@ -85,6 +83,6 @@ export default async function H1RegisterPage({ searchParams }: Props) {
           },
         ]}
       />
-    </>
+    </Page>
   );
 }

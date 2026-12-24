@@ -52,7 +52,10 @@ export function ShareButtons({
       <Button disabled={isPending} onClick={copyLink}>
         Copy link
       </Button>
-      <div role="status" className="text-small text-quiet empty:hidden">
+      <div
+        role="status"
+        className="col-span-full basis-full text-small text-quiet empty:hidden"
+      >
         {shown.url ? (
           <TextField
             label="Link to this receipt"

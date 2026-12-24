@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, test, USERS } from './fixtures';
+import { openPath } from './screens';
 
 /** The row of a `DataTable` that starts with this name. */
 const rowOf = (page: Page, table: string, name: string) =>
@@ -26,7 +27,9 @@ async function openStatement(page: Page, billId: number, days = '') {
   const link = page.locator('main a[href^="/patients/"]');
   const patientId = (await link.getAttribute('href'))!.split('/').pop();
   await page.goto(`/statement/${patientId}${days}`);
-  await expect(page.getByRole('heading', { name: 'Patient Statement' })).toBeVisible();
+  await expect(
+    page.getByRole('article').getByRole('heading', { name: 'Patient Statement' })
+  ).toBeVisible();
 }
 
 test.describe('the owner', () => {
@@ -34,6 +37,12 @@ test.describe('the owner', () => {
 
   test('sees the money of every staff member for a day', async ({ page }) => {
     await page.goto('/reports');
+    const reports = page.getByRole('navigation', { name: 'Reports' }).getByRole('link');
+    await expect(reports).toHaveText([
+      /^Day-end collection/,
+      /^Doctor collection/,
+      /^Audit log/,
+    ]);
     await page.getByRole('link', { name: /^Day-end collection/ }).click();
     await expect(page.getByRole('heading', { name: 'Day-end collection' })).toBeVisible();
     const staff = 'Money taken by each staff member';
@@ -102,6 +111,23 @@ test.describe('the owner', () => {
     await expect(said.first()).toContainText('Reason: Pressed the wrong one');
   });
 
+  test('prints the day end without what is only for the screen', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => document.body.setAttribute('data-printed', '');
+    });
+    await page.goto('/reports/day-end');
+    await page.getByRole('button', { name: 'Print' }).click();
+    await expect(page.locator('body[data-printed]')).toBeVisible();
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('heading', { name: 'Day-end collection' })).toBeVisible();
+    await expect(page.getByText('Total collected')).toBeVisible();
+    await expect(page.getByRole('table', { name: /^All payments/ })).toBeVisible();
+    await expect(page.getByLabel('Date', { exact: true })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Download CSV' })).toBeHidden();
+    await expect(page.getByRole('button')).toHaveCount(0);
+  });
+
   test('sees what each doctor billed and the shares', async ({ page }) => {
     await page.goto('/reports/doctors');
     const row = rowOf(page, 'Amount billed and shares by doctor', 'Dr Test Two');
@@ -123,7 +149,7 @@ test.describe('the owner', () => {
 
   test('reads in the audit log who did what', async ({ page, openAs, seeded }) => {
     const desk = await openAs('front_desk');
-    await desk.goto(`/bills/${seeded.refundDue}`);
+    await openPath(desk, `/bills/${seeded.refundDue}`);
     const title = await desk.getByRole('heading', { level: 1 }).textContent();
     await desk.getByRole('button', { name: 'Copy link' }).click();
     await expect(desk.getByLabel('Link to this receipt')).toBeVisible();

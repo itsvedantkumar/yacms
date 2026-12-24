@@ -29,10 +29,11 @@ export default async function StatementPage({ params, searchParams }: Props) {
   );
   const days = { from: from || istDate(view.patient.createdAt), to: to || istDate() };
   return (
-    <PrintPage back={`/patients/${patientId}`}>
-      <div className="mx-auto max-w-[148mm]">
-        <DateFilter action={`/statement/${patientId}`} {...days} />
-      </div>
+    <PrintPage
+      title="Patient statement"
+      back={{ href: `/patients/${patientId}`, label: 'Back to the patient' }}
+      filters={<DateFilter action={`/statement/${patientId}`} {...days} />}
+    >
       <StatementDocument view={view} days={days} by={actor.name} />
     </PrintPage>
   );

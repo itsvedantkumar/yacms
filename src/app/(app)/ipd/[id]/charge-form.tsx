@@ -19,7 +19,11 @@ type Props = {
 
 const OTHER = 'other';
 /** On a line of its own, or all in one line where that fits. */
-const LONG_FIELD = 'min-w-0 flex-[1_1_100%] @2xl:flex-[1_1_180px]';
+const LONG_FIELD = 'min-w-0 grow basis-full @lg:basis-40';
+/** The service, when another long field comes after it. */
+const FIRST_OF_TWO = 'min-w-0 grow basis-full @2xl:basis-40';
+/** For a number, and for the button beside it. */
+const SHORT_FIELD = 'min-w-0 grow basis-24 @lg:grow-0';
 
 /** One charge after the other: service, quantity, Enter, and the box is ready again. */
 export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) {
@@ -61,8 +65,8 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
 
   return (
     <form onSubmit={form.onSubmit} className="@container space-y-3">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className={LONG_FIELD}>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className={isOther || service?.isDoctorFee ? FIRST_OF_TWO : LONG_FIELD}>
           <SelectField
             ref={serviceRef}
             label="Service"
@@ -112,7 +116,7 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
                 error={form.errors.description}
               />
             </div>
-            <div className="min-w-0 flex-[1_1_120px]">
+            <div className="min-w-0 grow basis-32 @lg:grow-0">
               <MoneyInput
                 label="Amount"
                 value={draft.amount}
@@ -122,7 +126,7 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
             </div>
           </>
         ) : (
-          <div className="min-w-0 flex-[0_1_104px]">
+          <div className={SHORT_FIELD}>
             <TextField
               label="Quantity"
               inputMode="numeric"
@@ -137,7 +141,7 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
           </div>
         )}
         {/* As far down as the label of the boxes next to it. */}
-        <div className="flex-[1_1_96px] pt-8">
+        <div className={`${SHORT_FIELD} pt-6`}>
           <SubmitButton isPending={form.isPending} pendingLabel="Adding…">
             Add
           </SubmitButton>
@@ -145,7 +149,7 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
       </div>
       <FormError state={form.state} />
       {/* Always a line tall, so that nothing below it moves. */}
-      <p role="status" className="min-h-[22px] text-small text-quiet tabular-nums">
+      <p role="status" className="min-h-4.5 text-small text-quiet tabular-nums">
         {service && Number(draft.qty) > 1
           ? `${draft.qty} × ${formatINR(service.pricePaise)} = ${formatINR(Number(draft.qty) * service.pricePaise)}`
           : !draft.service && form.state.ok && form.state.message}

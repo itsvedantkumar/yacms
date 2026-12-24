@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Not allowed' };
 export default async function NotAllowedPage() {
   await requireUser();
   return (
-    <MessagePage title="Not allowed" hasHomeLink>
+    <MessagePage title="Not allowed">
       Your login does not open this page. If you need it, ask the owner.
     </MessagePage>
   );
