@@ -212,11 +212,29 @@ export async function setRole(
     if (role !== 'owner') await assertNotLastOwner(tx, userId);
     const isKept = input.doctorId === undefined && role === 'owner';
     const doctorId = isKept ? user.doctorId : await doctorOf(tx, role, input.doctorId);
-    await refuseTakenDoctor(
-      tx.update(users).set({ role, doctorId }).where(eq(users.id, userId))
-    );
+    await changeWork(tx, userId, { role, doctorId });
     await logAudit(tx, actor, 'user.set_role', 'user', userId, { role, doctorId });
   });
+}
+
+/** Not of a login without access: from a page that was left open it would take a doctor. */
+async function changeWork(
+  tx: Db,
+  userId: number,
+  work: { role?: Role; doctorId: number | null }
+): Promise<void> {
+  const changed = await refuseTakenDoctor(
+    tx
+      .update(users)
+      .set(work)
+      .where(and(eq(users.id, userId), eq(users.isActive, true)))
+      .returning({ id: users.id })
+  );
+  if (changed.length === 0) {
+    throw new ConflictError(
+      'This person has no access any more. Give access back first, then change this.'
+    );
+  }
 }
 
 /** Whom this login signs for: a doctor always has one, an owner may have nobody. */
@@ -237,9 +255,7 @@ export async function setUserDoctor(
       );
     }
     const doctorId = await doctorOf(tx, role, input.doctorId);
-    await refuseTakenDoctor(
-      tx.update(users).set({ doctorId }).where(eq(users.id, userId))
-    );
+    await changeWork(tx, userId, { doctorId });
     await logAudit(tx, actor, 'user.set_doctor', 'user', userId, { doctorId });
   });
 }

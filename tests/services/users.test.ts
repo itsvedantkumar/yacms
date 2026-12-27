@@ -233,6 +233,25 @@ describe('a login for a doctor', () => {
     expect(await getUser(second)).toMatchObject({ doctorId });
   });
 
+  test('without access gets no doctor and no other role from a page left open', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const userId = await createUser(db, owner, { ...login, doctorId });
+    await setActive(db, owner, { userId, isActive: false });
+    const refused = { name: 'ConflictError' };
+    await expect(setUserDoctor(db, owner, { userId, doctorId })).rejects.toMatchObject(
+      refused
+    );
+    await expect(
+      setRole(db, owner, { userId, role: 'doctor', doctorId })
+    ).rejects.toMatchObject(refused);
+    await expect(
+      setRole(db, owner, { userId, role: 'front_desk' })
+    ).rejects.toMatchObject(refused);
+    expect(await getUser(userId)).toMatchObject({
+      ...{ isActive: false, role: 'doctor', doctorId: null },
+    });
+  });
+
   test.each(['front_desk', 'pharmacy', 'lab'] as const)(
     'one for the %s signs for no doctor',
     async (role) => {
