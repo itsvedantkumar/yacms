@@ -17,6 +17,8 @@ import { istDate } from '@/domain/dates';
 import { DEMO_STAFF } from '@/domain/demo';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import type { SummaryContent } from '@/domain/summary';
+import { updateStay } from '@/services/admissions';
+import { updatePatient } from '@/services/patients';
 import {
   getSummary,
   reopenSummary,
@@ -339,6 +341,85 @@ test('the signature stays as it was when the list of doctors changes', async () 
     .where(eq(doctors.id, doctor.doctorId!));
   expect((await read(doctor)).signature).toMatchObject({
     ...{ name: 'Dr Asha', qualification: 'MBBS', registrationNo: 'MMC 1' },
+  });
+});
+
+/** Another name, sex and age for the patient, and another doctor for the stay. */
+async function changeStay(name: string) {
+  const { patient } = await read(desk);
+  await updatePatient(db, desk, {
+    ...{ patientId: patient.id, name, sex: 'male', birth: { dob: '2001-02-03' } },
+  });
+  await updateStay(db, desk, { admissionId, doctorId: otherDoctor.doctorId! });
+}
+const CHANGED_STAY = {
+  patient: { name: 'Ravi Corrected', sex: 'male', dob: '2001-02-03' },
+  doctor: { name: 'Dr Other', qualification: 'MBBS' },
+};
+
+test('a signed version keeps the patient, the doctor and the clinic it was signed with', async () => {
+  admissionId = await makeStay({ status: 'admitted', dischargedAt: null });
+  await updateSettings(db, { clinicName: 'Old Clinic' });
+  await save(desk, null);
+  await sign(doctor, 1);
+  const paperOf = async (version?: number) => {
+    const { patient, doctor, seller } = await read(desk, version);
+    return { patient, doctor, seller };
+  };
+  const old = await paperOf();
+  expect(old).toMatchObject({
+    ...{ patient: { sex: 'female', dob: '1990-01-01' }, seller: { name: 'Old Clinic' } },
+    doctor: { name: 'Dr Asha', qualification: 'MBBS' },
+  });
+
+  await changeStay('Ravi Corrected');
+  await updateSettings(db, { clinicName: 'Test Clinic' });
+  expect(await paperOf()).toEqual(old);
+
+  // A draft says what holds now, and so does the correction once it is signed.
+  const now = { ...CHANGED_STAY, seller: { name: 'Test Clinic' } };
+  await reopenSummary(db, signingOwner, { admissionId });
+  const { revision } = await read(desk);
+  expect(await paperOf()).toMatchObject(now);
+  expect(await paperOf(1)).toEqual(old);
+  await sign(signingOwner, revision);
+  expect(await paperOf()).toMatchObject(now);
+  expect(await paperOf(1)).toEqual(old);
+});
+
+test('a draft always shows the patient and the doctor as they are now', async () => {
+  admissionId = await makeStay({ status: 'admitted', dischargedAt: null });
+  await save(desk, null);
+  await changeStay('Ravi Corrected');
+  expect(await read(desk)).toMatchObject(CHANGED_STAY);
+  await save(desk, 1);
+  await changeStay('Ravi Again');
+  expect((await read(desk)).patient.name).toBe('Ravi Again');
+});
+
+test('what was changed while the password was checked is on the paper', async () => {
+  admissionId = await makeStay({ status: 'admitted', dischargedAt: null });
+  await save(desk, null);
+  duringPasswordCheck(() => changeStay('Ravi Corrected'));
+  await sign(signingOwner, 1);
+  await changeStay('Ravi Again');
+  expect(await read(desk)).toMatchObject(CHANGED_STAY);
+});
+
+test('a version signed before these were kept shows them as they are now', async () => {
+  admissionId = await makeStay({ status: 'admitted', dischargedAt: null });
+  await sign(doctor, null);
+  await db
+    .update(dischargeSummaries)
+    .set({
+      ...{ patientName: null, patientSex: null, patientDob: null, seller: null },
+      ...{ doctorName: null, doctorQualification: null },
+    })
+    .where(eq(dischargeSummaries.admissionId, admissionId));
+  await changeStay('Ravi Corrected');
+  expect(await read(desk)).toMatchObject({
+    ...{ ...CHANGED_STAY, seller: { name: 'Test Clinic' } },
+    signature: { name: 'Dr Asha' },
   });
 });
 

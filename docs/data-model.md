@@ -23,7 +23,7 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `stock_movements`     | Every change in stock: received, sold, returned by cancellation, corrected                                                                                            |
 | `admissions`          | An IPD stay: patient, doctor, room, attendant, admitted or discharged, final bill                                                                                     |
 | `admission_charges`   | Charges added during a stay; a removed charge stays, with who and why                                                                                                 |
-| `discharge_summaries` | A stay's summary, one row per version: its text, vitals and medicines, and who signed, as printed                                                                     |
+| `discharge_summaries` | A stay's summary, one row per version: its text, vitals and medicines, who signed, and the patient, doctor and clinic as they were then                               |
 | `bills`               | One bill: number, type, patient, totals, amount paid, issued or cancelled                                                                                             |
 | `bill_items`          | Bill lines, with price, discount, tax, batch and doctor share as they were then                                                                                       |
 | `payments`            | Money in (`payment`) and out (`refund`), by cash, UPI, card or bank                                                                                                   |
@@ -64,7 +64,7 @@ erDiagram
   bills ||--o{ share_links : "shared by"
 ```
 
-`login_attempts`, `number_series` and `clinic_settings` stand alone. Most tables also record which user created the row (not drawn).
+`login_attempts`, `number_series` and `clinic_settings` stand alone. Most tables also record which user created the row (not drawn). A login without access has no doctor, so the doctor can get another login; while a doctor is off the list, the link stays but gives the login nothing.
 
 ## Money rules
 

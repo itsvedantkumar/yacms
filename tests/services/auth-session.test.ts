@@ -9,9 +9,17 @@ import {
 } from '@/auth/session';
 import type { Db } from '@/db/client';
 import { sessions, users } from '@/db/schema';
-import { insertUser } from '@/services/users';
+import { setDoctorActive } from '@/services/doctors';
+import { getSummary, listSummaryWork } from '@/services/summaries';
+import { insertUser, listUsers } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
-import { makeDoctor, updateSettings } from '../helpers/fixtures';
+import {
+  makeActor,
+  makeAdmission,
+  makeDoctor,
+  makePatient,
+  updateSettings,
+} from '../helpers/fixtures';
 
 const request = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -100,6 +108,37 @@ test('the actor knows its doctor and whether staff may make bills', async () => 
     }
   } finally {
     await updateSettings(db, { staffBilling: true });
+  }
+});
+
+test('a doctor taken off the list loses the summaries at once, and gets them back', async () => {
+  const owner = await makeActor(db, 'owner');
+  const { id: doctorId } = await makeDoctor(db);
+  await db.update(users).set({ role: 'doctor', doctorId }).where(eq(users.id, userId));
+  const { id: patientId } = await makePatient(db, { createdBy: owner.id });
+  const stay = { patientId, doctorId, createdBy: owner.id };
+  const { id: admissionId } = await makeAdmission(db, stay);
+  await signedIn();
+
+  await setDoctorActive(db, owner, { doctorId, isActive: false });
+  for (const actor of [await requireUser(), (await loadActor(db, userId))!]) {
+    expect(actor).toMatchObject({ id: userId, role: 'doctor', doctorId: null });
+    await expect(getSummary(db, actor, admissionId)).rejects.toThrow(
+      'Admission not found.'
+    );
+    expect(await listSummaryWork(db, actor)).toEqual({
+      ...{ toSign: [], admitted: [], signed: [] },
+    });
+  }
+  // The staff list still says whose login it is.
+  const listed = (await listUsers(db, owner)).find(({ id }) => id === userId);
+  expect(listed).toMatchObject({ doctorId });
+
+  await setDoctorActive(db, owner, { doctorId, isActive: true });
+  for (const actor of [await requireUser(), (await loadActor(db, userId))!]) {
+    expect(actor.doctorId).toBe(doctorId);
+    expect((await getSummary(db, actor, admissionId)).admission.id).toBe(admissionId);
+    expect((await listSummaryWork(db, actor)).admitted).toMatchObject([{ admissionId }]);
   }
 });
 

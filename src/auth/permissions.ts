@@ -6,7 +6,7 @@ export type Actor = {
   id: number;
   role: Role;
   name: string;
-  /** The doctor this login signs for. */
+  /** The doctor this login signs for, while that doctor is on the list. */
   doctorId?: number | null;
   /** `false` when only the owner makes bills and takes payments (`OWNER_ONLY_MONEY`). */
   staffBilling?: boolean;

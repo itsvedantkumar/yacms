@@ -50,6 +50,13 @@
       "when": 1798392461757,
       "tag": "0006_owner_review",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798406371358,
+      "tag": "0007_signed_as",
+      "breakpoints": true
     }
   ]
 }

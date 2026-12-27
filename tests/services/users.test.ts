@@ -210,6 +210,29 @@ describe('a login for a doctor', () => {
     expect(await getUser(owner.id)).toMatchObject({ doctorId: null });
   });
 
+  test('frees the doctor when its access is removed', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const { id: otherDoctorId } = await makeDoctor(db);
+    const first = await createUser(db, owner, { ...login, doctorId });
+    await setActive(db, owner, { userId: first, isActive: false });
+    expect(await getUser(first)).toMatchObject({ isActive: false, doctorId: null });
+    const second = await createUser(db, owner, {
+      ...{ ...login, username: 'second', doctorId },
+    });
+
+    // Back it has no doctor, until the owner chooses a free one.
+    await setActive(db, owner, { userId: first, isActive: true });
+    expect(await getUser(first)).toMatchObject({
+      ...{ isActive: true, role: 'doctor', doctorId: null },
+    });
+    await expect(
+      setUserDoctor(db, owner, { userId: first, doctorId })
+    ).rejects.toMatchObject(TAKEN);
+    await setUserDoctor(db, owner, { userId: first, doctorId: otherDoctorId });
+    expect(await getUser(first)).toMatchObject({ doctorId: otherDoctorId });
+    expect(await getUser(second)).toMatchObject({ doctorId });
+  });
+
   test.each(['front_desk', 'pharmacy', 'lab'] as const)(
     'one for the %s signs for no doctor',
     async (role) => {

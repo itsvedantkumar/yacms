@@ -5,6 +5,7 @@ import {
   auditHref,
   auditReason,
   auditSentence,
+  SENTENCES,
 } from '@/app/(app)/reports/audit/sentence';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
@@ -524,6 +525,44 @@ async function lastSaid(count: number) {
     .toReversed()
     .map((entry) => [auditSentence(entry), auditHref(entry), auditReason(entry)]);
 }
+
+/** What the actions are about whose name does not begin with it. */
+const ABOUT: Record<string, string> = {
+  ...{ login: 'user', setup: 'user', settings: 'clinic_settings' },
+  ...{ share_link: 'bill', charge: 'admission_charge', summary: 'admission' },
+  stock: 'batch',
+};
+
+test('the log has plain words for a record that is gone, and no link to it', async () => {
+  const gone = 999_999;
+  const detail = {
+    ...{ billId: gone, admissionId: gone, doctorId: gone, movementId: gone },
+    ...{ amountPaise: 10_000, totalPaise: 10_000, pricePaise: 10_000, mode: 'cash' },
+    ...{ fromMode: 'upi', role: 'lab', fields: ['phone'], from: {}, to: {}, count: 2 },
+    ...{ batchNo: 'B1', units: 900, qtyDelta: 900, packSize: 10, packMrpPaise: 5_000 },
+    version: 2,
+  };
+  const said: Record<string, string> = {};
+  for (const action of Object.keys(SENTENCES)) {
+    const [about] = action.split('.');
+    await logAudit(db, owner, action, ABOUT[about!] ?? about, gone, detail);
+    const [[sentence, href]] = (await lastSaid(1)) as [[string, string | null]];
+    expect(sentence, action).not.toMatch(/null|undefined/);
+    expect(href, action).toBeNull();
+    said[action] = sentence;
+  }
+  expect(said).toMatchObject({
+    'login.failed': 'Wrong password for a removed record',
+    'user.set_doctor':
+      'Let a removed record sign discharge summaries as a removed record',
+    'bill.create': 'Made bill a removed record of ₹100',
+    'summary.sign':
+      'Signed the discharge summary of admission a removed record, version 2',
+    'stock.adjust': 'Added 900 units of a removed record to the stock',
+    'batch.update':
+      'Changed the manufacturing date of a removed record, batch no longer known, from empty to empty',
+  });
+});
 
 test('the log says which details of a patient were changed, and leads to the patient', async () => {
   const patient = await getPatient(db, front, patientId);

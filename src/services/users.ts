@@ -174,6 +174,7 @@ export async function resetPassword(
   });
 }
 
+/** Without access a login has no doctor, so that the doctor can get another login. */
 export async function setActive(
   db: Db,
   actor: Actor,
@@ -184,7 +185,10 @@ export async function setActive(
   await db.transaction(async (tx) => {
     const { username } = await findUser(tx, userId);
     if (!isActive) await assertNotLastOwner(tx, userId);
-    await tx.update(users).set({ isActive }).where(eq(users.id, userId));
+    await tx
+      .update(users)
+      .set(isActive ? { isActive } : { isActive, doctorId: null })
+      .where(eq(users.id, userId));
     if (!isActive) {
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       await forgetDevices(tx, username);
