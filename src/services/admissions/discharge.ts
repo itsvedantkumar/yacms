@@ -3,6 +3,7 @@ import { type Actor, assertCan } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { admissionCharges, admissions, doctors, services } from '@/db/schema';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
+import { logAudit } from '../audit';
 import {
   type CreatedBill,
   findBillByRequest,
@@ -75,6 +76,9 @@ export async function dischargeAndBill(
         finalBillId: bill.billId,
       })
       .where(eq(admissions.id, admissionId));
+    await logAudit(tx, actor, 'admission.discharge', 'admission', admissionId, {
+      billId: bill.billId,
+    });
     return bill;
   });
 }

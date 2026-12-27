@@ -10,11 +10,16 @@ export const USERS = {
   },
   pharmacy: { username: 'pharm1', password: 'e2e-password-meds', name: 'Farah Example' },
   lab: { username: 'lab1', password: 'e2e-password-tests', name: 'Lalit Example' },
+  /** Signs for the doctor of the same name. */
+  doctor: { username: 'doctor', password: 'e2e-password-signs', name: 'Dr Test One' },
 } as const;
 
 /** The Playwright projects. Each has its own bills, because the specs change them. */
 export const PROJECTS = ['chromium', 'webkit'] as const;
 export type Project = (typeof PROJECTS)[number];
+
+/** Of the server where only the owner makes bills, for `locked.spec.ts`. */
+export const LOCKED_BILLS_FILE = '.data/e2e-locked-bills.json';
 
 /** Of the server that starts without a login, for `setup.spec.ts`. */
 export const SETUP_CODE = 'e2e-setup-code-1';
@@ -25,6 +30,7 @@ export const DEMO_PASSWORDS = {
   DEMO_PW_FRONTDESK: 'e2e-demo-password-2',
   DEMO_PW_PHARMACY: 'e2e-demo-password-3',
   DEMO_PW_LAB: 'e2e-demo-password-4',
+  DEMO_PW_DOCTOR: 'e2e-demo-password-5',
 };
 
 export const EXPIRED_TOKEN = 'e2e-expired-link';
@@ -52,5 +58,10 @@ export type SeededBills = {
    * yesterday: room, nursing at Rs 400 (Rs 500 today) and a doctor visit.
    */
   roundStay: number;
+  /** The admission of "Long Stay Sample <browser>", with 25 charges over five days. */
+  longStay: number;
+  /** The stays of `Summary Sample <browser>`, with a draft, and `Signed Sample <browser>`. */
+  draftStay: number;
+  signedStay: number;
 };
 export const SEEDED_BILLS_FILE = '.data/e2e-bills.json';

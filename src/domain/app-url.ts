@@ -15,9 +15,10 @@ const OWN_NETWORK = [
 export function appUrl(): string {
   const { APP_URL, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_URL } = process.env;
   if (APP_URL) {
-    const plainHost = /^http:\/\/(\[[^\]]+\]|[^:/]+)/i.exec(APP_URL)?.[1];
-    if (plainHost && OWN_NETWORK.some((form) => form.test(plainHost))) return APP_URL;
-    return `https://${APP_URL.replace(/^https?:\/\//i, '')}`;
+    const typed = APP_URL.replace(/\/+$/, '');
+    const plainHost = /^http:\/\/(\[[^\]]+\]|[^:/]+)/i.exec(typed)?.[1];
+    if (plainHost && OWN_NETWORK.some((form) => form.test(plainHost))) return typed;
+    return `https://${typed.replace(/^https?:\/\//i, '')}`;
   }
   // The address people know. `VERCEL_URL` is a new one for each deployment.
   if (VERCEL_ENV === 'production' && VERCEL_PROJECT_PRODUCTION_URL) {

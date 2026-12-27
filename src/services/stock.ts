@@ -11,7 +11,6 @@ import {
   lt,
   lte,
   ne,
-  type SQL,
   sql,
 } from 'drizzle-orm';
 import { type Actor, assertCan } from '@/auth/permissions';
@@ -267,44 +266,60 @@ export async function getMedicine(
   return { medicine, batches };
 }
 
-/** `inStock` leaves out expired batches, and `nextExpiry` is of what is left. */
-export type MedicineStock = Medicine & { inStock: number; nextExpiry: string | null };
+/** `inStock` leaves out expired batches. */
+export type MedicineStock = Medicine & { inStock: number };
+
+export type StockBatch = Pick<
+  MedicineBatch,
+  'id' | 'batchNo' | 'mfgDate' | 'expiry' | 'packSize' | 'packMrpPaise' | 'qtyOnHand'
+>;
+/** With the batches in stock, also expired ones, earliest expiry first. */
+export type ListedMedicine = MedicineStock & { batches: StockBatch[] };
 
 /** All of them, also those no longer sold, by name. */
-export async function listMedicines(db: Db, actor: Actor): Promise<MedicineStock[]> {
+export async function listMedicines(db: Db, actor: Actor): Promise<ListedMedicine[]> {
   assertCan(actor, 'stock.manage');
-  return stockRows(db);
+  const { id, batchNo, mfgDate, expiry, packSize, packMrpPaise, qtyOnHand } =
+    medicineBatches;
+  const rows = await db
+    .select({
+      medicine: medicines,
+      batch: { id, batchNo, mfgDate, expiry, packSize, packMrpPaise, qtyOnHand },
+    })
+    .from(medicines)
+    .leftJoin(
+      medicineBatches,
+      and(eq(medicineBatches.medicineId, medicines.id), gt(qtyOnHand, 0))
+    )
+    .orderBy(sql`lower(${medicines.name})`, asc(medicines.id), asc(expiry), asc(id));
+  const today = istDate();
+  const listed = new Map<number, ListedMedicine>();
+  for (const { medicine, batch } of rows) {
+    const row = listed.get(medicine.id) ?? { ...medicine, inStock: 0, batches: [] };
+    listed.set(medicine.id, row);
+    if (!batch) continue;
+    row.batches.push(batch);
+    if (batch.expiry >= today) row.inStock += batch.qtyOnHand;
+  }
+  return [...listed.values()];
 }
 
 /** Medicines on sale with stock at or below their reorder level. */
 export async function lowStock(db: Db, actor: Actor): Promise<MedicineStock[]> {
   assertCan(actor, 'stock.manage');
-  return stockRows(
-    db,
-    eq(medicines.isActive, true),
-    lte(inStock, medicines.reorderLevel)
+  const inStock = sql<number>`coalesce(sum(${medicineBatches.qtyOnHand}), 0)`.mapWith(
+    Number
   );
-}
-
-const inStock = sql<number>`coalesce(sum(${medicineBatches.qtyOnHand}), 0)`.mapWith(
-  Number
-);
-
-function stockRows(db: Db, where?: SQL, having?: SQL): Promise<MedicineStock[]> {
   return db
-    .select({
-      ...getTableColumns(medicines),
-      inStock,
-      nextExpiry: sql<string | null>`min(${medicineBatches.expiry})::text`,
-    })
+    .select({ ...getTableColumns(medicines), inStock })
     .from(medicines)
     .leftJoin(
       medicineBatches,
       and(eq(medicineBatches.medicineId, medicines.id), isSellable())
     )
-    .where(where)
+    .where(eq(medicines.isActive, true))
     .groupBy(medicines.id)
-    .having(having)
+    .having(lte(inStock, medicines.reorderLevel))
     .orderBy(sql`lower(${medicines.name})`, asc(medicines.id));
 }
 
@@ -371,6 +386,8 @@ export async function listSuppliers(db: Db, actor: Actor): Promise<string[]> {
 export type DeliveryRow = {
   medicineId: number;
   batchNo: string;
+  /** First day of the printed month, from `parseMfgMonth`; null when it is not known. */
+  mfgDate: string | null;
   /** Last day of the printed month, from `parseExpiry`. */
   expiry: string;
   packSize: number;
@@ -405,7 +422,7 @@ export async function receiveStock(
 ): Promise<AddedStock[]> {
   assertCan(actor, 'stock.manage');
   if (rows.length === 0) {
-    throw new ValidationError('Add at least one medicine.', 'rows');
+    throw new ValidationError('Choose at least one medicine.', 'rows');
   }
   const ids = rows.map(({ medicineId }) => medicineId);
   const from = supplier?.trim() || null;
@@ -419,9 +436,7 @@ export async function receiveStock(
     );
 
   return db.transaction(async (tx) => {
-    // The same form sent twice at once: the second waits here and then finds the first.
-    // `login.ts` has the locks 1 and 2.
-    await tx.execute(sql`select pg_advisory_xact_lock(3, hashtext(${requestId}))`);
+    await waitForSameForm(tx, requestId);
     const earlier = await findDelivery(tx, requestId, checked);
     if (earlier) return earlier;
 
@@ -454,6 +469,57 @@ export async function receiveStock(
       };
     }
     return added;
+  });
+}
+
+/** The same form sent twice at once: the second waits here and then finds the first. */
+async function waitForSameForm(tx: Db, requestId: string): Promise<void> {
+  // `login.ts` has the locks 1 and 2.
+  await tx.execute(sql`select pg_advisory_xact_lock(3, hashtext(${requestId}))`);
+}
+
+/**
+ * A medicine that is not on the list yet, with the first batch of it: both or neither. A
+ * refused value is reported under its own name, such as `name` or `expiry`. The same form
+ * sent again gives the medicine it made.
+ */
+export async function addMedicineWithStock(
+  db: Db,
+  actor: Actor,
+  {
+    requestId,
+    medicine,
+    supplier,
+    row,
+  }: {
+    requestId: string;
+    medicine: Omit<MedicineInput, 'medicineId'>;
+    supplier?: string;
+    row: Omit<DeliveryRow, 'medicineId'>;
+  }
+): Promise<{ medicineId: number }> {
+  assertCan(actor, 'stock.manage');
+  return db.transaction(async (tx) => {
+    await waitForSameForm(tx, requestId);
+    const [earlier] = await tx
+      .select({ medicineId: medicineBatches.medicineId })
+      .from(stockMovements)
+      .innerJoin(medicineBatches, eq(medicineBatches.id, stockMovements.batchId))
+      .where(eq(stockMovements.requestId, requestId))
+      .limit(1);
+    if (earlier) return earlier;
+
+    const { medicineId } = await saveMedicine(tx, actor, medicine);
+    try {
+      await receiveStock(tx, actor, {
+        ...{ requestId, supplier },
+        rows: [{ ...row, medicineId }],
+      });
+    } catch (error) {
+      if (!(error instanceof ValidationError)) throw error;
+      throw new ValidationError(error.message, error.field?.replace('rows.0.', ''));
+    }
+    return { medicineId };
   });
 }
 
@@ -496,13 +562,15 @@ async function findDelivery(
 }
 
 function checkedRow(row: DeliveryRow, index: number): DeliveryRow {
-  const { packs, packSize } = row;
+  const { mfgDate, packs, packSize } = row;
   const batchNo = row.batchNo.trim().toUpperCase();
   const refuse = (field: string, message: string) => {
     throw new ValidationError(message, `rows.${index}.${field}`);
   };
   if (!batchNo) refuse('batchNo', 'Enter the batch number.');
   if (row.expiry < istDate()) refuse('expiry', 'This stock has already expired.');
+  const mfgProblem = mfgDate && mfgDateProblem(mfgDate, row.expiry);
+  if (mfgProblem) refuse('mfgDate', mfgProblem);
   if (!isWholeBetween(packSize, 1, 9999)) {
     refuse('packSize', 'Enter a number from 1 to 9999.');
   }
@@ -513,6 +581,13 @@ function checkedRow(row: DeliveryRow, index: number): DeliveryRow {
     refuse('packs', 'Check the number of packs.');
   }
   return { ...row, batchNo };
+}
+
+function mfgDateProblem(mfgDate: string, expiry: string): string | null {
+  if (mfgDate > expiry) return 'The manufacturing date is after the expiry.';
+  // The first day of a month is after today only when the month is.
+  if (mfgDate > istDate()) return 'The manufacturing date is in the future.';
+  return null;
 }
 
 async function addToBatch(
@@ -530,11 +605,11 @@ async function addToBatch(
     index: number;
   }
 ): Promise<number> {
-  const { medicineId, batchNo, expiry, packSize, packMrpPaise, supplier } = row;
+  const { medicineId, batchNo, mfgDate, expiry, packSize, packMrpPaise, supplier } = row;
   const [batch] = await tx
     .insert(medicineBatches)
     .values({
-      ...{ medicineId, batchNo, expiry, packSize, packMrpPaise, supplier },
+      ...{ medicineId, batchNo, mfgDate, expiry, packSize, packMrpPaise, supplier },
       qtyOnHand: units,
       receivedOn: istDate(),
       createdBy: actor.id,
@@ -542,7 +617,12 @@ async function addToBatch(
     // Also a batch that another delivery has just made.
     .onConflictDoUpdate({
       target: [medicineBatches.medicineId, medicineBatches.batchNo],
-      set: { qtyOnHand: sql`${medicineBatches.qtyOnHand} + excluded.qty_on_hand` },
+      set: {
+        qtyOnHand: sql`${medicineBatches.qtyOnHand} + excluded.qty_on_hand`,
+        // Not beside another expiry, which is refused below and may be the earlier one.
+        mfgDate: sql`coalesce(${medicineBatches.mfgDate},
+          case when ${medicineBatches.expiry} = excluded.expiry then excluded.mfg_date end)`,
+      },
     })
     .returning();
   // The transaction ends with this error, and with it the stock just added.
@@ -554,6 +634,9 @@ async function addToBatch(
   };
   if (batch!.expiry !== expiry) {
     differs('expiry', `expiry ${formatExpiry(batch!.expiry)}`);
+  }
+  if (mfgDate !== null && batch!.mfgDate !== mfgDate) {
+    differs('mfgDate', `manufacturing date ${formatExpiry(batch!.mfgDate!)}`);
   }
   if (batch!.packSize !== packSize) {
     differs('packSize', `${batch!.packSize} in a pack`);
@@ -571,6 +654,7 @@ async function addToBatch(
   await logAudit(tx, actor, 'stock.receive', 'batch', batch!.id, {
     medicineId,
     batchNo,
+    mfgDate,
     units,
     packSize,
     packMrpPaise,
@@ -579,6 +663,41 @@ async function addToBatch(
 }
 
 // Corrections
+
+/** For a batch that came in without it, or with a wrong one. */
+export async function setBatchMfgDate(
+  db: Db,
+  actor: Actor,
+  {
+    batchId,
+    mfgDate,
+  }: {
+    batchId: number;
+    /** First day of the printed month, from `parseMfgMonth`. */
+    mfgDate: string;
+  }
+): Promise<void> {
+  assertCan(actor, 'stock.manage');
+  await db.transaction(async (tx) => {
+    const [batch] = await tx
+      .select()
+      .from(medicineBatches)
+      .where(eq(medicineBatches.id, batchId))
+      .for('no key update');
+    if (!batch) throw new NotFoundError('Batch not found.');
+    const problem = mfgDateProblem(mfgDate, batch.expiry);
+    if (problem) throw new ValidationError(problem, 'mfgDate');
+    if (batch.mfgDate === mfgDate) return;
+    await tx
+      .update(medicineBatches)
+      .set({ mfgDate })
+      .where(eq(medicineBatches.id, batchId));
+    await logAudit(tx, actor, 'batch.update', 'batch', batchId, {
+      from: { mfgDate: batch.mfgDate },
+      to: { mfgDate },
+    });
+  });
+}
 
 /** Damage, a wrong count or an expired batch: units added, or taken out below zero. */
 export async function adjustStock(

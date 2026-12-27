@@ -5,8 +5,8 @@ import * as schema from '@/db/schema';
 
 /** Parents before the tables that point at them. */
 const TABLES: PgTable[] = [
-  schema.users,
   schema.doctors,
+  schema.users,
   schema.doctorSittings,
   schema.doctorLeaves,
   schema.patients,
@@ -15,6 +15,7 @@ const TABLES: PgTable[] = [
   schema.medicineBatches,
   schema.numberSeries,
   schema.admissions,
+  schema.dischargeSummaries,
   schema.appointments,
   schema.bills,
   schema.billItems,

@@ -313,7 +313,7 @@ test('a visit booked without its fee waits for it in the list', async ({
   await expect(pane.getByText('Part paid')).toBeVisible();
   await expect(pane.getByRole('link', { name: /^OPD\// })).toBeVisible();
   await expect(pane.getByRole('link', { name: 'Print' })).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Send on WhatsApp' })).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Send bill on WhatsApp' })).toBeVisible();
 
   await pane.getByRole('button', { name: 'Take payment' }).click();
   const dialog = page.getByRole('dialog', { name: 'Take payment' });
@@ -454,7 +454,7 @@ test('when the doctor is away, a booked patient is called and moved', async ({
   await expect(page.getByRole('heading', { name: 'Visit moved' })).toBeVisible();
   await expect(page.getByText('Token 1', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: billNo })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send on WhatsApp' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send bill on WhatsApp' })).toBeVisible();
 
   await page.getByRole('link', { name: /^Back to the list of/ }).click();
   await expect(row).toContainText('Moved to');

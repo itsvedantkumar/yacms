@@ -28,6 +28,7 @@ import { addSittings, createDoctor, getDoctor } from '@/services/doctors';
 import { setLabStatus } from '@/services/lab';
 import { createPatient, type Patient } from '@/services/patients';
 import { getSettings } from '@/services/settings';
+import { saveSummaryDraft, signSummary } from '@/services/summaries';
 import {
   adjustStock,
   type DeliveryRow,
@@ -39,6 +40,7 @@ import { insertUser } from '@/services/users';
 import {
   type DemoDoctor,
   type DemoPerson,
+  type DemoStay,
   DOCTORS,
   LAB_ORDERS,
   MEDICINES,
@@ -51,6 +53,8 @@ import {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const PAST_DAYS = 7;
+/** From the making of a medicine to its expiry. */
+const MONTHS_OF_LIFE = 24;
 /** Years of age. */
 const CHILD_UNTIL = 13;
 
@@ -98,7 +102,7 @@ export async function playWeek(
   clock.set(new Date(dayBefore(40).getTime() + 10 * HOUR));
   const clinic = await openClinic(db, passwords, today);
   const { staff, services, medicines } = clinic;
-  const { owner, front_desk: desk, pharmacy, lab } = staff;
+  const { owner, front_desk: desk, pharmacy, lab, doctor } = staff;
 
   /** Goes round a list. */
   const turns = new Map<readonly unknown[], number>();
@@ -262,8 +266,24 @@ export async function playWeek(
 
   const openStays = new Map<string, number>();
 
+  /** Signed only for a patient who goes home. */
+  async function writeSummary(stay: DemoStay, admissionId: number) {
+    if (!stay.summary) return;
+    const content = { ...stay.summary, dischargeDate: istDate() };
+    const { revision } = await saveSummaryDraft(db, desk, {
+      ...{ admissionId, revision: null, content },
+    });
+    if (stay.discharged === null) return;
+    await signSummary(
+      db,
+      doctor,
+      { admissionId, revision, content, password: passwords.doctor },
+      { ip: '127.0.0.1', userAgent: 'seed-demo' }
+    );
+  }
+
   /** The day's work for one admitted patient, or their admission or discharge. */
-  async function ward(stay: (typeof STAYS)[number], daysAgo: number) {
+  async function ward(stay: DemoStay, daysAgo: number) {
     if (daysAgo > stay.admitted || daysAgo < (stay.discharged ?? 0)) return;
     const person = PEOPLE.find(({ name }) => name === stay.person)!;
     const { id: patientId } = await register(person);
@@ -295,6 +315,7 @@ export async function playWeek(
         discountReason: 'Long stay',
         payments: [{ mode: 'card', amountPaise: balancePaise - discountPaise }],
       });
+      await writeSummary(stay, admissionId);
       return;
     }
     for (const name of ['Room, one day', 'Nursing, one day', 'Doctor visit']) {
@@ -306,6 +327,7 @@ export async function playWeek(
       await sell(buyer);
       await test(buyer, 'report_ready');
     }
+    if (daysAgo === 0) await writeSummary(stay, admissionId);
   }
 
   for (let daysAgo = PAST_DAYS; daysAgo >= 0; daysAgo--) {
@@ -372,13 +394,13 @@ type OpenDoctor = { id: number; sittings: { id: number; weekday: number }[] };
 
 /** Staff, doctors, price lists and stock. */
 async function openClinic(db: Db, passwords: Record<Role, string>, today: string) {
-  const makeStaff = async (role: Role): Promise<Actor> => {
-    const user = { ...DEMO_STAFF[role], role, password: passwords[role] };
+  const makeStaff = async (role: Role, doctorId?: number): Promise<Actor> => {
+    const user = { ...DEMO_STAFF[role], role, doctorId, password: passwords[role] };
     const id = await insertUser(db, null, { ...user, mustChangePassword: false });
-    return { id, role, name: user.fullName };
+    return { id, role, name: user.fullName, doctorId };
   };
   const owner = await makeStaff('owner');
-  const staff = {
+  const desks = {
     owner,
     front_desk: await makeStaff('front_desk'),
     pharmacy: await makeStaff('pharmacy'),
@@ -392,6 +414,7 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     phone: settings.phone || '90000 00000',
     drugLicenceNo: settings.drugLicenceNo || 'DEMO-20B-00000',
     receiptFooter: settings.receiptFooter || 'Get well soon.',
+    reviewUrl: settings.reviewUrl || 'https://example.com/review',
   });
 
   const doctors: Record<string, OpenDoctor> = {};
@@ -412,6 +435,9 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     });
     doctors[doctor.name] = await getDoctor(db, owner, doctorId);
   }
+  // The one with the summaries of `STAYS`.
+  const doctor = await makeStaff('doctor', doctors[DEMO_STAFF.doctor.fullName]!.id);
+  const staff = { ...desks, doctor };
 
   const services: Record<ServiceDept, Ids> = { opd: {}, ipd: {}, lab: {} };
   for (const dept of ['opd', 'ipd', 'lab'] as const) {
@@ -426,7 +452,7 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
   const medicines: Ids = {};
   const delivery: DeliveryRow[] = [];
   for (const [i, medicine] of MEDICINES.entries()) {
-    const { name, packSize, packs, expiresInMonths = 18 } = medicine;
+    const { name, packSize, packs, mrp, older } = medicine;
     const { medicineId } = await saveMedicine(db, staff.pharmacy, {
       name,
       manufacturer: ['Example Pharma', 'Sample Laboratories', 'Demo Remedies'][i % 3],
@@ -439,12 +465,22 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     });
     medicines[name] = medicineId;
     if (packs === 0) continue;
-    delivery.push({
-      ...{ medicineId, packSize, packs },
-      batchNo: `DEMO${String(i + 1).padStart(3, '0')}`,
-      expiry: monthEnd(today, expiresInMonths),
-      packMrpPaise: medicine.mrp * 100,
-    });
+    const number = String(i + 1).padStart(2, '0');
+    // From 12 to 22 months, so that not everything expires at once.
+    const newer = { packs, mrp, expiresInMonths: 12 + ((i * 5) % 11) };
+    for (const [batchNo, batch] of [
+      [`DEMO1${number}`, older],
+      [`DEMO2${number}`, newer],
+    ] as const) {
+      if (!batch) continue;
+      const { expiresInMonths } = batch;
+      delivery.push({
+        ...{ medicineId, batchNo, packSize, packs: batch.packs },
+        mfgDate: `${monthEnd(today, expiresInMonths - MONTHS_OF_LIFE).slice(0, 7)}-01`,
+        expiry: monthEnd(today, expiresInMonths),
+        packMrpPaise: batch.mrp * 100,
+      });
+    }
   }
   const supplier = 'Sample Distributors';
   await receiveStock(db, staff.pharmacy, {

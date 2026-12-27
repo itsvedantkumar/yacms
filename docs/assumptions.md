@@ -37,7 +37,8 @@ To confirm: accountant.
 
 ## Bill numbering (to confirm: accountant)
 
-- Separate series for OPD, IPD, pharmacy and lab bills and for receipts, restarting each 1 April, at most 16 characters. See [data model](data-model.md#numbering-rules).
+- Separate series for OPD, IPD, pharmacy and lab bills and for receipts, at most 16 characters. Each 1 April the year in the number changes and the count goes on. See [data model](data-model.md#numbering-rules).
+- Two bills saved at the very same moment on 31 March and 1 April can get the same count under different year labels; the full numbers still differ.
 - A new database starts each series at 1. If the clinic already issued bills this financial year from another system or bill book, ask how to avoid a clash.
 
 ## Schedule H1 register (to confirm: pharmacist)
@@ -59,8 +60,11 @@ To confirm: accountant.
 
 - Rupees, India time.
 - A "slot" is one OPD sitting with a patient limit. Tokens go in booking order; there are no clock-time appointments.
-- Any staff member may give a discount, with a reason. Refunds, including unused deposits, need the owner.
+- Whoever makes a bill may give a discount, with a reason. Refunds, including unused deposits, need the owner.
+- A doctor's login shows only the patients admitted under that doctor, and their discharge summaries.
+- A doctor signs a discharge summary by typing their own password. Whether that is enough as a signature, and what the summary must contain: to confirm.
+- Welcome and review messages are only prepared; a person sends each one in WhatsApp. Whether patients must agree to such messages, and whether asking for reviews is allowed for a clinic: to confirm.
 - Phone number is optional. Patient IDs look like `PT-000001`.
-- Receipts print on A4 or A5.
+- Receipts and bills print on A4 or A5, except those of a stay (receipts, interim and final bill), which print on a quarter of an A4 sheet cut before printing. The discharge summary prints on A4.
 - Receipt links work for 30 days; anyone holding a link can see that bill. A sign-in lasts 12 hours.
 - Lab: only the sample and report status is tracked, not results.

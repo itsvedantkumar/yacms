@@ -112,6 +112,8 @@ export function TextField({
       {(props) => (
         <input
           autoComplete="off"
+          // Says so by itself: Safari shows the date of today instead (globals.css).
+          data-empty={(input.type === 'date' && input.value === '') || undefined}
           className={`${inputClass} ${className}`}
           {...input}
           {...props}

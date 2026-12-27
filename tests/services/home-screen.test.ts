@@ -6,12 +6,13 @@ import type { Home } from '@/app/(app)/home-parts';
 import { OwnerHome } from '@/app/(app)/owner-home';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
-import { doctorLeaves } from '@/db/schema';
+import { dischargeSummaries, doctorLeaves } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { createBill } from '@/services/bills';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
+  makeAdmission,
   makeAppointment,
   makeBatch,
   makeDoctor,
@@ -132,6 +133,34 @@ test('the owner sees the sum and number of all unpaid bills, and the five oldest
   expect(rowWith(html, 'Debtor 5')).toHaveLength(1);
   expect(html).toContain('7 bills');
   expect(html).toContain('₹2,800');
+});
+
+test('an owner who is a doctor sees the summaries that wait for the own signature', async () => {
+  const TITLE = 'Summaries to sign';
+  const createdBy = desk.id;
+  const { id: doctorId } = await makeDoctor(db);
+  const signer = { ...owner, doctorId };
+  const draftFor = async (name: string, stayDoctorId: number) => {
+    const { id: patientId } = await makePatient(db, { name, createdBy });
+    const stay = { patientId, doctorId: stayDoctorId, createdBy };
+    const { id: admissionId } = await makeAdmission(db, stay);
+    await db.insert(dischargeSummaries).values({
+      ...{ admissionId, version: 1, createdBy, updatedBy: createdBy },
+      ...{ vitals: {}, medicines: [], diagnosis: '', treatment: '', followUp: '' },
+    });
+    return admissionId;
+  };
+  await draftFor('Of Another Doctor', (await makeDoctor(db)).id);
+  expect(await htmlOf(OwnerHome, signer)).not.toContain(TITLE);
+
+  const admissionId = await draftFor('Waiting To Sign', doctorId);
+  const html = await htmlOf(OwnerHome, signer);
+  expect(html).toContain(TITLE);
+  expect(rowWith(html, 'Waiting To Sign')[0]).toContain(
+    `href="/ipd/${admissionId}/summary"`
+  );
+  expect(rowWith(html, 'Of Another Doctor')).toEqual([]);
+  expect(await htmlOf(OwnerHome, owner)).not.toContain(TITLE);
 });
 
 test('a list with a full screen of its own shows five rows', async () => {

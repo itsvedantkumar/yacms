@@ -1,36 +1,23 @@
 'use client';
 
 import { TextButton } from '@/components/button';
-import { TextField } from '@/components/field';
-import { moneyText, typedPaise } from '@/components/money-text';
-import { formatINR } from '@/domain/money';
-import { countUnits, formatExpiry, parseExpiry } from '@/domain/stock';
+import { moneyText } from '@/components/money-text';
 import type { DeliveryMedicine } from '@/services/stock';
-import { typedQuantity } from '../quantity';
+import { BatchFields } from './batch-fields';
+import { batchSum, type TypedBatch, usualPackSize } from './typed-batch';
 
-/** Everything but the medicine is as typed. */
-export type DeliveryRow = {
-  key: string;
-  medicine: DeliveryMedicine;
-  batchNo: string;
-  expiry: string;
-  packs: string;
-  packSize: string;
-  packMrp: string;
-};
-
-const SOLD_IN_STRIPS = ['tablet', 'capsule'];
+export type DeliveryRow = TypedBatch & { key: string; medicine: DeliveryMedicine };
 
 export function newRow(medicine: DeliveryMedicine): DeliveryRow {
   const { lastBatch, unit } = medicine;
-  const usualSize = SOLD_IN_STRIPS.includes(unit) ? 10 : 1;
   return {
     key: crypto.randomUUID(),
     medicine,
     batchNo: '',
+    mfgDate: '',
     expiry: '',
     packs: '',
-    packSize: String(lastBatch?.packSize ?? usualSize),
+    packSize: lastBatch ? String(lastBatch.packSize) : usualPackSize(unit),
     packMrp: lastBatch ? moneyText(lastBatch.packMrpPaise) : '',
   };
 }
@@ -64,72 +51,39 @@ export function DeliveryRows({ rows, onChange, errorOf, skipFocusKey }: Props) {
   );
 }
 
-const LABELS = {
-  batchNo: 'Batch number',
-  expiry: 'Expiry',
-  packs: 'Packs received',
-  packSize: 'Pack size',
-  packMrp: 'Pack MRP (₹)',
-};
-
 type RowProps = {
   row: DeliveryRow;
   autoFocus: boolean;
-  errorOf: (name: keyof DeliveryRow) => string | undefined;
-  onChange: (part: Partial<DeliveryRow>) => void;
+  errorOf: (name: keyof TypedBatch) => string | undefined;
+  onChange: (part: Partial<TypedBatch>) => void;
   onRemove: () => void;
 };
 
 function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
   const { name, manufacturer, unit } = row.medicine;
-  const packSize = typedQuantity(row.packSize);
-  const units = typedQuantity(row.packs) * packSize;
-  const mrpPaise = typedPaise(row.packMrp);
-  const cell = (field: keyof typeof LABELS) => ({
-    label: LABELS[field],
-    value: row[field],
-    error: errorOf(field),
-    enterKeyHint: 'next' as const,
-    className: 'tabular-nums',
-    onChange: (event: { target: { value: string } }) =>
-      onChange({ [field]: event.target.value }),
-  });
   return (
     <div
       role="group"
       aria-label={name}
-      className="grid grid-cols-2 items-start gap-3 py-4 not-first:border-t not-first:border-line first:pt-0 @2xl:grid-cols-5"
+      className="grid grid-cols-wide-auto items-start gap-3 py-4 not-first:border-t not-first:border-line first:pt-0"
     >
-      <div className="col-span-full row-start-1 pr-20">
+      <div className="min-w-0">
         <div className="font-semibold wrap-break-word">{name}</div>
         <div className="text-small text-quiet tabular-nums">
-          {units > 0
-            ? `= ${countUnits(units, unit)}${
-                mrpPaise > 0 ? `, ${formatINR(Math.round(mrpPaise / packSize))} each` : ''
-              }`
-            : manufacturer}
+          {batchSum(row, unit) || manufacturer}
         </div>
       </div>
-      <TextField
-        {...cell('batchNo')}
-        autoFocus={autoFocus}
-        autoCapitalize="characters"
-        spellCheck={false}
-        maxLength={100}
-      />
-      <TextField
-        {...cell('expiry')}
-        inputMode="numeric"
-        placeholder="MM/YYYY"
-        maxLength={7}
-        onChange={(event) => onChange({ expiry: withSlash(event.target.value) })}
-        onBlur={() => onChange({ expiry: withFullYear(row.expiry) })}
-      />
-      <TextField {...cell('packs')} inputMode="numeric" maxLength={4} />
-      <TextField {...cell('packSize')} inputMode="numeric" maxLength={4} />
-      <TextField {...cell('packMrp')} inputMode="decimal" maxLength={15} />
+      <div className="col-span-full min-w-0">
+        <BatchFields
+          batch={row}
+          onChange={onChange}
+          errorOf={errorOf}
+          autoFocus={autoFocus}
+        />
+      </div>
+      {/* Last for the keyboard, beside the name for the eye. */}
       <TextButton
-        className="col-span-full row-start-1 -my-2.5 justify-self-end"
+        className="col-start-2 row-start-1 -my-2.5"
         aria-label={`Remove ${name}`}
         onClick={onRemove}
       >
@@ -137,18 +91,4 @@ function Row({ row, autoFocus, errorOf, onChange, onRemove }: RowProps) {
       </TextButton>
     </div>
   );
-}
-
-/** A number pad has no slash, so `0227` becomes `02/27` while it is typed. */
-function withSlash(text: string): string {
-  return /^\d{3,}$/.test(text) ? `${text.slice(0, 2)}/${text.slice(2)}` : text;
-}
-
-/** `02/27` becomes `02/2027`; anything unclear stays for the server to explain. */
-function withFullYear(text: string): string {
-  try {
-    return formatExpiry(parseExpiry(text));
-  } catch {
-    return text;
-  }
 }

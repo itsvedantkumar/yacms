@@ -110,7 +110,7 @@ test('a bill looks the same on its page and beside the pending payments', async 
     '₹600',
     'Take payment',
     'Print',
-    'Send on WhatsApp',
+    'Send bill on WhatsApp',
     'Copy link',
   ]);
 
@@ -182,8 +182,10 @@ test('payments and deposits have their own slip', async ({ page, seeded }) => {
   await page.getByRole('link', { name: /^RCP\// }).click();
   const paper = page.getByRole('article');
   await expect(paper).toContainText('Four Hundred Rupees Only');
+  await expect(paper.getByRole('heading')).toHaveText('Receipt');
   await page.goto(`/payments/${seeded.depositPayment}/print`);
-  await expect(paper).toContainText('Deposit for admission');
+  await expect(paper.getByRole('heading')).toHaveText('Deposit receipt');
+  await expect(paper).toContainText(/Admission no\.ADM\/E2E\//);
 });
 
 test('only the paper is printed', async ({ page, seeded }) => {
@@ -201,7 +203,7 @@ test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded 
   await page.goto(`/bills/${seeded.partPaid}`);
   await page.getByRole('button', { name: 'Copy link' }).click();
   const url = await page.getByLabel('Link to this receipt').inputValue();
-  expect(url).toMatch(/^http:\/\/localhost:3210\/r\/[\w-]{43}$/);
+  expect(url).toMatch(/^http:\/\/localhost:\d+\/r\/[\w-]{43}$/);
 
   const patient = await openAs(null);
   const response = await patient.goto(url);
@@ -276,13 +278,13 @@ test('WhatsApp opens with the link in the message', async ({ page, seeded }) => 
     .route('https://wa.me/**', (route) => route.fulfill({ body: 'ok' }));
   await page.goto(`/bills/${seeded.partPaid}`);
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
+  await page.getByRole('button', { name: 'Send bill on WhatsApp' }).click();
   const chat = await popup;
   await chat.waitForURL(/wa\.me/);
   const url = new URL(chat.url());
   expect(url.pathname).toBe('/919811111111');
   expect(url.searchParams.get('text')).toMatch(
-    /^Example Clinic: receipt OPD\/\d\d-\d\d\/\d{6} for ₹1,000\. View: http:\/\/localhost:3210\/r\/[\w-]{43}$/
+    /^Example Clinic: receipt OPD\/\d\d-\d\d\/\d{6} for ₹1,000\. View: http:\/\/localhost:\d+\/r\/[\w-]{43}$/
   );
 });
 

@@ -5,18 +5,23 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import PrintBillPage from '@/app/(app)/bills/[id]/print/page';
 import InterimPage from '@/app/(app)/ipd/[id]/interim/page';
+import SummaryPage from '@/app/(app)/ipd/[id]/summary/page';
 import AdmittedPage from '@/app/(app)/ipd/page';
 import LabBillsPage from '@/app/(app)/lab/bills/page';
 import PharmacyBillsPage from '@/app/(app)/pharmacy/bills/page';
 import H1RegisterPage from '@/app/(app)/pharmacy/h1-register/page';
+import MedicinesPage from '@/app/(app)/pharmacy/medicines/page';
+import PharmacyPage from '@/app/(app)/pharmacy/page';
 import DayEndPage from '@/app/(app)/reports/day-end/page';
 import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
+import StaffPage from '@/app/(app)/settings/staff/page';
 import StatementPage from '@/app/(app)/statement/[patientId]/page';
 import type { Actor } from '@/auth/permissions';
 import { formatDateTime, formatDay } from '@/components/format';
 import type { Db } from '@/db/client';
-import { admissionCharges, admissions, bills, patients } from '@/db/schema';
+import { admissionCharges, admissions, bills, medicines, patients } from '@/db/schema';
 import { istDate } from '@/domain/dates';
+import type { SummaryContent } from '@/domain/summary';
 import {
   addCharge,
   admitPatient,
@@ -30,6 +35,8 @@ import {
   getBill,
   recordPayment,
 } from '@/services/bills';
+import { reopenSummary, saveSummaryDraft, signSummary } from '@/services/summaries';
+import { insertUser, setActive } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -166,6 +173,51 @@ const discharge = (admissionId: number) =>
 const datesOn = async (billId: number) =>
   (await getBill(db, front, billId)).items.map((item) => item.date);
 
+test('"Add stock" is on the pharmacy pages, unless the header has it', async () => {
+  for (const page of [PharmacyPage, MedicinesPage]) {
+    expect(await htmlOf(page, pharm)).toContain('href="/pharmacy/stock-in"');
+    // Then it is the main button of the pharmacy, on every page.
+    const locked = { ...pharm, staffBilling: false };
+    expect(await htmlOf(page, locked)).not.toContain('href="/pharmacy/stock-in"');
+  }
+});
+
+test('a long medicine list starts with 100 medicines, each with all its batches', async () => {
+  for (let i = 0; i < 101; i++) {
+    const name = `Aaa ${String(i).padStart(3, '0')}`;
+    const { id } = await makeMedicine(db, { name });
+    for (const batchNo of ['ONE', 'TWO']) {
+      await makeBatch(db, { medicineId: id, createdBy: owner.id, batchNo });
+    }
+  }
+  const all = await db.$count(medicines);
+  const html = await htmlOf(MedicinesPage, pharm);
+  const [, ...rows] = rowsOf(html, 'Medicines and their batches in stock');
+  expect(rows).toHaveLength(200);
+  expect(rows.slice(-2).map(([name, batchNo]) => [name!.slice(0, 7), batchNo])).toEqual([
+    ['Aaa 099', 'ONE'],
+    ['Aaa 099', 'TWO'],
+  ]);
+  expect(textOf(html)).toContain(`the first 100 of ${all} medicines`);
+});
+
+test('the staff list says when a doctor login has no doctor', async () => {
+  const { id: signsFor } = await makeDoctor(db, { name: 'Dr Listed' });
+  const userId = await insertUser(db, null, {
+    ...{ username: 'listed', fullName: 'Login Listed', password: 'correct horse 1' },
+    ...{ role: 'doctor', doctorId: signsFor },
+  });
+  const worksAs = async () =>
+    rowsOf(await htmlOf(StaffPage, owner), 'Staff logins').find(([name]) =>
+      name!.startsWith('Login Listed')
+    )![2];
+  expect(await worksAs()).toBe('Doctor: Dr Listed');
+  await setActive(db, owner, { userId, isActive: false });
+  expect(await worksAs()).toBe('Doctor: not chosen');
+  await setActive(db, owner, { userId, isActive: true });
+  expect(await worksAs()).toBe('Doctor: not chosen');
+});
+
 // Papers
 
 test('a final bill says when the stay was, and the day of every line', async () => {
@@ -260,6 +312,164 @@ test('every sheet says whose it is, and the last words stand with the total', as
   expect(statement.head).toContain(`${who} Patient statement`);
   expect(statement.closing).toContain('Total due ₹500');
   expect(statement.closing).toContain('Prepared by');
+});
+
+const SUMMARY: SummaryContent = {
+  dischargeDate: istDate(),
+  vitals: { bp: '120/80', temperature: '98.4 F' },
+  diagnosis: 'Dengue <b>fever</b>\nDiabetes',
+  treatment: 'IV fluids',
+  medicines: [{ name: 'Paracetamol 650', dose: '1', when: 'Night', days: '5 days' }],
+  followUp: 'After 5 days',
+};
+const PASSWORD = 'correct horse 1';
+
+/** A doctor of this name with a login, and a stay of the patient under him. */
+async function stayOfSigner(name: string) {
+  const { id: signerId } = await makeDoctor(db, {
+    ...{ name, qualification: 'MBBS, MD', registrationNo: 'MMC 77' },
+  });
+  const id = await insertUser(db, null, {
+    ...{
+      username: `signer${signerId}`,
+      fullName: name,
+      role: 'doctor',
+      password: PASSWORD,
+    },
+    doctorId: signerId,
+  });
+  const signer: Actor = { id, role: 'doctor', name, doctorId: signerId };
+  const { admissionId } = await admitPatient(db, front, {
+    ...{ patientId: patient.id, doctorId: signerId },
+  });
+  const signIt = (revision: number | null, content: Partial<SummaryContent> = {}) =>
+    signSummary(
+      db,
+      signer,
+      {
+        ...{ admissionId, revision, password: PASSWORD },
+        content: { ...SUMMARY, ...content },
+      },
+      { ip: '10.0.0.1', userAgent: 'test' }
+    );
+  return { signer, admissionId, signIt };
+}
+
+test('a summary is a paper once it is signed, and only then', async () => {
+  const { signer, admissionId, signIt } = await stayOfSigner('Dr Paper One');
+  await saveSummaryDraft(db, front, { admissionId, revision: null, content: SUMMARY });
+  for (const actor of [front, signer, owner]) {
+    const draft = await htmlOf(SummaryPage, actor, admissionId);
+    expect(draft).not.toContain('data-paper');
+    expect(draft).not.toContain('>Print<');
+    expect(draft.includes('Sign summary')).toBe(actor === signer);
+  }
+  await signIt(1);
+
+  const html = await htmlOf(SummaryPage, front, admissionId);
+  expect(html).toContain('data-paper="full"');
+  expect(html).toContain('Print');
+  expect(html).not.toContain('<textarea');
+  const text = textOf(html);
+  const today = formatDay(istDate());
+  for (const part of [
+    `Patient ${patient.name} Patient ID ${patient.uhid}`,
+    `Admitted on ${today} Discharged on ${today} Doctor Dr Paper One, MBBS, MD`,
+    'Vitals at discharge Temperature 98.4 F BP (mmHg) 120/80 Diagnosis',
+    'Dengue &lt;b&gt;fever&lt;/b&gt; Diabetes',
+    'Treatment given IV fluids Medicines to take home Medicine Dose When For how long',
+    'Paracetamol 650 1 Night 5 days Follow-up After 5 days',
+    `Signed by Dr Paper One, MBBS, MD Reg. no. MMC 77 ${today}, `,
+  ]) {
+    expect(text).toContain(part);
+  }
+  expect(text).not.toContain('Pulse');
+  expect(text).not.toContain('version');
+  const sheets = sheetsOf(html);
+  expect(sheets.head).toContain(`${patient.name} ${patient.uhid} Discharge summary, `);
+  // The signature is never on another sheet than its date.
+  expect(sheets.closing).toContain('Signed by Dr Paper One');
+  expect(sheets.closing).toContain('Printed by');
+  // The desk can only print it.
+  expect(html).not.toContain('Correct summary');
+  expect(await htmlOf(SummaryPage, signer, admissionId)).toContain('Correct summary');
+});
+
+test('the paper says in words that there is no medicine, and leaves out empty vitals', async () => {
+  const { admissionId, signIt } = await stayOfSigner('Dr Paper Two');
+  await signIt(null, { medicines: [], vitals: {} });
+  const text = textOf(await htmlOf(SummaryPage, front, admissionId));
+  expect(text).toContain('Medicines to take home None Follow-up');
+  expect(text).not.toContain('Vitals');
+});
+
+test('the age on a summary is that of the day the patient went home', async () => {
+  const { admissionId, signIt } = await stayOfSigner('Dr Paper Three');
+  await signIt(null);
+  const later = new Date(Date.now() + 3 * 366 * 86_400_000);
+  const age = () =>
+    htmlOf(SummaryPage, front, admissionId).then(
+      (html) => /Age and sex (\d+ y)/.exec(textOf(html))![1]
+    );
+  const before = await age();
+  vi.useFakeTimers({ toFake: ['Date'], now: later });
+  try {
+    expect(await age()).toBe(before);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('an owner who signs is named beside the doctor of the stay', async () => {
+  const { admissionId, signIt } = await stayOfSigner('Dr Paper Four');
+  await signIt(null);
+  const { id: ownDoctorId } = await makeDoctor(db, {
+    ...{ name: 'Dr Paper Boss', qualification: 'MS' },
+  });
+  const id = await insertUser(db, null, {
+    ...{ username: 'boss', fullName: 'Boss', role: 'owner', password: PASSWORD },
+    doctorId: ownDoctorId,
+  });
+  const boss: Actor = { id, role: 'owner', name: 'Boss', doctorId: ownDoctorId };
+  await reopenSummary(db, boss, { admissionId });
+  await signSummary(
+    db,
+    boss,
+    { admissionId, revision: 2, content: SUMMARY, password: PASSWORD },
+    { ip: '10.0.0.1', userAgent: 'test' }
+  );
+  const text = textOf(await htmlOf(SummaryPage, front, admissionId));
+  expect(text).toContain('Doctor Dr Paper Four, MBBS, MD');
+  expect(text).toContain('Signed by Dr Paper Boss, MS');
+  expect(text).not.toContain('Reg. no. MMC 77');
+});
+
+test('a paper that is being corrected, or was, says so', async () => {
+  const { signer, admissionId, signIt } = await stayOfSigner('Dr Paper Five');
+  const first = () => htmlOf(SummaryPage, front, admissionId, { version: '1' });
+  await signIt(null);
+  await reopenSummary(db, signer, { admissionId });
+  const open = await htmlOf(SummaryPage, front, admissionId);
+  expect(open).not.toContain('data-paper');
+  expect(open).toContain(`href="/ipd/${admissionId}/summary?version=1"`);
+  // The old one can be read meanwhile, but there is nothing to print.
+  const meanwhile = await first();
+  expect(textOf(meanwhile)).toContain('Replaced by a corrected version');
+  expect(meanwhile).not.toContain('Print</button>');
+
+  await signIt(2, { diagnosis: 'Malaria' });
+  const second = textOf(await htmlOf(SummaryPage, front, admissionId));
+  expect(second).toContain('Corrected summary, version 2');
+  expect(second).toContain('Malaria');
+  const old = await first();
+  expect(textOf(old)).toContain('Replaced by a corrected version');
+  expect(textOf(old)).not.toContain('Malaria');
+  expect(old).toContain('Print</button>');
+  for (const version of ['2x', '0', '3', '']) {
+    await expect(
+      htmlOf(SummaryPage, front, admissionId, { version })
+    ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+  }
 });
 
 test('beside a stay the total of a statement is only about finished bills', async () => {

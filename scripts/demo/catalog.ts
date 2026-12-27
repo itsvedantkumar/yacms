@@ -1,4 +1,5 @@
 import type { MedicineUnit } from '@/domain/stock';
+import type { SummaryContent } from '@/domain/summary';
 
 /*
  * Who and what the demo clinic has. All of it is made up: the surnames say so, and the
@@ -160,13 +161,20 @@ export type DemoMedicine = {
   unit?: MedicineUnit;
   reorderLevel?: number;
   scheduleH1?: boolean;
-  /** The batch expires at the end of the month this many months ahead; 18 if left out. */
-  expiresInMonths?: number;
+  /** What is left of the batch before, which is sold first. */
+  older?: { packs: number; mrp: number; expiresInMonths: number };
 };
 
 export const MEDICINES: DemoMedicine[] = [
   { name: 'Paracetamol 500', packSize: 15, mrp: 20, packs: 60, reorderLevel: 150 },
-  { name: 'Paracetamol 650', packSize: 15, mrp: 30, packs: 40, reorderLevel: 100 },
+  {
+    name: 'Paracetamol 650',
+    packSize: 15,
+    mrp: 30,
+    packs: 40,
+    reorderLevel: 100,
+    older: { packs: 12, mrp: 28, expiresInMonths: 7 },
+  },
   { name: 'Ibuprofen 400', packSize: 15, mrp: 28, packs: 30, reorderLevel: 60 },
   { name: 'Diclofenac 50', packSize: 10, mrp: 32, packs: 30, reorderLevel: 50 },
   { name: 'Cetirizine 10', packSize: 10, mrp: 18, packs: 40, reorderLevel: 60 },
@@ -198,13 +206,27 @@ export const MEDICINES: DemoMedicine[] = [
     reorderLevel: 20,
     scheduleH1: true,
   },
-  { name: 'Pantoprazole 40', packSize: 15, mrp: 140, packs: 40, reorderLevel: 90 },
+  {
+    name: 'Pantoprazole 40',
+    packSize: 15,
+    mrp: 140,
+    packs: 40,
+    reorderLevel: 90,
+    older: { packs: 15, mrp: 132, expiresInMonths: 5 },
+  },
   { name: 'Domperidone 10', packSize: 10, mrp: 35, packs: 20, reorderLevel: 40 },
   { name: 'Ondansetron 4', packSize: 10, mrp: 48, packs: 20, reorderLevel: 40 },
   { name: 'Metformin 500', packSize: 20, mrp: 38, packs: 40, reorderLevel: 120 },
   { name: 'Glimepiride 1', packSize: 15, mrp: 75, packs: 20, reorderLevel: 60 },
   { name: 'Amlodipine 5', packSize: 15, mrp: 42, packs: 30, reorderLevel: 90 },
-  { name: 'Telmisartan 40', packSize: 15, mrp: 110, packs: 30, reorderLevel: 90 },
+  {
+    name: 'Telmisartan 40',
+    packSize: 15,
+    mrp: 110,
+    packs: 30,
+    reorderLevel: 90,
+    older: { packs: 16, mrp: 105, expiresInMonths: 8 },
+  },
   { name: 'Atorvastatin 10', packSize: 15, mrp: 105, packs: 25, reorderLevel: 60 },
   {
     name: 'Vitamin D3 60,000 IU',
@@ -226,10 +248,10 @@ export const MEDICINES: DemoMedicine[] = [
     name: 'Cough syrup 100 ml',
     packSize: 1,
     mrp: 95,
-    packs: 30,
+    packs: 24,
     unit: 'bottle',
     reorderLevel: 10,
-    expiresInMonths: 1,
+    older: { packs: 20, mrp: 90, expiresInMonths: 1 },
   },
   {
     name: 'Antiseptic cream 20 g',
@@ -335,10 +357,27 @@ export const PEOPLE: DemoPerson[] = [
   { name: 'Baby Sample', sex: 'male', years: 1, months: 3 },
   { name: 'Leela Specimen', sex: 'female', years: 67 },
   { name: 'Balwant Example', sex: 'male', years: 74 },
+  { name: 'Gopal Sample', sex: 'male', years: 63 },
 ];
 
-/** The days count back from today. */
-export const STAYS = [
+export type DemoStay = {
+  person: string;
+  doctor: string;
+  room: string;
+  attendant: string;
+  /** The days count back from today. */
+  admitted: number;
+  discharged: number | null;
+  /** In rupees. */
+  deposit: number;
+  /**
+   * The front desk writes it on the day of discharge, and the doctor signs it then. For a
+   * patient who is still here it is written today and waits for the signature.
+   */
+  summary?: Omit<SummaryContent, 'dischargeDate'>;
+};
+
+export const STAYS: DemoStay[] = [
   {
     person: 'Balwant Example',
     doctor: 'Dr Demo One',
@@ -347,6 +386,71 @@ export const STAYS = [
     admitted: 6,
     discharged: 3,
     deposit: 5000,
+    summary: {
+      vitals: {
+        temperature: '98.4 °F',
+        pulse: '76',
+        bp: '128/80',
+        respiratoryRate: '16',
+        spo2: '98',
+      },
+      diagnosis: 'Upset stomach with mild loss of fluids (made-up example)',
+      treatment:
+        'ORS by mouth, light food and rest.\nWatched for three days. Eating and drinking well since the second day.',
+      medicines: [
+        {
+          name: 'ORS powder, orange',
+          dose: '1 sachet in 1 litre',
+          when: 'In small sips through the day',
+          days: '2 days',
+        },
+        {
+          name: 'Paracetamol 500',
+          dose: '1 tablet',
+          when: 'Only for fever, at most 3 a day',
+          days: '3 days',
+        },
+      ],
+      followUp:
+        'Come back after 7 days.\nCome at once if the vomiting starts again or you cannot drink.',
+    },
+  },
+  {
+    person: 'Gopal Sample',
+    doctor: 'Dr Demo One',
+    room: 'Room 3',
+    attendant: 'Sudha Sample',
+    admitted: 3,
+    discharged: null,
+    deposit: 8000,
+    summary: {
+      vitals: {
+        temperature: '98.6 °F',
+        pulse: '80',
+        bp: '130/84',
+        respiratoryRate: '16',
+        spo2: '97',
+      },
+      diagnosis: 'Fever with a sore throat, now settled (made-up example)',
+      treatment:
+        'Rest, plenty to drink and paracetamol for the fever.\nNo fever since yesterday morning. Sleeping and eating well.',
+      medicines: [
+        {
+          name: 'Paracetamol 650',
+          dose: '1 tablet',
+          when: 'Only for fever, at most 3 a day',
+          days: '3 days',
+        },
+        {
+          name: 'Cetirizine 10',
+          dose: '1 tablet',
+          when: 'At night',
+          days: '5 days',
+        },
+      ],
+      followUp:
+        'Come back after 5 days.\nCome earlier if the fever returns or swallowing hurts more.',
+    },
   },
   {
     person: 'Leela Specimen',

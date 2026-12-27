@@ -1,14 +1,27 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
 import { getDb } from '@/db/client';
-import { listMedicines } from '@/services/stock';
-import { PharmacyLinks } from '../pharmacy-links';
+import { istDate } from '@/domain/dates';
+import { listMedicines, listSuppliers } from '@/services/stock';
+import { PharmacyLinks, stockInButton } from '../pharmacy-links';
 import { MedicineList } from './medicine-list';
 
 export const metadata: Metadata = { title: 'Medicines' };
 
 export default async function MedicinesPage() {
   const actor = await requirePermission('stock.manage');
-  const medicines = await listMedicines(await getDb(), actor);
-  return <MedicineList medicines={medicines} tabs={<PharmacyLinks actor={actor} />} />;
+  const db = await getDb();
+  const [medicines, suppliers] = await Promise.all([
+    listMedicines(db, actor),
+    listSuppliers(db, actor),
+  ]);
+  return (
+    <MedicineList
+      medicines={medicines}
+      suppliers={suppliers}
+      today={istDate()}
+      tabs={<PharmacyLinks actor={actor} />}
+      stockInButton={stockInButton(actor)}
+    />
+  );
 }

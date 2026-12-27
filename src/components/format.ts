@@ -11,6 +11,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   front_desk: 'front desk',
   pharmacy: 'pharmacy',
   lab: 'lab',
+  doctor: 'doctor',
 };
 export const BILL_TYPE_LABELS: Record<BillType, string> = {
   opd: 'OPD',
@@ -35,9 +36,12 @@ export const SEX_LABELS: Record<Patient['sex'], string> = {
   other: 'Other',
 };
 
-/** `34 y, Female` */
-export function ageAndSex({ dob, sex }: Pick<Patient, 'dob' | 'sex'>): string {
-  return `${ageLabel(dob)}, ${SEX_LABELS[sex]}`;
+/** `34 y, Female`, today or on the day a paper is about. */
+export function ageAndSex(
+  { dob, sex }: Pick<Patient, 'dob' | 'sex'>,
+  onDay?: string
+): string {
+  return `${ageLabel(dob, onDay)}, ${SEX_LABELS[sex]}`;
 }
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');

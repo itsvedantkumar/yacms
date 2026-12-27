@@ -27,6 +27,7 @@ beforeAll(async () => {
   const password = 'demo-password';
   await seedDemo(db, {
     ...{ owner: password, front_desk: password, pharmacy: password, lab: password },
+    doctor: password,
   });
 }, 60_000);
 afterEach(() => {

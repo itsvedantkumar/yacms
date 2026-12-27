@@ -6,6 +6,7 @@ import { LinkButton, linkButtonClass } from '@/components/button';
 import { ageAndSex, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
+import { WelcomeButton } from '@/components/patients/message-buttons';
 import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
@@ -17,7 +18,7 @@ import {
   patientBalance,
   patientVisits,
 } from '@/services/patient-history';
-import { getPatient, type Patient } from '@/services/patients';
+import { getPatient, mayWelcome, type Patient } from '@/services/patients';
 import { History } from './history';
 
 export const metadata: Metadata = { title: 'Patient' };
@@ -57,7 +58,12 @@ export default async function PatientPage({ params, searchParams }: Props) {
       filters={
         <Balance actor={actor} balancePaise={balancePaise} isAdmitted={Boolean(stay)} />
       }
-      actions={<Jobs actor={actor} patientId={patientId} stay={stay} />}
+      actions={
+        <>
+          <Jobs actor={actor} patientId={patientId} stay={stay} />
+          {mayWelcome(actor, patient) && <WelcomeButton patientId={patientId} />}
+        </>
+      }
       flush
     >
       <Split
@@ -87,7 +93,6 @@ function Balance({
   isAdmitted: boolean;
 }) {
   const label = balancePaise < 0 ? 'Refund due' : 'Balance due';
-  const seesAll = can(actor, 'statement.read');
   return (
     <div className="flex max-w-sm flex-col justify-center md:min-h-control">
       <p className="flex items-baseline gap-2">
@@ -96,10 +101,8 @@ function Balance({
           {formatINR(Math.abs(balancePaise))}
         </span>
       </p>
-      {!seesAll && (
-        <p className="text-small text-quiet">
-          On {actor.role === 'pharmacy' ? 'pharmacy' : 'lab'} bills only.
-        </p>
+      {(actor.role === 'pharmacy' || actor.role === 'lab') && (
+        <p className="text-small text-quiet">On {actor.role} bills only.</p>
       )}
       {isAdmitted && (
         <p className="text-small text-quiet">

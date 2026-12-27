@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
+import { can } from '@/auth/permissions';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
@@ -26,6 +27,7 @@ export default async function DuesPage({ searchParams }: Props) {
   // Not looked for in the list: once it is paid in the pane, it has left the list.
   const chosen = await findChosen(params.bill, (id) => getBill(db, actor, id));
   const duePaise = bills.reduce((sum, bill) => sum + bill.balancePaise, 0);
+  const mayTakeAll = bills.every(({ type }) => can(actor, `payment.take.${type}`));
   return (
     <Page
       title="Pending payments"
@@ -39,11 +41,18 @@ export default async function DuesPage({ searchParams }: Props) {
       <Split
         mode="sheet"
         listHref="/dues"
-        hint={bills.length > 0 ? 'Choose a bill to take its payment here.' : ''}
+        hint={
+          bills.length === 0
+            ? ''
+            : mayTakeAll
+              ? 'Choose a bill to take its payment here.'
+              : 'Choose a bill to see it here.'
+        }
         pane={
           chosen && (
             <section key={chosen.bill.id} aria-label={`Bill ${chosen.bill.billNo}`}>
               <BillPane
+                actor={actor}
                 view={chosen}
                 about={<p>Billed on {formatDay(istDate(chosen.bill.createdAt))}</p>}
               />

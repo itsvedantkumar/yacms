@@ -59,10 +59,18 @@ test.each([
   expect(appUrl()).toBe(expected);
 });
 
+test.each([
+  ['https://clinic.example/', 'https://clinic.example'],
+  ['clinic.example//', 'https://clinic.example'],
+  ['http://localhost:3000/', 'http://localhost:3000'],
+])('%s is given without its last slash', (typed, expected) => {
+  vi.stubEnv('APP_URL', typed);
+  expect(appUrl()).toBe(expected);
+});
+
 // With https forced on them nobody could sign in there.
 test.each([
   'http://localhost:3000',
-  'http://localhost:3000/',
   'http://127.0.0.1:3210',
   'http://clinic-pc:3000',
   'http://clinic-pc.local',

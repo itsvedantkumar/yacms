@@ -12,7 +12,8 @@ import { demoSignIn } from './actions';
 
 const PEOPLE: { role: Role; label: string; icon: IconName }[] = [
   { role: 'owner', label: 'Owner', icon: 'reports' },
-  { role: 'front_desk', label: 'Front desk', icon: 'opd' },
+  { role: 'front_desk', label: 'Front desk', icon: 'patients' },
+  { role: 'doctor', label: 'Doctor', icon: 'opd' },
   { role: 'pharmacy', label: 'Pharmacy', icon: 'pharmacy' },
   { role: 'lab', label: 'Lab', icon: 'lab' },
 ];
@@ -37,6 +38,8 @@ export function DemoButtons() {
             icon={icon}
             disabled={isPending || !isHydrated}
             aria-busy={isPending || undefined}
+            // Five in two columns: the first one alone.
+            className="first:col-span-2"
           >
             {label}
           </Button>

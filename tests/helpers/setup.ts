@@ -16,6 +16,7 @@ for (const name of [
   'DEMO_PW_FRONTDESK',
   'DEMO_PW_PHARMACY',
   'DEMO_PW_LAB',
+  'DEMO_PW_DOCTOR',
 ]) {
   delete process.env[name];
 }

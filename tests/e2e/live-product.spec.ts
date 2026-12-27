@@ -3,7 +3,7 @@ import type { Locator } from '@playwright/test';
 import type { Role } from '../../src/auth/permissions';
 import { formatDay } from '../../src/components/format';
 import { istDate } from '../../src/domain/dates';
-import { expect, openMenu, startAgain } from './fixtures';
+import { expect, openMenu, startAgain, temporaryPassword } from './fixtures';
 import { type Clinic, type Desk, PATIENCE, test, typeSecret } from './live-product-kit';
 import {
   addDoctor,
@@ -1515,7 +1515,7 @@ test('owner', async ({ clinic }) => {
       return;
     }
     await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
-    const temporary = await dialog.locator('dd').last().innerText();
+    const temporary = await temporaryPassword(dialog);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(office.row(member.fullName)).toContainText('Temporary password');
     await expect(office.row(member.fullName)).toContainText('Never');
@@ -1568,7 +1568,7 @@ test('owner', async ({ clinic }) => {
     await expect(
       forgotten.getByRole('heading', { name: 'New password is ready' })
     ).toBeVisible();
-    const next = await forgotten.locator('dd').last().innerText();
+    const next = await temporaryPassword(forgotten);
     await forgotten.getByRole('button', { name: 'Done' }).click();
     await staff.page.goto('/');
     await expect(staff.page).toHaveURL(/\/login/);
@@ -1679,6 +1679,7 @@ test('everyone', async ({ clinic }) => {
       ['Lab', 'Lab'],
       ['My collection', 'My collection'],
     ],
+    doctor: [['Home', 'Home']],
   };
   const MANAGEMENT = [
     '/reports',

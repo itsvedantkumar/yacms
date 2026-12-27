@@ -90,12 +90,18 @@ function offScale(): string[] {
     }
   };
   for (const sheet of document.styleSheets) collect(sheet.cssRules);
-  const scale = (pattern: RegExp) =>
+  const scale = (pattern: RegExp, styles = root) =>
     [...names]
       .filter((name) => pattern.test(name))
-      .map((name) => parseFloat(root.getPropertyValue(name)));
+      .map((name) => parseFloat(styles.getPropertyValue(name)));
   const textSizes = scale(/^--text-(?!paper-)[a-z]+$/);
-  const paperSizes = scale(/^--text-paper-[a-z]+$/);
+  // A small sheet has smaller ones.
+  const paperSizes = new Map(
+    [...document.querySelectorAll('[data-paper]')].map((paper) => [
+      paper,
+      scale(/^--text-paper-[a-z]+$/, getComputedStyle(paper)),
+    ])
+  );
   const corners = scale(/^--radius-[a-z]+$/);
   const [control] = scale(/^--spacing-control$/);
   // Radio buttons and tick boxes have one size of their own.
@@ -115,7 +121,8 @@ function offScale(): string[] {
       );
 
     const size = parseFloat(style.fontSize);
-    const isPaper = element.closest('[data-paper]') && paperSizes.includes(size);
+    const paper = element.closest('[data-paper]');
+    const isPaper = paper && paperSizes.get(paper)!.includes(size);
     if (!isPaper && !textSizes.includes(size)) report(`text of ${size}px`);
 
     const { width, height } = element.getBoundingClientRect();

@@ -168,6 +168,64 @@ export const CANCELLED_BILL: BillView = {
   payments: [],
   patient: ASHA,
 };
+const ADMITTED_AT = new Date('2026-12-20T18:40:00+05:30');
+const STAY_ITEMS = [
+  { ...item(1, 'service', 'Room, one day', 450_000), date: '2026-12-21' },
+  { ...item(2, 'service', 'Nursing, one day', 150_000), date: '2026-12-21' },
+  { ...item(3, 'service', 'Doctor visit, Dr Demo One', 70_000), date: '2026-12-22' },
+  {
+    ...item(4, 'linked_bill', 'Pharmacy bill PH/26-27/000131', 123_450),
+    date: '2026-12-22',
+  },
+];
+const DEPOSIT_PAYMENT: PaymentView['payment'] = {
+  ...PAYMENT,
+  id: 2,
+  receiptNo: 'RCP/26-27/000198',
+  mode: 'card',
+  amountPaise: 500_000,
+  reference: null,
+  patientId: ASHA.id,
+  billId: null,
+  admissionId: 9,
+  createdAt: ADMITTED_AT,
+};
+/** The final bill of a stay, less a deposit. */
+export const STAY_BILL: BillView = {
+  ...BILL,
+  bill: {
+    ...BILL.bill,
+    billNo: 'IPD/26-27/000031',
+    type: 'ipd',
+    docTitle: 'Bill cum Receipt',
+    patientId: ASHA.id,
+    appointmentId: null,
+    admissionId: 9,
+    subtotalPaise: 793_450,
+    discountPaise: 0,
+    discountReason: null,
+    taxablePaise: 793_450,
+    roundOffPaise: 50,
+    totalPaise: 793_500,
+    paidPaise: 500_000,
+    balancePaise: 293_500,
+  },
+  items: STAY_ITEMS,
+  payments: [{ ...DEPOSIT_PAYMENT, correctedFrom: null }],
+  patient: ASHA,
+  tokenNo: null,
+  followUp: null,
+  ipNo: 'ADM/26-27/000031',
+  stay: { admittedAt: ADMITTED_AT, dischargedAt: AT },
+};
+export const DEPOSIT: PaymentView = {
+  payment: DEPOSIT_PAYMENT,
+  patient: ASHA,
+  seller: SELLER,
+  billType: null,
+  billNo: null,
+  ipNo: STAY_BILL.ipNo,
+};
 export const RECEIPT: PaymentView = {
   payment: PAYMENT,
   patient: LONG_NAME,

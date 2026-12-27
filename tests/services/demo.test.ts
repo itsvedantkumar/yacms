@@ -21,6 +21,7 @@ import { DEMO_STAFF } from '@/domain/demo';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import { createPatient } from '@/services/patients';
 import { getSettings, updateSettings } from '@/services/settings';
+import { getSummary, listSummaryWork, signSummary } from '@/services/summaries';
 import {
   changeOwnPassword,
   createUser,
@@ -42,7 +43,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined, set: request.setCookie }),
 }));
 
-const ROLES: Role[] = ['owner', 'front_desk', 'pharmacy', 'lab'];
+const ROLES: Role[] = ['owner', 'front_desk', 'pharmacy', 'lab', 'doctor'];
 const PASSWORD = 'correct horse 1';
 const CLIENT = { ip: '10.0.0.1', userAgent: 'test' };
 const TOO_OFTEN = 'The demo was opened too often from here.';
@@ -87,7 +88,7 @@ const enterTimes = async (count: number, ip?: string) => {
 };
 async function actorOf(role: Role): Promise<Actor> {
   const [user] = await db.select().from(users).where(eq(users.role, role));
-  return { id: user!.id, role, name: user!.fullName };
+  return { id: user!.id, role, name: user!.fullName, doctorId: user!.doctorId };
 }
 
 // Signing in without a password
@@ -130,7 +131,7 @@ test.each(REAL_LOGINS)('a clinic with %s is open to nobody', async (_name, login
   await expectClosed();
 });
 
-test('only the four made-up people are open', async () => {
+test('only the five made-up people are open', async () => {
   for (const role of ['frontdesk', 'admin', '', 'null', 'toString', '__proto__']) {
     await expect(enter(role)).rejects.toThrow(NotFoundError);
   }
@@ -242,6 +243,7 @@ const passwords = {
   front_desk: PASSWORD,
   pharmacy: PASSWORD,
   lab: PASSWORD,
+  doctor: PASSWORD,
 };
 
 test('a reset erases what visitors left and makes the demo again', async () => {
@@ -262,8 +264,18 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   for (const table of [sessions, loginAttempts]) expect(await db.$count(table)).toBe(0);
   const { clinicName, pharmacyName, uhidPrefix } = clinicConfig;
   const [settings] = await db.select().from(clinicSettings);
-  expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix });
+  const reviewUrl = 'https://example.com/review';
+  expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix, reviewUrl });
   expect(JSON.stringify(settings)).not.toMatch(/Rude|27AAPFU0939F1ZV/);
+
+  // A visitor signs the summary that waits for the doctor, without a password.
+  const doctor = await actorOf('doctor');
+  const { toSign, signed } = await listSummaryWork(db, doctor);
+  expect([toSign.length, signed.length]).toEqual([1, 1]);
+  const { admissionId } = toSign[0]!;
+  const { revision, content } = await getSummary(db, doctor, admissionId);
+  await signSummary(db, doctor, { admissionId, revision, content, password: '' }, CLIENT);
+  expect((await listSummaryWork(db, doctor)).toSign).toEqual([]);
 
   // The next build does it again, on what this one left.
   await createPatient(db, await actorOf('front_desk'), {
@@ -271,6 +283,8 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   });
   expect(await resetDemo(db, passwords, now)).toEqual(first);
   expect(await db.$count(patients, eq(patients.name, 'Rude Word'))).toBe(0);
+  const again = await listSummaryWork(db, await actorOf('doctor'));
+  expect([again.toSign.length, again.signed.length]).toEqual([1, 1]);
   for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();
 }, 120_000);
 
@@ -320,12 +334,13 @@ test.each([
 ])('with %o nothing is erased', async (env) => {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   await expect(db.transaction(eraseDemo)).rejects.toThrow('must both be 1');
-  expect(await db.$count(users)).toBe(4);
+  expect(await db.$count(users)).toBe(ROLES.length);
 });
 
 test.each([
   ['DEMO_BANNER', { DEMO_BANNER: '' }],
   ['a password', { DEMO_PW_LAB: '' }],
+  ['the password of the doctor', { DEMO_PW_DOCTOR: '' }],
 ])('a build of the public demo without %s stops', (_name, missing) => {
   const { status, stderr } = spawnSync(
     process.execPath,
@@ -338,6 +353,7 @@ test.each([
         DEMO_PW_FRONTDESK: PASSWORD,
         DEMO_PW_PHARMACY: PASSWORD,
         DEMO_PW_LAB: PASSWORD,
+        DEMO_PW_DOCTOR: PASSWORD,
         // Should it go on all the same, then not into the database of a developer.
         PGLITE_DIR: 'memory://',
         ...missing,

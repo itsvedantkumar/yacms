@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
-import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
-import { countUnits, formatExpiry } from '@/domain/stock';
+import { countUnits } from '@/domain/stock';
 import {
   type ExpiringBatch,
   expiringSoon,
   lowStock,
   type MedicineStock,
 } from '@/services/stock';
-import { PharmacyLinks, saleButton } from './pharmacy-links';
+import { ExpiryCell } from './batch-cells';
+import { PharmacyLinks, saleButton, stockInButton } from './pharmacy-links';
 
 export const metadata: Metadata = { title: 'Pharmacy' };
 
@@ -31,9 +31,7 @@ export default async function PharmacyPage() {
       actions={
         <>
           {saleButton(actor)}
-          <LinkButton href="/pharmacy/stock-in" icon="add">
-            Add stock
-          </LinkButton>
+          {stockInButton(actor)}
         </>
       }
       flush
@@ -112,12 +110,7 @@ function Expiring({ rows }: { rows: ExpiringBatch[] }) {
           },
           {
             header: 'Expiry',
-            cell: (row) => (
-              <span className="flex flex-wrap items-center gap-x-2 tabular-nums max-md:justify-end">
-                {formatExpiry(row.expiry)}
-                {row.isExpired && <StatusBadge tone="bad">Expired</StatusBadge>}
-              </span>
-            ),
+            cell: (row) => <ExpiryCell expiry={row.expiry} isExpired={row.isExpired} />,
           },
           {
             header: 'In stock',
