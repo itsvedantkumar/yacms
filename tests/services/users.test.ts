@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { signIn } from '@/auth/login';
 import { hashPassword, verifyPassword } from '@/auth/password';
 import type { Actor, Role } from '@/auth/permissions';
@@ -20,6 +20,7 @@ import {
   setRole,
 } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
+import { makeDoctor } from '../helpers/fixtures';
 
 const PASSWORD = 'correct horse 1';
 const CLIENT = { ip: '10.0.0.1', userAgent: 'test' };
@@ -81,6 +82,81 @@ test('the owner adds staff, who must change the password', async () => {
   expect(await db.select().from(auditLog)).toMatchObject([
     { detail: { role: 'pharmacy' } },
   ]);
+});
+
+describe('a login for a doctor', () => {
+  const NO_DOCTOR = {
+    field: 'doctorId',
+    message: 'Choose which doctor this login is for.',
+  };
+  const TAKEN = { field: 'doctorId', message: 'This doctor already has a login.' };
+  const login = { ...newUser, role: 'doctor' } as const;
+
+  test('is linked to that doctor, in the list and in the log', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const id = await createUser(db, owner, { ...login, doctorId });
+    expect(await getUser(id)).toMatchObject({ role: 'doctor', doctorId });
+    const listed = (await listUsers(db, owner)).map((user) => [user.id, user.doctorId]);
+    expect(new Map(listed as [number, number][]).get(id)).toBe(doctorId);
+    expect(await db.select().from(auditLog)).toMatchObject([
+      { action: 'user.create', detail: { role: 'doctor', doctorId } },
+    ]);
+  });
+
+  test('needs a doctor who is on the list', async () => {
+    const { id: removed } = await makeDoctor(db, { isActive: false });
+    for (const doctorId of [undefined, null, removed, 999_999]) {
+      await expect(createUser(db, owner, { ...login, doctorId })).rejects.toMatchObject(
+        NO_DOCTOR
+      );
+      await expect(
+        setRole(db, owner, { userId: staff.id, role: 'doctor', doctorId })
+      ).rejects.toMatchObject(NO_DOCTOR);
+    }
+    expect(await db.$count(users)).toBe(2);
+    expect(await getUser(staff.id)).toMatchObject({ role: 'front_desk', doctorId: null });
+  });
+
+  test('is the only one of that doctor', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const id = await createUser(db, owner, { ...login, doctorId });
+    const second = { ...login, username: 'second', doctorId };
+    await expect(createUser(db, owner, second)).rejects.toMatchObject(TAKEN);
+    for (const role of ['doctor', 'owner'] as const) {
+      await expect(
+        setRole(db, owner, { userId: staff.id, role, doctorId })
+      ).rejects.toMatchObject(TAKEN);
+    }
+    await setRole(db, owner, { userId: id, role: 'doctor', doctorId });
+    expect(await db.$count(users, eq(users.doctorId, doctorId))).toBe(1);
+  });
+
+  test.each(['front_desk', 'pharmacy', 'lab'] as const)(
+    'loses the doctor when it becomes one for the %s',
+    async (role) => {
+      const { id: doctorId } = await makeDoctor(db);
+      const userId = await createUser(db, owner, { ...login, doctorId });
+      await setRole(db, owner, { userId, role, doctorId });
+      expect(await getUser(userId)).toMatchObject({ role, doctorId: null });
+      const other = { ...newUser, username: 'other', role, doctorId };
+      const otherId = await createUser(db, owner, other);
+      expect(await getUser(otherId)).toMatchObject({ role, doctorId: null });
+    }
+  );
+
+  test('an owner may have a doctor, and keeps it', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const userId = await createUser(db, owner, { ...login, doctorId });
+    await setRole(db, owner, { userId, role: 'owner' });
+    expect(await getUser(userId)).toMatchObject({ role: 'owner', doctorId });
+    await setRole(db, owner, { userId, role: 'owner', doctorId: null });
+    expect(await getUser(userId)).toMatchObject({ role: 'owner', doctorId: null });
+    const { id: removed } = await makeDoctor(db, { isActive: false });
+    await expect(
+      setRole(db, owner, { userId, role: 'owner', doctorId: removed })
+    ).rejects.toMatchObject(NO_DOCTOR);
+    expect(await getUser(owner.id)).toMatchObject({ doctorId: null });
+  });
 });
 
 test('passwords are stored as salted scrypt', async () => {

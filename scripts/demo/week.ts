@@ -372,8 +372,8 @@ type OpenDoctor = { id: number; sittings: { id: number; weekday: number }[] };
 
 /** Staff, doctors, price lists and stock. */
 async function openClinic(db: Db, passwords: Record<Role, string>, today: string) {
-  const makeStaff = async (role: Role): Promise<Actor> => {
-    const user = { ...DEMO_STAFF[role], role, password: passwords[role] };
+  const makeStaff = async (role: Role, doctorId?: number): Promise<Actor> => {
+    const user = { ...DEMO_STAFF[role], role, doctorId, password: passwords[role] };
     const id = await insertUser(db, null, { ...user, mustChangePassword: false });
     return { id, role, name: user.fullName };
   };
@@ -412,6 +412,8 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     });
     doctors[doctor.name] = await getDoctor(db, owner, doctorId);
   }
+  // The one with the discharged patient of `STAYS`.
+  await makeStaff('doctor', doctors[DEMO_STAFF.doctor.fullName]!.id);
 
   const services: Record<ServiceDept, Ids> = { opd: {}, ipd: {}, lab: {} };
   for (const dept of ['opd', 'ipd', 'lab'] as const) {
@@ -442,6 +444,7 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     delivery.push({
       ...{ medicineId, packSize, packs },
       batchNo: `DEMO${String(i + 1).padStart(3, '0')}`,
+      mfgDate: `${monthEnd(today, -6).slice(0, 7)}-01`,
       expiry: monthEnd(today, expiresInMonths),
       packMrpPaise: medicine.mrp * 100,
     });

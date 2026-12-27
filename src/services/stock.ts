@@ -371,6 +371,8 @@ export async function listSuppliers(db: Db, actor: Actor): Promise<string[]> {
 export type DeliveryRow = {
   medicineId: number;
   batchNo: string;
+  /** First day of the printed month, from `parseMfgMonth`; null when it is not known. */
+  mfgDate: string | null;
   /** Last day of the printed month, from `parseExpiry`. */
   expiry: string;
   packSize: number;
@@ -496,13 +498,22 @@ async function findDelivery(
 }
 
 function checkedRow(row: DeliveryRow, index: number): DeliveryRow {
-  const { packs, packSize } = row;
+  const { mfgDate, packs, packSize } = row;
   const batchNo = row.batchNo.trim().toUpperCase();
   const refuse = (field: string, message: string) => {
     throw new ValidationError(message, `rows.${index}.${field}`);
   };
   if (!batchNo) refuse('batchNo', 'Enter the batch number.');
   if (row.expiry < istDate()) refuse('expiry', 'This stock has already expired.');
+  if (mfgDate !== null) {
+    if (mfgDate > row.expiry) {
+      refuse('mfgDate', 'The manufacturing date is after the expiry.');
+    }
+    // The first day of a month is after today only when the month is.
+    if (mfgDate > istDate()) {
+      refuse('mfgDate', 'The manufacturing date is in the future.');
+    }
+  }
   if (!isWholeBetween(packSize, 1, 9999)) {
     refuse('packSize', 'Enter a number from 1 to 9999.');
   }
@@ -530,11 +541,11 @@ async function addToBatch(
     index: number;
   }
 ): Promise<number> {
-  const { medicineId, batchNo, expiry, packSize, packMrpPaise, supplier } = row;
+  const { medicineId, batchNo, mfgDate, expiry, packSize, packMrpPaise, supplier } = row;
   const [batch] = await tx
     .insert(medicineBatches)
     .values({
-      ...{ medicineId, batchNo, expiry, packSize, packMrpPaise, supplier },
+      ...{ medicineId, batchNo, mfgDate, expiry, packSize, packMrpPaise, supplier },
       qtyOnHand: units,
       receivedOn: istDate(),
       createdBy: actor.id,
@@ -542,7 +553,12 @@ async function addToBatch(
     // Also a batch that another delivery has just made.
     .onConflictDoUpdate({
       target: [medicineBatches.medicineId, medicineBatches.batchNo],
-      set: { qtyOnHand: sql`${medicineBatches.qtyOnHand} + excluded.qty_on_hand` },
+      set: {
+        qtyOnHand: sql`${medicineBatches.qtyOnHand} + excluded.qty_on_hand`,
+        // Not beside another expiry, which is refused below and may be the earlier one.
+        mfgDate: sql`coalesce(${medicineBatches.mfgDate},
+          case when ${medicineBatches.expiry} = excluded.expiry then excluded.mfg_date end)`,
+      },
     })
     .returning();
   // The transaction ends with this error, and with it the stock just added.
@@ -554,6 +570,9 @@ async function addToBatch(
   };
   if (batch!.expiry !== expiry) {
     differs('expiry', `expiry ${formatExpiry(batch!.expiry)}`);
+  }
+  if (mfgDate !== null && batch!.mfgDate !== mfgDate) {
+    differs('mfgDate', `manufacturing date ${formatExpiry(batch!.mfgDate!)}`);
   }
   if (batch!.packSize !== packSize) {
     differs('packSize', `${batch!.packSize} in a pack`);
@@ -571,6 +590,7 @@ async function addToBatch(
   await logAudit(tx, actor, 'stock.receive', 'batch', batch!.id, {
     medicineId,
     batchNo,
+    mfgDate,
     units,
     packSize,
     packMrpPaise,

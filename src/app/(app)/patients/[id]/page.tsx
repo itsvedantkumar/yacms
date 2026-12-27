@@ -87,7 +87,6 @@ function Balance({
   isAdmitted: boolean;
 }) {
   const label = balancePaise < 0 ? 'Refund due' : 'Balance due';
-  const seesAll = can(actor, 'statement.read');
   return (
     <div className="flex max-w-sm flex-col justify-center md:min-h-control">
       <p className="flex items-baseline gap-2">
@@ -96,10 +95,8 @@ function Balance({
           {formatINR(Math.abs(balancePaise))}
         </span>
       </p>
-      {!seesAll && (
-        <p className="text-small text-quiet">
-          On {actor.role === 'pharmacy' ? 'pharmacy' : 'lab'} bills only.
-        </p>
+      {(actor.role === 'pharmacy' || actor.role === 'lab') && (
+        <p className="text-small text-quiet">On {actor.role} bills only.</p>
       )}
       {isAdmitted && (
         <p className="text-small text-quiet">

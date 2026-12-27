@@ -73,13 +73,15 @@ async function seed(tx: Db): Promise<Record<Project, SeededBills>> {
     phone: '020 5550 0100',
     receiptFooter: 'Get well soon.',
   });
-  const actors = {
+  const staff = {
     owner: await makeStaff(tx, 'owner'),
     front_desk: await makeStaff(tx, 'front_desk'),
     pharmacy: await makeStaff(tx, 'pharmacy'),
     lab: await makeStaff(tx, 'lab'),
   };
-  const catalog = await seedCatalog(tx, actors.owner);
+  const catalog = await seedCatalog(tx, staff.owner);
+  const doctor = await makeStaff(tx, 'doctor', catalog.doctorOne.id);
+  const actors = { ...staff, doctor };
   const birth = { years: 34 };
   const asha = { name: 'Asha Example', sex: 'female', phone: '9800000001' } as const;
   const ravi = { name: 'Ravi Sample', sex: 'male', phone: '9800000002' } as const;
@@ -99,10 +101,11 @@ async function seed(tx: Db): Promise<Record<Project, SeededBills>> {
   return bills;
 }
 
-async function makeStaff(tx: Db, role: Role): Promise<Actor> {
+async function makeStaff(tx: Db, role: Role, doctorId?: number): Promise<Actor> {
   const { username, password, name } = USERS[role];
-  const user = { username, password, role, fullName: name, mustChangePassword: false };
-  return { id: await insertUser(tx, null, user), role, name };
+  const login = { username, password, role, doctorId, fullName: name };
+  const id = await insertUser(tx, null, { ...login, mustChangePassword: false });
+  return { id, role, name, doctorId };
 }
 
 type Catalog = Awaited<ReturnType<typeof seedCatalog>>;
@@ -172,7 +175,7 @@ async function seedCatalog(tx: Db, owner: Actor) {
   const h1 = await makeMedicine(tx, { name: 'Azithromycin 500', scheduleH1: true });
   await makeBatch(tx, { createdBy, medicineId: h1.id, qtyOnHand: 500 });
 
-  return { doctorTwo, sittings, serviceIds, paracetamolId: paracetamol.id };
+  return { doctorOne, doctorTwo, sittings, serviceIds, paracetamolId: paracetamol.id };
 }
 
 async function seedBills(

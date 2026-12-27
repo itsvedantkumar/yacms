@@ -1,4 +1,4 @@
-import { getTableColumns, getTableName, is, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { expect, test } from 'vitest';
 import * as schema from '@/db/schema';
@@ -15,6 +15,7 @@ const passwords = {
   front_desk: 'demo-password-2',
   pharmacy: 'demo-password-3',
   lab: 'demo-password-4',
+  doctor: 'demo-password-5',
 };
 const actor = { id: 1, role: 'owner', name: 'Test' } as const;
 
@@ -102,6 +103,16 @@ test.each([
     );
     const stays = await db.select().from(schema.admissions);
     expect(stays.map(({ status }) => status).sort()).toEqual(['admitted', 'discharged']);
+    // The doctor who can sign in has the discharged patient.
+    const [signer] = await db
+      .select({ fullName: schema.users.fullName, doctor: schema.doctors.name })
+      .from(schema.users)
+      .innerJoin(schema.admissions, eq(schema.admissions.doctorId, schema.users.doctorId))
+      .innerJoin(schema.doctors, eq(schema.doctors.id, schema.users.doctorId))
+      .where(
+        and(eq(schema.users.role, 'doctor'), eq(schema.admissions.status, 'discharged'))
+      );
+    expect(signer).toEqual({ fullName: 'Dr Demo One', doctor: 'Dr Demo One' });
     expect(bills.some(({ status }) => status === 'cancelled')).toBe(true);
     if (istDate(now) === istDate()) {
       expect((await lowStock(db, actor)).map(({ name }) => name)).toContain(

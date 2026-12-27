@@ -11,6 +11,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   front_desk: 'front desk',
   pharmacy: 'pharmacy',
   lab: 'lab',
+  doctor: 'Doctor',
 };
 export const BILL_TYPE_LABELS: Record<BillType, string> = {
   opd: 'OPD',

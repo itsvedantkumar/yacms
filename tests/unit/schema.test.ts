@@ -6,6 +6,7 @@ import {
   appointments,
   bills,
   clinicSettings,
+  dischargeSummaries,
   doctors,
   doctorSittings,
   medicineBatches,
@@ -157,6 +158,62 @@ test('stock cannot go below zero', async () => {
   );
 });
 
+test('a batch is not made after it expires', async () => {
+  const [medicine] = await db.insert(medicines).values({ name: 'Dated' }).returning();
+  const batch = {
+    ...{ medicineId: medicine!.id, expiry: '2027-01-31', packSize: 10 },
+    ...{ packMrpPaise: 3500, qtyOnHand: 5, receivedOn: '2026-12-23', createdBy: userId },
+  };
+  await expectRefusedBy(
+    'medicine_batches_mfg_date_check',
+    db.insert(medicineBatches).values({ ...batch, batchNo: 'M1', mfgDate: '2027-02-01' })
+  );
+  await db.insert(medicineBatches).values([
+    { ...batch, batchNo: 'M2', mfgDate: '2027-01-01' },
+    { ...batch, batchNo: 'M3' },
+  ]);
+});
+
+test('a discharge summary is signed whole or not at all, one row per version', async () => {
+  const [stay] = await db
+    .insert(admissions)
+    .values({
+      ...{ patientId: otherPatientId, doctorId, status: 'admitted', createdBy: userId },
+      ipNo: 'ADM/26-27/000009',
+    })
+    .returning();
+  const summary = {
+    ...{ admissionId: stay!.id, version: 1, createdBy: userId, updatedBy: userId },
+    ...{ vitals: {}, diagnosis: '', treatment: '', medicines: [], followUp: '' },
+  };
+  const signature = {
+    ...{ signedAt: new Date(), signedBy: userId, signerName: 'Dr Test' },
+  };
+  for (const missing of ['signedAt', 'signedBy', 'signerName']) {
+    await expectRefusedBy(
+      'discharge_summaries_signed_check',
+      db.insert(dischargeSummaries).values({ ...summary, ...signature, [missing]: null })
+    );
+    await expectRefusedBy(
+      'discharge_summaries_signed_check',
+      db.insert(dischargeSummaries).values({
+        ...summary,
+        [missing]: signature[missing as keyof typeof signature],
+      })
+    );
+  }
+  await expectRefusedBy(
+    'discharge_summaries_version_check',
+    db.insert(dischargeSummaries).values({ ...summary, version: 0 })
+  );
+  await db.insert(dischargeSummaries).values({ ...summary, ...signature });
+  await db.insert(dischargeSummaries).values({ ...summary, version: 2 });
+  await expectRefusedBy(
+    'discharge_summaries_admission_version_unique',
+    db.insert(dischargeSummaries).values({ ...summary, version: 2 })
+  );
+});
+
 test('a new database has the one clinic settings row, and refuses a second', async () => {
   const [row, ...others] = await db.select().from(clinicSettings);
   expect(others).toEqual([]);
@@ -166,6 +223,8 @@ test('a new database has the one clinic settings row, and refuses a second', asy
     clinicGstin: null,
     uhidPrefix: 'TST',
     ipdMedicinesExempt: true,
+    staffBilling: true,
+    reviewUrl: null,
   });
   await expectRefusedBy(
     'clinic_settings_single_row',

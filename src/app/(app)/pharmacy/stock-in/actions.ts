@@ -28,7 +28,7 @@ const rowSchema = z
     packSize: quantitySchema,
     packMrp: rupeesSchema,
   })
-  .transform(({ packMrp, ...row }) => ({ ...row, packMrpPaise: packMrp }));
+  .transform(({ packMrp, ...row }) => ({ ...row, mfgDate: null, packMrpPaise: packMrp }));
 
 export const saveDelivery = authedAction(
   'stock.manage',

@@ -10,6 +10,8 @@ export const USERS = {
   },
   pharmacy: { username: 'pharm1', password: 'e2e-password-meds', name: 'Farah Example' },
   lab: { username: 'lab1', password: 'e2e-password-tests', name: 'Lalit Example' },
+  /** Signs for the doctor of the same name. */
+  doctor: { username: 'doctor', password: 'e2e-password-signs', name: 'Dr Test One' },
 } as const;
 
 /** The Playwright projects. Each has its own bills, because the specs change them. */
@@ -25,6 +27,7 @@ export const DEMO_PASSWORDS = {
   DEMO_PW_FRONTDESK: 'e2e-demo-password-2',
   DEMO_PW_PHARMACY: 'e2e-demo-password-3',
   DEMO_PW_LAB: 'e2e-demo-password-4',
+  DEMO_PW_DOCTOR: 'e2e-demo-password-5',
 };
 
 export const EXPIRED_TOKEN = 'e2e-expired-link';

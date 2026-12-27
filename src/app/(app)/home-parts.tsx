@@ -14,7 +14,8 @@ export type Home = (props: { db: Db; actor: Actor }) => Promise<ReactNode>;
 
 type Row = {
   key: number | string;
-  href: string;
+  /** Left out where there is no screen to open. */
+  href?: string;
   name: string;
   /** One or two words beside the name. */
   about?: string;
@@ -28,8 +29,8 @@ type Row = {
 export const SHORT = 5;
 
 /**
- * A few lines, each a link, that fill the column they are in. With `seeAll`, the address
- * of the full list, only the first five are shown.
+ * A few lines, each a link if it has an address, that fill the column they are in. With
+ * `seeAll`, the address of the full list, only the first five are shown.
  */
 export function ShortList({
   title,
@@ -62,15 +63,19 @@ export function ShortList({
               {(seeAll ? rows.slice(0, SHORT) : rows).map((row) => (
                 <tr
                   key={row.key}
-                  className="linked-row border-b border-line hover:bg-line-soft"
+                  className={`border-b border-line ${row.href ? 'linked-row hover:bg-line-soft' : ''}`}
                 >
                   <th
                     scope="row"
                     className="h-row py-2 pl-gutter text-left wrap-anywhere"
                   >
-                    <Link href={row.href} className="row-link font-semibold">
-                      {row.name}
-                    </Link>
+                    {row.href ? (
+                      <Link href={row.href} className="row-link font-semibold">
+                        {row.name}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold">{row.name}</span>
+                    )}
                     {row.below && (
                       <div className="text-small font-normal text-quiet">{row.below}</div>
                     )}

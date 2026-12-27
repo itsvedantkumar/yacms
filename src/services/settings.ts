@@ -5,7 +5,19 @@ import { assertNotPublicDemo } from '@/domain/demo';
 import { ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
 
-export type ClinicDetails = Omit<typeof clinicSettings.$inferSelect, 'id' | 'updatedAt'>;
+/** What the form "Clinic details" has a box for. */
+export type ClinicDetails = Omit<
+  typeof clinicSettings.$inferSelect,
+  | 'id'
+  | 'updatedAt'
+  | 'staffBilling'
+  | 'reviewUrl'
+  | 'welcomeMessage'
+  | 'reviewMessage'
+  | 'summaryDiagnosisText'
+  | 'summaryTreatmentText'
+  | 'summaryFollowUpText'
+>;
 
 export async function getSettings(db: Db, actor: Actor): Promise<ClinicDetails> {
   assertCan(actor, 'settings.manage');

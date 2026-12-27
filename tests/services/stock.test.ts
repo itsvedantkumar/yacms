@@ -13,6 +13,7 @@ import {
   inPacks,
   nextPackSize,
   parseExpiry,
+  parseMfgMonth,
   splitAcrossBatches,
 } from '@/domain/stock';
 import { cancelBill, getBill } from '@/services/bills';
@@ -78,6 +79,7 @@ const NEW_MEDICINE = {
 const tenPacksOf15 = (medicineId: number): DeliveryRow => ({
   medicineId,
   batchNo: 'AB-1',
+  mfgDate: null,
   expiry: '2099-02-28',
   packSize: 15,
   packMrpPaise: 9_000,
@@ -153,6 +155,31 @@ describe('expiry dates', () => {
   test('shows as on the pack', () => expect(formatExpiry('2027-02-28')).toBe('02/2027'));
 });
 
+describe('manufacturing dates', () => {
+  test.each([
+    ['02/25', '2025-02-01'],
+    ['2/2025', '2025-02-01'],
+    ['1224', '2024-12-01'],
+    [' 04-26 ', '2026-04-01'],
+  ])('%s is the first day of the month, %s', (typed, day) => {
+    expect(parseMfgMonth(typed)).toBe(day);
+    expect(formatExpiry(parseMfgMonth(typed))).toBe(
+      `${day.slice(5, 7)}/${day.slice(0, 4)}`
+    );
+  });
+
+  test.each(['', '13/25', '00/25', '25', '02/251', '02/0225', 'Feb 25'])(
+    '%s is refused',
+    (typed) => {
+      const error = {
+        field: 'mfgDate',
+        message: 'Enter the month and year, like 02/2025.',
+      };
+      expect(() => parseMfgMonth(typed)).toThrow(expect.objectContaining(error));
+    }
+  );
+});
+
 test('units are counted in words', () => {
   expect(countUnits(1, 'tablet')).toBe('1 tablet');
   expect(countUnits(150_000, 'tablet')).toBe('1,50,000 tablets');
@@ -218,6 +245,61 @@ describe('adding stock and selling it', () => {
       field: `rows.0.${field}`,
     });
     expect(await stockOf(id)).toBe(0);
+  });
+
+  test('a manufacturing date after this month or after the expiry is refused', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const batch = tenPacksOf15(medicineId);
+    // Already January in India, still December in London.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T00:01:00+05:30') });
+    const refused = { name: 'ValidationError', field: 'rows.0.mfgDate' };
+    await expect(receive({ ...batch, mfgDate: '2027-02-01' })).rejects.toMatchObject({
+      ...refused,
+      message: 'The manufacturing date is in the future.',
+    });
+    await expect(receive({ ...batch, mfgDate: '2099-03-01' })).rejects.toMatchObject({
+      ...refused,
+      message: 'The manufacturing date is after the expiry.',
+    });
+    expect(await stockOf(medicineId)).toBe(0);
+
+    await receive({ ...batch, mfgDate: '2027-01-01', expiry: '2027-01-31' });
+    const { batches } = await getMedicine(db, pharm, medicineId);
+    expect(batches).toMatchObject([{ mfgDate: '2027-01-01', expiry: '2027-01-31' }]);
+  });
+
+  test('more of a batch adds a missing manufacturing date, and never changes one', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const batch = tenPacksOf15(medicineId);
+    const mfgDateOf = async () =>
+      (await getMedicine(db, pharm, medicineId)).batches.map(({ mfgDate }) => mfgDate);
+    await receive(batch);
+    expect(await mfgDateOf()).toEqual([null]);
+    await receive({ ...batch, mfgDate: '2025-02-01' });
+    expect(await mfgDateOf()).toEqual(['2025-02-01']);
+    await receive({ ...batch, mfgDate: '2025-02-01' });
+    await receive(batch);
+    expect(await mfgDateOf()).toEqual(['2025-02-01']);
+
+    await expect(receive({ ...batch, mfgDate: '2025-03-01' })).rejects.toMatchObject({
+      field: 'rows.0.mfgDate',
+      message:
+        'Batch AB-1 is already in stock with manufacturing date 02/2025. Check the pack.',
+    });
+    expect(await mfgDateOf()).toEqual(['2025-02-01']);
+    expect(await stockOf(medicineId)).toBe(4 * 150);
+  });
+
+  test('a batch number used again years later is refused by its expiry', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const old = { batchNo: 'AB-1', expiry: '2024-06-30', mfgDate: null };
+    await makeBatch(db, { medicineId, createdBy: owner.id, ...old });
+    await expect(
+      receive({ ...tenPacksOf15(medicineId), mfgDate: '2025-02-01' })
+    ).rejects.toMatchObject({
+      field: 'rows.0.expiry',
+      message: expect.stringContaining('already in stock with expiry 06/2024'),
+    });
   });
 
   test('stock sells on the last day of its expiry month, not on the next', async () => {
@@ -291,7 +373,10 @@ describe('a delivery', () => {
 
   test('is in the audit log with the units and MRP of every batch, once', async () => {
     const { id } = await makeMedicine(db);
-    const cheap = { ...tenPacksOf15(id), batchNo: 'ab-2', packs: 2, packMrpPaise: 100 };
+    const cheap = {
+      ...{ ...tenPacksOf15(id), batchNo: 'ab-2', packs: 2, packMrpPaise: 100 },
+      mfgDate: '2025-02-01',
+    };
     const delivery = { requestId: randomUUID(), rows: [tenPacksOf15(id), cheap] };
     const [first, second] = await deliver(delivery);
     await deliver(delivery);
@@ -316,11 +401,17 @@ describe('a delivery', () => {
     expect(entries).toMatchObject([
       {
         ...{ ...entry, entityId: first!.batchId },
-        detail: { batchNo: 'AB-1', units: 150, packSize: 15, packMrpPaise: 9_000 },
+        detail: {
+          ...{ batchNo: 'AB-1', units: 150, packSize: 15, packMrpPaise: 9_000 },
+          mfgDate: null,
+        },
       },
       {
         ...{ ...entry, entityId: second!.batchId },
-        detail: { batchNo: 'AB-2', units: 30, packSize: 15, packMrpPaise: 100 },
+        detail: {
+          ...{ batchNo: 'AB-2', units: 30, packSize: 15, packMrpPaise: 100 },
+          mfgDate: '2025-02-01',
+        },
       },
     ]);
   });

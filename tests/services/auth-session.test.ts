@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 import {
   createSession,
   destroySession,
+  loadActor,
   requireUser,
   setSessionCookie,
 } from '@/auth/session';
@@ -10,6 +11,7 @@ import type { Db } from '@/db/client';
 import { sessions, users } from '@/db/schema';
 import { insertUser } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
+import { makeDoctor, updateSettings } from '../helpers/fixtures';
 
 const request = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -80,7 +82,34 @@ test('a signed-in user is returned as the actor', async () => {
     id: userId,
     role: 'front_desk',
     name: 'Front Desk',
+    doctorId: null,
+    staffBilling: true,
   });
+});
+
+test('the actor knows its doctor and whether staff may make bills', async () => {
+  const { id: doctorId } = await makeDoctor(db);
+  await db.update(users).set({ role: 'doctor', doctorId }).where(eq(users.id, userId));
+  const actor = { id: userId, role: 'doctor', name: 'Front Desk', doctorId };
+  await signedIn();
+  try {
+    for (const staffBilling of [false, true]) {
+      await updateSettings(db, { staffBilling });
+      expect(await requireUser()).toEqual({ ...actor, staffBilling });
+      expect(await loadActor(db, userId)).toEqual({ ...actor, staffBilling });
+    }
+  } finally {
+    await updateSettings(db, { staffBilling: true });
+  }
+});
+
+test('an actor is loaded without a session, only for a login that works', async () => {
+  expect(await loadActor(db, userId)).toMatchObject({ id: userId, role: 'front_desk' });
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, userId));
+  expect(await loadActor(db, userId)).toMatchObject({ id: userId });
+  await db.update(users).set({ isActive: false }).where(eq(users.id, userId));
+  expect(await loadActor(db, userId)).toBeUndefined();
+  expect(await loadActor(db, 999_999)).toBeUndefined();
 });
 
 test('no cookie or a made-up cookie goes to the login page', async () => {

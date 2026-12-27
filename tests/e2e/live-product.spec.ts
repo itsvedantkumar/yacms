@@ -1679,6 +1679,7 @@ test('everyone', async ({ clinic }) => {
       ['Lab', 'Lab'],
       ['My collection', 'My collection'],
     ],
+    doctor: [['Home', 'Home']],
   };
   const MANAGEMENT = [
     '/reports',

@@ -42,7 +42,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined, set: request.setCookie }),
 }));
 
-const ROLES: Role[] = ['owner', 'front_desk', 'pharmacy', 'lab'];
+const ROLES: Role[] = ['owner', 'front_desk', 'pharmacy', 'lab', 'doctor'];
 const PASSWORD = 'correct horse 1';
 const CLIENT = { ip: '10.0.0.1', userAgent: 'test' };
 const TOO_OFTEN = 'The demo was opened too often from here.';
@@ -130,7 +130,7 @@ test.each(REAL_LOGINS)('a clinic with %s is open to nobody', async (_name, login
   await expectClosed();
 });
 
-test('only the four made-up people are open', async () => {
+test('only the five made-up people are open', async () => {
   for (const role of ['frontdesk', 'admin', '', 'null', 'toString', '__proto__']) {
     await expect(enter(role)).rejects.toThrow(NotFoundError);
   }
@@ -242,6 +242,7 @@ const passwords = {
   front_desk: PASSWORD,
   pharmacy: PASSWORD,
   lab: PASSWORD,
+  doctor: PASSWORD,
 };
 
 test('a reset erases what visitors left and makes the demo again', async () => {
@@ -320,12 +321,13 @@ test.each([
 ])('with %o nothing is erased', async (env) => {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   await expect(db.transaction(eraseDemo)).rejects.toThrow('must both be 1');
-  expect(await db.$count(users)).toBe(4);
+  expect(await db.$count(users)).toBe(ROLES.length);
 });
 
 test.each([
   ['DEMO_BANNER', { DEMO_BANNER: '' }],
   ['a password', { DEMO_PW_LAB: '' }],
+  ['the password of the doctor', { DEMO_PW_DOCTOR: '' }],
 ])('a build of the public demo without %s stops', (_name, missing) => {
   const { status, stderr } = spawnSync(
     process.execPath,
@@ -338,6 +340,7 @@ test.each([
         DEMO_PW_FRONTDESK: PASSWORD,
         DEMO_PW_PHARMACY: PASSWORD,
         DEMO_PW_LAB: PASSWORD,
+        DEMO_PW_DOCTOR: PASSWORD,
         // Should it go on all the same, then not into the database of a developer.
         PGLITE_DIR: 'memory://',
         ...missing,

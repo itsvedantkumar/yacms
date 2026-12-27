@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { type Db, getDb } from '@/db/client';
-import { sessions, users } from '@/db/schema';
+import { clinicSettings, sessions, users } from '@/db/schema';
 import { cookieFlags, SESSION_HOURS, sessionCookieName } from './cookie';
-import type { Actor } from './permissions';
+import { type Actor, toActor } from './permissions';
 
 /** Where a login comes from. */
 export type Client = { ip: string; userAgent: string };
@@ -23,7 +23,7 @@ export async function requireUser({
   const user = await loadUser();
   if (!user) redirect('/login');
   if (user.mustChangePassword && !allowTemporaryPassword) redirect('/choose-password');
-  return { id: user.id, role: user.role, name: user.fullName };
+  return toActor(user, user);
 }
 
 /** Whether the signed-in user can go nowhere before choosing a password. */
@@ -31,18 +31,31 @@ export async function hasTemporaryPassword(): Promise<boolean> {
   return (await loadUser())?.mustChangePassword ?? false;
 }
 
+/** The same actor without a session, for work done in someone's name. */
+export async function loadActor(db: Db, userId: number): Promise<Actor | undefined> {
+  const [user] = await db
+    .select(actorColumns)
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.isActive, true)));
+  return user && toActor(user, user);
+}
+
+/** What `toActor` needs, in one query: the setting must hold from the next request on. */
+const actorColumns = {
+  id: users.id,
+  role: users.role,
+  fullName: users.fullName,
+  doctorId: users.doctorId,
+  staffBilling: sql<boolean>`(select ${clinicSettings.staffBilling} from ${clinicSettings})`,
+};
+
 // Cached for one render, so a layout and its page share one query.
 const loadUser = cache(async () => {
   const token = await readToken();
   if (!token) return undefined;
   const db = await getDb();
   const [user] = await db
-    .select({
-      id: users.id,
-      role: users.role,
-      fullName: users.fullName,
-      mustChangePassword: users.mustChangePassword,
-    })
+    .select({ ...actorColumns, mustChangePassword: users.mustChangePassword })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(

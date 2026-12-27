@@ -625,7 +625,7 @@ test('the log says what was changed about a medicine and what stock came in', as
     requestId: randomUUID(),
     rows: [
       {
-        ...{ medicineId: id, batchNo: 'x-1', expiry: '2099-02-28' },
+        ...{ medicineId: id, batchNo: 'x-1', mfgDate: null, expiry: '2099-02-28' },
         ...{ packSize: 10, packMrpPaise: 1_00, packs: 3 },
       },
     ],

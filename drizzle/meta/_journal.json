@@ -43,6 +43,13 @@
       "when": 1798116256439,
       "tag": "0005_login_attempt_device",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798392461757,
+      "tag": "0006_owner_review",
+      "breakpoints": true
     }
   ]
 }
