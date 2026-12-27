@@ -4,29 +4,30 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 
 ## Tables
 
-| Table               | What it holds                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `clinic_settings`   | One row: clinic and pharmacy details, GST numbers, licence number, patient ID letters, receipt footer     |
-| `users`             | Staff logins: username, name, role, password hash, active or not                                          |
-| `sessions`          | Signed-in browsers (only a hash of the cookie is stored)                                                  |
-| `login_attempts`    | Sign-in tries, used to lock out repeated wrong passwords; `device_hash` tells browsers apart (hash only)  |
-| `audit_log`         | Who did what: sign-ins, staff and settings changes, cancellations, refunds, stock corrections and similar |
-| `doctors`           | Name, speciality, fees, follow-up days, share percentage                                                  |
-| `doctor_sittings`   | Weekly OPD sessions: weekday, times, patient limit                                                        |
-| `doctor_leaves`     | Dates a doctor is away                                                                                    |
-| `patients`          | Patient ID, name, sex, date of birth (possibly estimated from age), phone, address, guardian              |
-| `appointments`      | A booked visit: sitting, date, token number, new or follow-up, its bill                                   |
-| `number_series`     | Last number used for each series in each financial year                                                   |
-| `services`          | Price list for OPD, IPD and lab                                                                           |
-| `medicines`         | Medicine name, HSN code, GST rate, Schedule H1 flag, reorder level                                        |
-| `medicine_batches`  | Batch number, expiry, pack size, pack MRP, units in stock, supplier                                       |
-| `stock_movements`   | Every change in stock: received, sold, returned by cancellation, corrected                                |
-| `admissions`        | An IPD stay: patient, doctor, room, attendant, admitted or discharged, final bill                         |
-| `admission_charges` | Charges added during a stay; a removed charge stays, with who and why                                     |
-| `bills`             | One bill: number, type, patient, totals, amount paid, issued or cancelled                                 |
-| `bill_items`        | Bill lines, with price, discount, tax, batch and doctor share as they were then                           |
-| `payments`          | Money in (`payment`) and out (`refund`), by cash, UPI, card or bank                                       |
-| `share_links`       | Public receipt links (hash only) and when they expire                                                     |
+| Table                 | What it holds                                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clinic_settings`     | One row: clinic and pharmacy details, GST numbers, licence number, patient ID letters, receipt footer, whether staff may bill, review link, message and summary texts |
+| `users`               | Staff logins: username, name, role, the doctor it signs for, password hash, active or not                                                                             |
+| `sessions`            | Signed-in browsers (only a hash of the cookie is stored)                                                                                                              |
+| `login_attempts`      | Sign-in tries, used to lock out repeated wrong passwords; `device_hash` tells browsers apart (hash only)                                                              |
+| `audit_log`           | Who did what: sign-ins, staff and settings changes, cancellations, refunds, stock corrections and similar                                                             |
+| `doctors`             | Name, speciality, fees, follow-up days, share percentage                                                                                                              |
+| `doctor_sittings`     | Weekly OPD sessions: weekday, times, patient limit                                                                                                                    |
+| `doctor_leaves`       | Dates a doctor is away                                                                                                                                                |
+| `patients`            | Patient ID, name, sex, date of birth (possibly estimated from age), phone, address, guardian, when welcomed                                                           |
+| `appointments`        | A booked visit: sitting, date, token number, new or follow-up, its bill, when a review was asked                                                                      |
+| `number_series`       | Last number used for each series in each financial year                                                                                                               |
+| `services`            | Price list for OPD, IPD and lab                                                                                                                                       |
+| `medicines`           | Medicine name, HSN code, GST rate, Schedule H1 flag, reorder level                                                                                                    |
+| `medicine_batches`    | Batch number, manufacturing date (may be empty), expiry, pack size, pack MRP, units in stock, supplier                                                                |
+| `stock_movements`     | Every change in stock: received, sold, returned by cancellation, corrected                                                                                            |
+| `admissions`          | An IPD stay: patient, doctor, room, attendant, admitted or discharged, final bill                                                                                     |
+| `admission_charges`   | Charges added during a stay; a removed charge stays, with who and why                                                                                                 |
+| `discharge_summaries` | A stay's summary, one row per version: its text, vitals and medicines, and who signed, as printed                                                                     |
+| `bills`               | One bill: number, type, patient, totals, amount paid, issued or cancelled                                                                                             |
+| `bill_items`          | Bill lines, with price, discount, tax, batch and doctor share as they were then                                                                                       |
+| `payments`            | Money in (`payment`) and out (`refund`), by cash, UPI, card or bank                                                                                                   |
+| `share_links`         | Public receipt links (hash only) and when they expire                                                                                                                 |
 
 ## How they relate
 
@@ -34,6 +35,9 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 erDiagram
   users ||--o{ sessions : has
   users |o--o{ audit_log : did
+  doctors |o--o| users : "signs as"
+  admissions ||--o{ discharge_summaries : "summed up in"
+  users |o--o{ discharge_summaries : signs
   doctors ||--o{ doctor_sittings : holds
   doctors ||--o{ doctor_leaves : takes
   doctor_sittings ||--o{ appointments : fills
@@ -75,6 +79,7 @@ erDiagram
 - Cancelling a pharmacy bill returns its stock. Cancelling an IPD final bill reopens the admission and turns its payments back into deposits.
 - Cash limit: see [assumptions](assumptions.md#cash-limit).
 - Each bill, payment, discharge, stock-in and stock correction form carries an ID, so sending the same form twice does not save it twice.
+- When the owner turns on "only the owner bills" in Settings, other logins cannot make OPD, pharmacy or lab bills or take payments on them. IPD money is not affected.
 
 ## Numbering rules
 
@@ -89,6 +94,6 @@ erDiagram
 | Admission  | `ADM/26-27/000001` | Admissions           |
 | OPD token  | 1, 2, 3 ...        | Per sitting and date |
 
-- Bill, receipt and admission numbers restart each financial year (1 April to 31 March, India time). They are taken in the same database transaction as the record, so a failed save leaves no gap. A cancelled bill keeps its number.
+- Bill, receipt and admission numbers go on from year to year; only the year in them changes each 1 April (financial year, India time): after `OPD/26-27/000089` comes `OPD/27-28/000090`. They are taken in the same database transaction as the record, so a failed save leaves no gap. A cancelled bill keeps its number.
 - Patient IDs come from a database sequence, which can skip a number after a failed save. The letters come from Settings.
 - A cancelled token is not reused.
