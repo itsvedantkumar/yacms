@@ -18,8 +18,9 @@ const testIgnore = [
   LOCKED_SPEC,
   // Takes pictures for people to look at, which is not a check: `SHOTS=1`.
   ...(SHOTS ? [] : ['screens.spec.ts']),
-  // Every job of a whole clinic, one after the other, on a deployed one.
-  ...(LIVE_BASE_URL ? [] : ['live-product.spec.ts']),
+  // Every job of a whole clinic, one after the other, on a deployed one, and the switch
+  // that leaves all billing to the owner there.
+  ...(LIVE_BASE_URL ? [] : ['live-product.spec.ts', 'live-locked.spec.ts']),
 ];
 const laptop = {
   ...devices['Desktop Chrome'],
@@ -44,8 +45,8 @@ function server(url: string, scripts: string[], env: Record<string, string>) {
  * `npm run build` first: the tests run against `next start` with a fresh database.
  *
  * With `LIVE_BASE_URL` they run against that address instead, and no server is started.
- * Only `live-smoke` and `live-product` are made for that; the passwords come from
- * `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`.
+ * Only `live-smoke`, `live-product` and `live-locked` are made for that; the passwords come
+ * from `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`.
  */
 export default defineConfig({
   testDir: 'tests/e2e',
