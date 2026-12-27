@@ -56,11 +56,11 @@ A bill looks the same in both panes and on its own page (`/bills/[id]`): the pat
 
 ## Tabs
 
-| Section  | Tabs                                  | On                                                                |
-| -------- | ------------------------------------- | ----------------------------------------------------------------- |
-| Pharmacy | Alerts, Medicines, Bills, H1 register | `/pharmacy`, medicines, one medicine, pharmacy bills, H1 register |
-| Lab      | Samples and reports, Lab bills        | `/lab`, `/lab/bills`                                              |
-| Settings | Clinic, Doctors, Price lists, Staff   | every settings screen                                             |
+| Section  | Tabs                                            | On                                                                |
+| -------- | ----------------------------------------------- | ----------------------------------------------------------------- |
+| Pharmacy | Alerts, Medicines, Bills, H1 register           | `/pharmacy`, medicines, one medicine, pharmacy bills, H1 register |
+| Lab      | Samples and reports, Lab bills                  | `/lab`, `/lab/bills`                                              |
+| Settings | Clinic, Doctors, Price lists, Staff, Assistants | every settings screen                                             |
 
 The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
@@ -137,6 +137,7 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 | `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"                                            |
 | `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                                                             |
 | `/settings/staff`        | owner           | "Bills and payments" panel (who may bill); staff logins; "Add staff"; a new login shows the steps to pass on |
+| `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off                                                         |
 
 ## Outside the menu
 
@@ -152,12 +153,14 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Addresses used by the app (not screens)
 
-| Route                         | Who may open it                            | Its one job                  |
-| ----------------------------- | ------------------------------------------ | ---------------------------- |
-| `/api/health`                 | anyone; database check needs `HEALTH_KEY`  | Say the app is up            |
-| `/api/patients/search`        | all but doctor                             | Patient search as you type   |
-| `/api/medicines/search`       | pharmacy                                   | Medicine search for a sale   |
-| `/api/medicines/for-delivery` | pharmacy                                   | Medicine search for stock-in |
-| `/reports/day-end/csv`        | all but doctor (others get only their own) | Download day-end             |
-| `/reports/doctors/csv`        | owner                                      | Download doctors' share      |
-| `/reports/dues/csv`           | front desk                                 | Download pending payments    |
+| Route                         | Who may open it                                 | Its one job                                                              |
+| ----------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `/api/health`                 | anyone; database check needs `HEALTH_KEY`       | Say the app is up                                                        |
+| `/api/patients/search`        | all but doctor                                  | Patient search as you type                                               |
+| `/api/medicines/search`       | pharmacy                                        | Medicine search for a sale                                               |
+| `/api/medicines/for-delivery` | pharmacy                                        | Medicine search for stock-in                                             |
+| `/api/assistant/[token]`      | anyone with the link                            | An assistant adds data through it ([assistant links](assistant-link.md)) |
+| `/api/assistant`              | anyone with a token, in `Authorization: Bearer` | The same, with the token in a header                                     |
+| `/reports/day-end/csv`        | all but doctor (others get only their own)      | Download day-end                                                         |
+| `/reports/doctors/csv`        | owner                                           | Download doctors' share                                                  |
+| `/reports/dues/csv`           | front desk                                      | Download pending payments                                                |
