@@ -7,10 +7,11 @@ import { type Home, ShortList } from './home-parts';
 
 const rowOf = ({ admissionId, patientName, uhid, ipNo, room }: SummaryStay) => ({
   key: admissionId,
+  href: `/ipd/${admissionId}/summary`,
   name: patientName,
   below: [uhid, ipNo, room].filter(Boolean).join(', '),
 });
-const admittedRow = (stay: SummaryStay) => ({
+export const admittedRow = (stay: SummaryStay) => ({
   ...rowOf(stay),
   end: `Admitted ${formatDay(istDate(stay.admittedAt))}`,
 });

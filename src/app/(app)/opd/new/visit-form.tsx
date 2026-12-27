@@ -30,11 +30,20 @@ type Props = {
   openedAt: string;
   doctors: BookableDoctor[];
   services: Service[];
+  /** Has `bill.create.opd`. Without it the visit is only booked, and the owner takes the fee. */
+  mayCollect: boolean;
   initial?: { patient: PatientHit; followUps: FollowUpWindow[] };
 };
 type VisitType = 'new' | 'follow_up';
 
-export function VisitForm({ today, doctors, services, initial, ...props }: Props) {
+export function VisitForm({
+  today,
+  doctors,
+  services,
+  mayCollect,
+  initial,
+  ...props
+}: Props) {
   // A later refresh of the page brings a new time, but it is still the same form.
   const [openedAt] = useState(props.openedAt);
   const [patient, setPatient] = useState(initial?.patient ?? null);
@@ -75,7 +84,8 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
     doctor?.id
   );
   const isFree = doctor !== undefined && fee.bill.totalPaise === 0;
-  const withFee = isFree || (collectChoice ?? (date === today || fee.lines.length > 0));
+  const withFee =
+    mayCollect && (isFree || (collectChoice ?? (date === today || fee.lines.length > 0)));
 
   const isBookOnly = useRef(false);
   const form = useForm(bookThisVisit, {
@@ -136,10 +146,12 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
               </p>
             )}
             {sitting &&
-              (isTypeKnown ? (
+              (!isTypeKnown ? (
+                <p className="text-quiet">Looking up earlier visits…</p>
+              ) : mayCollect ? (
                 <FeeFields fee={fee} errors={errors} isCollected={withFee} />
               ) : (
-                <p className="text-quiet">Looking up earlier visits…</p>
+                !isFree && <p className="text-quiet">The owner takes the fee.</p>
               ))}
             <FormError state={form.state} />
             <div data-pane-foot className="grid gap-2">
@@ -150,9 +162,14 @@ export function VisitForm({ today, doctors, services, initial, ...props }: Props
                 // Only while the boxes for them are there, above.
                 payments={sitting && isTypeKnown && withFee ? fee.input.payments : []}
               >
-                {isFree ? 'Book visit' : withFee ? 'Book and collect fee' : 'Book only'}
+                {isFree || !mayCollect
+                  ? 'Book visit'
+                  : withFee
+                    ? 'Book and collect fee'
+                    : 'Book only'}
               </SubmitButton>
-              {!isFree &&
+              {mayCollect &&
+                !isFree &&
                 (withFee ? (
                   <Button
                     key="book-only"

@@ -10,7 +10,8 @@ import { checkOldBalance } from './actions';
 
 type OldBalance = {
   owedPaise: number;
-  unpaid: { id: number; billNo: string; balancePaise: number }[];
+  /** `mayTake`: this user may take the payment. A bill of the stay may, an older OPD one not. */
+  unpaid: { id: number; billNo: string; balancePaise: number; mayTake: boolean }[];
 };
 
 /**
@@ -37,13 +38,14 @@ export function OldBalance({ patientId }: { patientId: number }) {
           Old balance: {formatINR(balance.owedPaise)}
         </p>
         <ul>
-          {balance.unpaid.map(({ id, billNo, balancePaise }) => (
+          {balance.unpaid.map(({ id, billNo, balancePaise, mayTake }) => (
             <li key={id}>
               <Link
-                href={`/bills/${id}?pay=1`}
+                href={mayTake ? `/bills/${id}?pay=1` : `/bills/${id}`}
                 className={`${linkButtonClass} tabular-nums`}
               >
-                Take {formatINR(balancePaise)} for {billNo}
+                {mayTake && 'Take '}
+                {formatINR(balancePaise)} for {billNo}
               </Link>
             </li>
           ))}

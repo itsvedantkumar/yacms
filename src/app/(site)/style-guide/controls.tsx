@@ -495,7 +495,7 @@ export function Payment() {
         use="Beside the OPD list, beside pending payments and on the bill itself, always in this order. The next step is blue; what is rarely needed comes last."
       >
         <div inert className="max-w-auth bg-page p-gutter">
-          <BillPane view={BILL}>
+          <BillPane actor={{ id: 1, role: 'owner', name: 'Omkar Example' }} view={BILL}>
             <Button variant="danger">Cancel bill</Button>
           </BillPane>
         </div>

@@ -5,6 +5,7 @@ import type { Db } from '@/db/client';
 import { billItems, bills, clinicSettings, payments } from '@/db/schema';
 import { computeBill } from '@/domain/billing';
 import { ConflictError, ValidationError } from '@/domain/errors';
+import { logAudit } from '../audit';
 import { nextNumber, type Series } from '../number-series';
 import {
   assertAmount,
@@ -77,7 +78,8 @@ export async function findBillByRequest(
 }
 
 /**
- * Works out discount, tax and total and writes the bill, its lines and its payments.
+ * Works out discount, tax and total and writes the bill, its lines and its payments, with
+ * one entry in the audit log for all of it.
  *
  * For a final bill (`ipd`) it also takes in the admission's deposits as payments and
  * marks the bills in `linked_bill` lines as settled. Closing the admission is left to
@@ -182,6 +184,12 @@ export async function insertBill(
       admissionId,
     });
   }
+  await logAudit(tx, actor, 'bill.create', 'bill', billId, {
+    type,
+    totalPaise: sums.totalPaise,
+    discountPaise,
+    paidPaise,
+  });
   return { billId, billNo };
 }
 

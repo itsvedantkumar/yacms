@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -316,7 +316,7 @@ describe('refundPayment', () => {
     const logged = await db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.entityId, first.paymentId));
+      .where(and(eq(auditLog.entity, 'payment'), eq(auditLog.entityId, first.paymentId)));
     expect(logged.map((l) => [l.action, l.userId, l.detail])).toEqual([
       ['payment.refund', owner.id, { billId, mode: 'cash', amountPaise: 10_000 }],
     ]);

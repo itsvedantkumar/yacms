@@ -34,7 +34,7 @@ export async function recordPayment(
     const target = await findTarget(tx, input);
     assertCan(
       actor,
-      target.billType ? `bill.read.${target.billType}` : 'admission.manage'
+      target.billType ? `payment.take.${target.billType}` : 'admission.manage'
     );
     await lockPatient(tx, target.patientId);
     const earlier = await findPaymentByRequest(tx, input.requestId, 'payment', target);
@@ -64,7 +64,7 @@ export async function recordPayment(
         .where(eq(bills.id, bill.id));
     }
     await assertCashAllowed(tx, target, mode === 'cash' ? amountPaise : 0);
-    return insertPayment(tx, actor, {
+    const payment = await insertPayment(tx, actor, {
       kind: 'payment',
       requestId: input.requestId,
       mode,
@@ -74,6 +74,14 @@ export async function recordPayment(
       billId: target.billId,
       admissionId: target.admissionId,
     });
+    // As asked for: with the stay of a final bill it would read as a deposit.
+    await logAudit(tx, actor, 'payment.take', 'payment', payment.paymentId, {
+      billId: input.billId,
+      admissionId: input.admissionId,
+      mode,
+      amountPaise,
+    });
+    return payment;
   });
 }
 

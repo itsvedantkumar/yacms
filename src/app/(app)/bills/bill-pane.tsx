@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { type Actor, can, OWNER_ONLY_MESSAGE } from '@/auth/permissions';
 import { AmountLine } from '@/components/amount-line';
 import { LinkButton, linkClass } from '@/components/button';
 import { ageAndSex } from '@/components/format';
+import { Notice } from '@/components/notice';
 import { Panel } from '@/components/panel';
 import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
 import { BillStatusBadge } from '@/components/status-badge';
@@ -96,6 +98,8 @@ export function BillCard({
 }
 
 type Props = {
+  /** Who looks at it: not everyone who may see a bill may take a payment on it. */
+  actor: Actor;
   view: Pick<BillView, 'bill' | 'patient'>;
   /** Further lines about the visit or the day, each a `<p>`. */
   about?: ReactNode;
@@ -117,6 +121,7 @@ type Props = {
  * status, the money, the next step, print and share, and last what is rarely needed.
  */
 export function BillPane({
+  actor,
   view: { bill, patient },
   about,
   notice,
@@ -127,7 +132,8 @@ export function BillPane({
   children,
 }: Props) {
   const target = { billId: bill.id };
-  const canPay = isOpen(bill) && bill.balancePaise > 0;
+  const isDue = isOpen(bill) && bill.balancePaise > 0;
+  const canPay = isDue && can(actor, `payment.take.${bill.type}`);
   const mustRefund = isOpen(bill) && bill.balancePaise < 0 && mayRefund;
   const isPrintNext = !canPay && !mustRefund && !mustCall;
   return (
@@ -141,6 +147,7 @@ export function BillPane({
           {about}
         </PaneHead>
         {notice}
+        {isDue && !canPay && <Notice>{OWNER_ONLY_MESSAGE}</Notice>}
       </div>
       <BillCard bill={bill} isOwnPage={isOwnPage} />
       <div className="grid grid-cols-1 gap-5 print:hidden">

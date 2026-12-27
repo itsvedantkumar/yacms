@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { Actor } from '@/auth/permissions';
 import { ShareButtons } from '@/app/(app)/bills/[id]/share-buttons';
 import { LinkButton, linkButtonClass, linkClass } from '@/components/button';
 import { formatDay, formatTime } from '@/components/format';
@@ -18,6 +19,7 @@ export function VisitBooked({
   visit,
   movedFrom,
 }: {
+  actor: Actor;
   visit: Visit;
   /** The day it was on before, whose list may hold more patients to call. */
   movedFrom?: string;

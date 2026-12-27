@@ -42,7 +42,7 @@ import {
   makeSitting,
 } from '../tests/helpers/fixtures';
 
-const { DATABASE_URL } = process.env;
+const { DATABASE_URL, E2E_BILLS_FILE = SEEDED_BILLS_FILE } = process.env;
 // The passwords are in the repo, so these users must never exist anywhere else.
 if (DATABASE_URL && !isLocalDatabase(DATABASE_URL)) {
   throw new Error('seed-e2e: refused, DATABASE_URL is not on this computer');
@@ -60,8 +60,8 @@ try {
   if (process.env.E2E_STAFF_BILLING === 'off') {
     await db.update(clinicSettings).set({ staffBilling: false });
   }
-  await mkdir(path.dirname(SEEDED_BILLS_FILE), { recursive: true });
-  await writeFile(SEEDED_BILLS_FILE, JSON.stringify(bills, null, 2));
+  await mkdir(path.dirname(E2E_BILLS_FILE), { recursive: true });
+  await writeFile(E2E_BILLS_FILE, JSON.stringify(bills, null, 2));
   console.log('seed-e2e: created');
 } finally {
   const { $client } = db as unknown as { $client: Pool | PGlite };

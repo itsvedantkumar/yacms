@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
+import { can } from '@/auth/permissions';
 import { dayParam } from '@/components/date-filter';
 import { formKey } from '@/components/form-key';
 import { Page } from '@/components/page';
@@ -31,7 +32,13 @@ export default async function NewVisitPage({ searchParams }: Props) {
   if (booked) {
     const visit = await orNotFound(getVisit(db, actor, idParam(booked)));
     if (visit.status === 'cancelled') redirect(`/opd?date=${visit.date}`);
-    return <VisitBooked visit={visit} movedFrom={movedFrom && dayParam(movedFrom)} />;
+    return (
+      <VisitBooked
+        actor={actor}
+        visit={visit}
+        movedFrom={movedFrom && dayParam(movedFrom)}
+      />
+    );
   }
 
   const patientId = patient ? idParam(patient) : null;
@@ -45,6 +52,7 @@ export default async function NewVisitPage({ searchParams }: Props) {
         openedAt={asOf.toISOString()}
         doctors={doctors}
         services={services}
+        mayCollect={can(actor, 'bill.create.opd')}
         initial={
           patientId === null
             ? undefined
