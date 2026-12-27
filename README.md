@@ -113,6 +113,8 @@ Open http://localhost:3000. It asks for the setup code, then for your clinic's n
 
 > Add a field to the patient form: blood group.
 
+We tried both on 28 December 2026, without helping. Claude Code and Codex each set up the clinic. Claude Code added the field with its tests; Codex left it unfinished, so check what an agent hands you with `npm run check`.
+
 **Made with** Next.js, React, TypeScript, Tailwind CSS, Drizzle and Postgres (Neon on Vercel, PGlite on your computer), tested with Vitest and Playwright.
 
 ## How it is checked
