@@ -158,17 +158,20 @@
     }
   }
 
-  /* The small sheet has the parts of the others, all of them smaller, gaps included. */
-  [data-paper='quarter'] {
-    --spacing: 3px;
-    --text-paper-small: 9px;
-    --text-paper-small--line-height: 12px;
-    --text-paper-body: 10px;
-    --text-paper-body--line-height: 14px;
-    --text-paper-strong: 12px;
-    --text-paper-strong--line-height: 16px;
-    --text-paper-title: 14px;
-    --text-paper-title--line-height: 18px;
+  /* The small sheet has the parts of the others, all of them smaller, gaps included. Not on
+     a phone, where a patient reads the shared bill as large as any other. */
+  @media print, (width >= 48rem) {
+    [data-paper='quarter'] {
+      --spacing: 3px;
+      --text-paper-small: 9px;
+      --text-paper-small--line-height: 12px;
+      --text-paper-body: 10px;
+      --text-paper-body--line-height: 14px;
+      --text-paper-strong: 12px;
+      --text-paper-strong--line-height: 16px;
+      --text-paper-title: 14px;
+      --text-paper-title--line-height: 18px;
+    }
   }
 
   /* Lists and reports on paper; the margin of the sheet is their gutter. */
