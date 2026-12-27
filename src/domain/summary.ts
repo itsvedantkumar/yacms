@@ -72,9 +72,58 @@ function checkText(typed: string, max: number, field: string): string {
   return text;
 }
 
+/**
+ * What may be saved for a stay that began on `admittedOn`. The date of discharge may be
+ * planned ahead. A row with a dose but no medicine is refused: `checkContent` would drop it.
+ */
+export function checkDraft(content: SummaryContent, admittedOn: string): SummaryContent {
+  if (content.dischargeDate && content.dischargeDate < admittedOn) {
+    throw new ValidationError(
+      'The date of discharge is before the admission.',
+      'dischargeDate'
+    );
+  }
+  content.medicines.forEach(({ name, dose, when, days }, index) => {
+    if (!name.trim() && [dose, when, days].some((words) => words.trim())) {
+      throw new ValidationError(
+        'Enter the name of this medicine.',
+        `medicines.${index}.name`
+      );
+    }
+  });
+  return checkContent(content);
+}
+
 const NEEDED = ['dischargeDate', 'diagnosis', 'treatment', 'followUp'] as const;
 
 /** What a doctor must still fill in before signing. Vitals and medicines may stay empty. */
 export function missingForSigning(content: SummaryContent): (typeof NEEDED)[number][] {
   return NEEDED.filter((name) => !content[name]?.trim());
+}
+
+const MISSING = {
+  dischargeDate: 'Enter the date of discharge.',
+  diagnosis: 'Write the diagnosis.',
+  treatment: 'Write the treatment given.',
+  followUp: 'Write what happens next.',
+};
+
+/** Why this cannot be signed today: a message for each field, in the order of the form. */
+export function signingProblems(
+  content: SummaryContent,
+  admittedOn: string,
+  today: string
+): Record<string, string> {
+  try {
+    checkDraft(content, admittedOn);
+  } catch (error) {
+    if (!(error instanceof ValidationError) || !error.field) throw error;
+    return { [error.field]: error.message };
+  }
+  const problems: Record<string, string> = {};
+  for (const name of missingForSigning(content)) problems[name] = MISSING[name];
+  if (content.dischargeDate && content.dischargeDate > today) {
+    problems.dischargeDate = 'The date of discharge is in the future.';
+  }
+  return problems;
 }

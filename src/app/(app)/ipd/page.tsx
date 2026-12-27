@@ -7,7 +7,7 @@ import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
-import { BillStatusBadge } from '@/components/status-badge';
+import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -17,6 +17,7 @@ import {
   listAdmitted,
   listDischarged,
 } from '@/services/admissions';
+import { summaryStates } from '@/services/summaries';
 
 export const metadata: Metadata = { title: 'IPD' };
 
@@ -29,6 +30,10 @@ export default async function AdmittedPage() {
   // Pharmacy and lab only need to know who is here.
   const isDesk = can(actor, 'admission.manage');
   const discharged = isDesk ? await listDischarged(db, actor, { limit: RECENT }) : [];
+  const stays = [...admitted, ...discharged].map(({ id }) => id);
+  const states: SummaryStates = isDesk
+    ? await summaryStates(db, actor, stays)
+    : new Map();
   return (
     <Page
       title="IPD"
@@ -47,8 +52,10 @@ export default async function AdmittedPage() {
         rowHref={isDesk ? (row) => `/ipd/${row.id}` : undefined}
         columns={[
           ...STAY_COLUMNS,
-          // An empty column looks like a mistake, so it is there only for an amount.
-          ...MONEY_COLUMNS.filter(({ cell }) => admitted.some((row) => cell(row))),
+          // An empty column looks like a mistake, so it is there only for a value.
+          ...[summaryColumn(states), ...MONEY_COLUMNS].filter(({ cell }) =>
+            admitted.some((row) => cell(row))
+          ),
         ]}
         empty={
           <EmptyState title="Nobody is admitted now">
@@ -64,7 +71,7 @@ export default async function AdmittedPage() {
             rows={discharged}
             rowKey={(row) => row.id}
             rowHref={(row) => `/ipd/${row.id}`}
-            columns={DISCHARGED_COLUMNS}
+            columns={dischargedColumns(states)}
             empty={null}
           />
         </section>
@@ -136,7 +143,23 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
   },
 ];
 
-const DISCHARGED_COLUMNS: Column<DischargedRow>[] = [
+type SummaryStates = Awaited<ReturnType<typeof summaryStates>>;
+
+/** `whenNone`: once the patient has gone home, a summary is missing. */
+const summaryColumn = (
+  states: SummaryStates,
+  whenNone?: string
+): Column<{ id: number }> => ({
+  header: 'Summary',
+  cell: ({ id }) => {
+    const state = states.get(id);
+    if (state === 'signed') return <StatusBadge tone="good">Signed</StatusBadge>;
+    if (state === 'draft') return <StatusBadge tone="warn">Draft</StatusBadge>;
+    return whenNone && <span className="text-quiet">{whenNone}</span>;
+  },
+});
+
+const dischargedColumns = (states: SummaryStates): Column<DischargedRow>[] => [
   PATIENT_COLUMN,
   {
     header: 'Discharged',
@@ -144,6 +167,7 @@ const DISCHARGED_COLUMNS: Column<DischargedRow>[] = [
       <span className="whitespace-nowrap">{formatDay(istDate(row.dischargedAt))}</span>
     ),
   },
+  summaryColumn(states, 'Not started'),
   {
     header: 'Final bill',
     cell: ({ bill }) => (

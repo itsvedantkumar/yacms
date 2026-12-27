@@ -23,6 +23,7 @@ import {
   recordPayment,
 } from '@/services/bills';
 import { createPatient } from '@/services/patients';
+import { saveSummaryDraft, signSummary } from '@/services/summaries';
 import { insertUser } from '@/services/users';
 import {
   EXPIRED_TOKEN,
@@ -49,6 +50,29 @@ if (DATABASE_URL && !isLocalDatabase(DATABASE_URL)) {
 }
 
 const inDays = (days: number) => istDate(new Date(Date.now() + days * 86_400_000));
+
+/** Long enough to show what the words do on the paper. */
+const SUMMARY = {
+  vitals: {
+    ...{ temperature: '98.4 °F', pulse: '78', bp: '122/80' },
+    ...{ respiratoryRate: '16', spo2: '98 on room air' },
+  },
+  diagnosis: 'Dengue fever without warning signs.\nType 2 diabetes, known for 6 years.',
+  treatment:
+    'IV fluids for 2 days, then by mouth. Paracetamol for fever. Platelets fell to 84,000 on day 3 and rose to 132,000 before discharge. Blood sugar controlled with the usual tablets.',
+  medicines: [
+    {
+      ...{ name: 'Paracetamol 650 mg', dose: '1 tablet' },
+      ...{ when: 'Only for fever, at most 3 times a day', days: '3 days' },
+    },
+    {
+      ...{ name: 'Metformin 500 mg', dose: '1 tablet' },
+      ...{ when: 'Morning and night, after food', days: 'Go on as before' },
+    },
+  ],
+  followUp:
+    'Come back after 5 days with a new platelet count. Come at once with bleeding, vomiting or strong pain in the belly.',
+};
 
 const db = await getDb();
 try {
@@ -186,10 +210,10 @@ async function seedCatalog(tx: Db, owner: Actor) {
 async function seedBills(
   tx: Db,
   actors: Record<Role, Actor>,
-  { doctorTwo, sittings, serviceIds, paracetamolId }: Catalog,
+  { doctorOne, doctorTwo, sittings, serviceIds, paracetamolId }: Catalog,
   project: Project
 ): Promise<SeededBills> {
-  const { owner, front_desk: desk, pharmacy, lab } = actors;
+  const { owner, front_desk: desk, pharmacy, lab, doctor: signer } = actors;
   const patientOf = (name: string, phone?: string) =>
     createPatient(tx, desk, {
       name: `${name} ${project}`,
@@ -265,6 +289,33 @@ async function seedBills(
     createdBy: desk.id,
   });
 
+  // Longer ago than the stays that the specs make, so that these lead the lists.
+  const admittedAt = new Date(Date.now() - 4 * 86_400_000);
+  const { id: draftStay } = await makeAdmission(tx, {
+    ...{ ipNo: `ADM/E2E/summary/${project}`, doctorId: doctorOne.id, admittedAt },
+    ...{ patientId: (await patientOf('Summary Sample')).id, createdBy: desk.id },
+    room: 'Room 2',
+  });
+  const draft = { revision: null, content: { ...SUMMARY, dischargeDate: null } };
+  await saveSummaryDraft(tx, desk, { admissionId: draftStay, ...draft });
+  const { admissionId: signedStay } = await seedDischarged(
+    tx,
+    desk,
+    doctorOne.id,
+    await patientOf('Signed Sample'),
+    300_000,
+    admittedAt
+  );
+  await signSummary(
+    tx,
+    signer,
+    {
+      ...{ admissionId: signedStay, revision: null, password: USERS.doctor.password },
+      content: { ...SUMMARY, dischargeDate: inDays(0) },
+    },
+    { ip: 'seed', userAgent: 'seed' }
+  );
+
   return {
     unpaid: await bill(desk, opd),
     forged: await bill(desk, opd),
@@ -277,12 +328,15 @@ async function seedBills(
     }),
     cancelled,
     onIpdAccount,
-    refundDue: await seedRefundDue(
-      tx,
-      desk,
-      doctorId,
-      await patientOf('Discharged Sample')
-    ),
+    refundDue: (
+      await seedDischarged(
+        tx,
+        desk,
+        doctorId,
+        await patientOf('Discharged Sample'),
+        500_000
+      )
+    ).billId,
     depositPayment: deposit.paymentId,
     roundStay: await seedRoundStay(tx, desk, doctorId, serviceIds, {
       ipNo: `ADM/E2E/round/${project}`,
@@ -292,6 +346,8 @@ async function seedBills(
       ipNo: `ADM/E2E/long/${project}`,
       patientId: (await patientOf('Long Stay Sample')).id,
     }),
+    draftStay,
+    signedStay,
   };
 }
 
@@ -343,24 +399,27 @@ async function seedRoundStay(
   return admissionId;
 }
 
-/** A discharged patient who paid Rs 5,000 of deposits for a stay of Rs 3,000. */
-async function seedRefundDue(
+/** A discharged patient, whose stay cost Rs 3,000. */
+async function seedDischarged(
   tx: Db,
   desk: Actor,
   doctorId: number,
-  patient: { id: number; uhid: string }
-): Promise<number> {
+  patient: { id: number; uhid: string },
+  depositPaise: number,
+  admittedAt?: Date
+): Promise<{ admissionId: number; billId: number }> {
   const { id: admissionId } = await makeAdmission(tx, {
     ipNo: `ADM/E2E/${patient.uhid}`,
     patientId: patient.id,
     doctorId,
     createdBy: desk.id,
+    admittedAt,
   });
   await recordPayment(tx, desk, {
     requestId: crypto.randomUUID(),
     admissionId,
     mode: 'upi',
-    amountPaise: 500_000,
+    amountPaise: depositPaise,
   });
   const { billId } = await insertBill(tx, desk, {
     requestId: crypto.randomUUID(),
@@ -385,7 +444,7 @@ async function seedRefundDue(
     .update(admissions)
     .set({ status: 'discharged', dischargedAt: new Date(), finalBillId: billId })
     .where(eq(admissions.id, admissionId));
-  return billId;
+  return { admissionId, billId };
 }
 
 /** A stay of five days with 25 charges, whose interim bill fills more than one sheet. */

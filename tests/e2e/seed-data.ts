@@ -60,5 +60,8 @@ export type SeededBills = {
   roundStay: number;
   /** The admission of "Long Stay Sample <browser>", with 25 charges over five days. */
   longStay: number;
+  /** The stays of `Summary Sample <browser>`, with a draft, and `Signed Sample <browser>`. */
+  draftStay: number;
+  signedStay: number;
 };
 export const SEEDED_BILLS_FILE = '.data/e2e-bills.json';

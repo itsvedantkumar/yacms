@@ -21,6 +21,7 @@ import {
 import { type BillView, getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
 import { listDoctors } from '@/services/doctors';
+import { getSummary, type SummaryView } from '@/services/summaries';
 import { BillCard } from '../../bills/bill-pane';
 import { ChargeForm } from './charge-form';
 import { Charges } from './charges';
@@ -28,6 +29,7 @@ import { EditStay } from './edit-stay';
 import { AccountBills, Payments } from './lists';
 import { balanceLabel, MONEY_ID, MoneyLink } from './money-link';
 import { RepeatCharges } from './repeat-charges';
+import { StayFacts } from './stay-facts';
 
 export const metadata: Metadata = { title: 'IPD stay' };
 
@@ -45,6 +47,7 @@ export default async function StayPage({ params }: Props) {
   const doctors = isOpen ? await listDoctors(db, actor) : [];
   const last = isOpen ? await lastDayCharges(db, actor, admission.id) : null;
   const bill = finalBill && (await getBill(db, actor, finalBill.id)).bill;
+  const summary = await getSummary(db, actor, admission.id);
   return (
     <Page
       title={patient.name}
@@ -81,6 +84,7 @@ export default async function StayPage({ params }: Props) {
           )}
         </div>
         <MoneyLink balancePaise={(bill ?? view).balancePaise} isOpen={isOpen} />
+        <SummaryCard summary={summary} />
         {isOpen && (
           <Panel title="Add a charge">
             <div className="flex flex-col gap-3">
@@ -147,16 +151,31 @@ function About({ view: { admission, patient, doctorName } }: { view: AdmissionVi
     { label: 'Admitted on', value: formatDateTime(admittedAt) },
     { label: 'Discharged on', value: dischargedAt && formatDateTime(dischargedAt) },
     { label: 'Days admitted', value: admission.days },
-  ].filter(({ value }) => value);
+  ];
+  return <StayFacts facts={facts} />;
+}
+
+function SummaryCard({ summary }: { summary: SummaryView }) {
+  const { admission, revision, signature } = summary;
+  const isStarted = revision !== null;
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums md:grid-cols-3">
-      {facts.map(({ label, value }) => (
-        <div key={label} className="min-w-0">
-          <dt className="text-small text-quiet">{label}</dt>
-          <dd className="wrap-anywhere">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Panel className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 space-y-1">
+        <h2>Discharge summary</h2>
+        {signature ? (
+          <p className="text-quiet wrap-anywhere">
+            Signed by {signature.name}, {formatDateTime(signature.at)}
+          </p>
+        ) : (
+          <StatusBadge tone={isStarted ? 'warn' : 'quiet'}>
+            {isStarted ? 'Draft' : 'Not started'}
+          </StatusBadge>
+        )}
+      </div>
+      <LinkButton href={`/ipd/${admission.id}/summary`}>
+        {isStarted ? 'Open summary' : 'Write summary'}
+      </LinkButton>
+    </Panel>
   );
 }
 

@@ -25,6 +25,7 @@ export const ROUTES = {
   '/ipd/[id]': 'admission.manage',
   '/ipd/[id]/interim': 'admission.manage',
   '/ipd/[id]/discharge': 'bill.create.ipd',
+  '/ipd/[id]/summary': 'summary.read',
   '/dues': 'dues.read',
   '/statement/[patientId]': 'statement.read',
 

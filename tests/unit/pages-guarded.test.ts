@@ -81,14 +81,15 @@ test.each<[role: Role, staffBilling: boolean, label: string | undefined]>([
   expect(headerActions(actor).primary?.label).toBe(label);
 });
 
-test('a doctor may open only Home and the pages about the own login', () => {
+test('a doctor may open only Home, summaries and the pages about the own login', () => {
   const doctor = { id: 1, role: 'doctor', name: 'Test', doctorId: 1 } as const;
   const open = Object.entries(ROUTES).filter(
     ([, permission]) => permission === null || can(doctor, permission)
   );
-  // The bills and receipts are refused by what they are, in the test below.
+  // The bills and receipts are refused by what they are, in the test below, and the
+  // summaries of other doctors in `summaries.test.ts`.
   expect(open.map(([route]) => route)).toEqual([
-    ...['/', '/not-allowed', '/change-password'],
+    ...['/', '/not-allowed', '/change-password', '/ipd/[id]/summary'],
     ...['/bills/[id]', '/bills/[id]/print', '/payments/[id]/print'],
   ]);
   expect(menuItems(doctor).map(({ label }) => label)).toEqual(['Home']);
