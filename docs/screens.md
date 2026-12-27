@@ -41,15 +41,15 @@ Home has the day's date, a row of numbers that link to their lists, then short l
 | Front desk | OPD visits today, Fees not collected, Admitted now, You collected today | Doctors today                                                                                 | Fees not collected              |
 | Pharmacy   | Medicines running low, Expired or expiring, You collected today         | Running low                                                                                   | Expired or expiring soon        |
 | Lab        | Samples to take, Reports to finish, You collected today                 | Waiting now                                                                                   |                                 |
-| Doctor     | none                                                                    | To sign, Admitted now (own patients; each opens the summary)                                  | Signed, in the last 30 days     |
+| Doctor     | none                                                                    | To sign, Also admitted (own patients; each opens the summary)                                 | Signed, in the last 30 days     |
 
-An owner who also signs for a doctor gets "Summaries to sign" on Home when a draft waits. A doctor with no patients sees "No patients admitted under you".
+An owner who also signs for a doctor gets "Summaries to sign" on Home when a draft waits. A doctor with no patients sees "No patients admitted under you". A stay in "To sign" is not in "Also admitted" again; with nothing to sign, that list is called "Admitted now". On a summary the menu of a doctor marks Home.
 
 ## Lists with a pane
 
 On OPD (`/opd?visit=`) and Pending payments (`/dues?bill=`) a chosen row opens in a pane beside the list. Where there is no room for both, the pane takes the place of the list.
 
-A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Take payment", else "Print"), then "Print", "Send on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
+A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Take payment", else "Print"), then "Print", "Send bill on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
 
 - **OPD:** above the list are the date with "Show", "Back to today" (on another day), "Bill without a visit", the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee form or the bill, "Move visit" and cancelling.
 - **Pending payments:** bills with a balance, oldest first, with "Download CSV". The pane shows the bill and takes the payment.

@@ -38,10 +38,14 @@ export function ShareButtons({
           getAddress={() => sendAction(shareBill, { billId })}
           onAnswer={({ message }) => setShown({ message })}
         >
-          Send on WhatsApp
+          Send bill on WhatsApp
         </WhatsAppButton>
       )}
-      <Button disabled={isPending} onClick={copyLink}>
+      <Button
+        disabled={isPending}
+        onClick={copyLink}
+        className={hasPhone ? '' : 'col-span-full'}
+      >
         Copy link
       </Button>
       <div

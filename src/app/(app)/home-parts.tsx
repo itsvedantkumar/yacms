@@ -20,7 +20,7 @@ type Row = {
   /** One or two words beside the name. */
   about?: string;
   /** What may be longer, on a line below the name. */
-  below?: string;
+  below?: ReactNode;
   /** At the right end: an amount, a count or a `StatusBadge`. */
   end: ReactNode;
 };

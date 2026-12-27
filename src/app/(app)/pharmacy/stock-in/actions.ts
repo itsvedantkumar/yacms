@@ -18,7 +18,7 @@ export const saveDelivery = authedAction(
     supplier: z.string().max(100, 'Use at most 100 characters.'),
     rows: z
       .array(rowSchema)
-      .min(1, 'Add at least one medicine.')
+      .min(1, 'Choose at least one medicine.')
       .max(100, 'Save at most 100 medicines at once.'),
   }),
   async ({ db, actor, input }) => {

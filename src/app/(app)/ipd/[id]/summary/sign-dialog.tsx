@@ -23,7 +23,11 @@ type Props = {
 /** After the signature the paper takes the place of the form, and of this dialog with it. */
 export function SignDialog({ signer, patient, needsPassword, input, onClose }: Props) {
   const [password, setPassword] = useState('');
-  const form = useForm(sign, { getInput: () => ({ ...input, password }) });
+  const form = useForm(sign, {
+    getInput: () => ({ ...input, password }),
+    // The paper comes in the place of the form, which was scrolled down to its buttons.
+    onDone: () => window.scrollTo(0, 0),
+  });
   const signingAs = [signer.name, signer.qualification].filter(Boolean).join(', ');
   return (
     <Dialog title="Sign this summary" onClose={onClose}>
@@ -31,7 +35,8 @@ export function SignDialog({ signer, patient, needsPassword, input, onClose }: P
         <div>
           <p className="font-semibold wrap-anywhere">{patient}</p>
           <p className="mt-1">
-            Signing as {signingAs}. After signing it can be printed and no longer changed.
+            Signing as {signingAs}. After signing it can be printed. A correction makes a
+            new version that must be signed again.
           </p>
         </div>
         {!input.medicines.some(({ name }) => name.trim()) && (

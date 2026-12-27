@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
+import type { ComponentProps } from 'react';
 import Link from 'next/link';
 import { type Actor, can } from '@/auth/permissions';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { linkClass } from '@/components/button';
+import { LinkButton, linkClass } from '@/components/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ageAndSex, formatDateTime } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/page';
 import { PrintPage } from '@/components/print-page';
-import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { getSummary, type SummaryView } from '@/services/summaries';
+import { SummaryBadge } from '../../summary-badge';
 import { StayFacts } from '../stay-facts';
 import { correctSummary } from './actions';
 import { SummaryForm } from './summary-form';
@@ -41,6 +42,7 @@ export default async function SummaryPage({ params, searchParams }: Props) {
   const { signature, replacedBy } = view;
   const frame = {
     title: 'Discharge summary',
+    patientName: view.patient.name,
     back:
       actor.role === 'doctor'
         ? { href: '/', label: 'Back to Home' }
@@ -69,21 +71,28 @@ export default async function SummaryPage({ params, searchParams }: Props) {
       key="paper"
       {...frame}
       filters={<OtherVersions view={view} />}
+      isPrintNext={!replacedBy}
       more={
-        view.canCorrect && (
-          <ConfirmDialog
-            trigger="Correct summary"
-            triggerVariant="secondary"
-            title="Correct this summary?"
-            confirmLabel="Correct summary"
-            action={correctSummary}
-            input={{ admissionId }}
-          >
-            <p>
-              The signed summary is kept. The corrected one must be signed again before it
-              can be printed.
-            </p>
-          </ConfirmDialog>
+        replacedBy ? (
+          <LinkButton href={`/ipd/${admissionId}/summary`} variant="primary">
+            Open version {replacedBy.version}
+          </LinkButton>
+        ) : (
+          view.canCorrect && (
+            <ConfirmDialog
+              trigger="Correct summary"
+              triggerVariant="secondary"
+              title="Correct this summary?"
+              confirmLabel="Correct summary"
+              action={correctSummary}
+              input={{ admissionId }}
+            >
+              <p>
+                The signed summary is kept. The corrected one must be signed again before
+                it can be printed.
+              </p>
+            </ConfirmDialog>
+          )
         )
       }
     >
@@ -99,15 +108,14 @@ function Draft({
 }: {
   view: SummaryView;
   actor: Actor;
-  frame: { title: string; back: { href: string; label: string } };
+  frame: Pick<ComponentProps<typeof Page>, 'title' | 'patientName' | 'back'>;
 }) {
   const { admission, patient, doctor, version, revision } = view;
   return (
     <Page
       key="draft"
       {...frame}
-      subtitle={patient.name}
-      badge={revision !== null && <StatusBadge tone="warn">Draft</StatusBadge>}
+      badge={revision !== null && <SummaryBadge state="draft" />}
       width="form"
     >
       {version > 1 && <OtherVersions view={view} />}
@@ -171,22 +179,22 @@ function WhoSigns({ view, actor }: { view: SummaryView; actor: Actor }) {
 }
 
 function OtherVersions({ view }: { view: SummaryView }) {
-  const { admission, replacedBy, earlier } = view;
-  const href = `/ipd/${admission.id}/summary`;
+  const { admission, version, replacedBy, earlier } = view;
   if (!replacedBy && earlier.length === 0) return null;
   return (
-    <ul className="space-y-1">
+    // One line of it stands level with the buttons beside it.
+    <ul className="grid content-center gap-1 md:min-h-control">
       {replacedBy && (
         <li>
-          <Link href={href} className={linkClass}>
-            Open version {replacedBy.version}
-          </Link>
-          , which is in use now
+          This is version {version}. Version {replacedBy.version} is in use now.
         </li>
       )}
       {earlier.map(({ version, name, at }) => (
         <li key={version}>
-          <Link href={`${href}?version=${version}`} className={linkClass}>
+          <Link
+            href={`/ipd/${admission.id}/summary?version=${version}`}
+            className={linkClass}
+          >
             Version {version}
           </Link>
           , signed by {name}, {formatDateTime(at)}

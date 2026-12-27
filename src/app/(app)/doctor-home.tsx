@@ -9,11 +9,22 @@ const rowOf = ({ admissionId, patientName, uhid, ipNo, room }: SummaryStay) => (
   key: admissionId,
   href: `/ipd/${admissionId}/summary`,
   name: patientName,
-  below: [uhid, ipNo, room].filter(Boolean).join(', '),
+  below: (
+    <>
+      {uhid}, <span className="whitespace-nowrap">{ipNo}</span>
+      {room && `, ${room}`}
+    </>
+  ),
 });
+const quietDay = (at: Date, before = '') => (
+  <span className="text-small font-normal text-quiet">
+    {before}
+    {formatDay(istDate(at))}
+  </span>
+);
 export const admittedRow = (stay: SummaryStay) => ({
   ...rowOf(stay),
-  end: `Admitted ${formatDay(istDate(stay.admittedAt))}`,
+  end: quietDay(stay.admittedAt, 'Admitted '),
 });
 
 /** Only the own patients: a doctor sees no OPD list and no money. */
@@ -26,6 +37,10 @@ export const DoctorHome: Home = async ({ db, actor }) => {
       </div>
     );
   }
+  // Each patient stands on the screen once.
+  const others = admitted.filter(
+    ({ admissionId }) => !toSign.some((stay) => stay.admissionId === admissionId)
+  );
   return (
     <Split
       mode="stack"
@@ -35,7 +50,7 @@ export const DoctorHome: Home = async ({ db, actor }) => {
           empty="Nothing was signed in the last 30 days."
           rows={signed.map((stay) => ({
             ...rowOf(stay),
-            end: formatDay(istDate(stay.signedAt)),
+            end: quietDay(stay.signedAt),
           }))}
         />
       }
@@ -46,9 +61,13 @@ export const DoctorHome: Home = async ({ db, actor }) => {
         rows={toSign.map(admittedRow)}
       />
       <ShortList
-        title="Admitted now"
-        empty="No patients admitted under you."
-        rows={admitted.map(admittedRow)}
+        title={toSign.length > 0 ? 'Also admitted' : 'Admitted now'}
+        empty={
+          toSign.length > 0
+            ? 'No other patients admitted under you.'
+            : 'No patients admitted under you.'
+        }
+        rows={others.map(admittedRow)}
       />
     </Split>
   );

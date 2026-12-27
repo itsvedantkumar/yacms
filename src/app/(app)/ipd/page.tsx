@@ -7,7 +7,7 @@ import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
-import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
+import { BillStatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -18,6 +18,7 @@ import {
   listDischarged,
 } from '@/services/admissions';
 import { summaryStates } from '@/services/summaries';
+import { SummaryBadge } from './summary-badge';
 
 export const metadata: Metadata = { title: 'IPD' };
 
@@ -145,17 +146,12 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
 
 type SummaryStates = Awaited<ReturnType<typeof summaryStates>>;
 
-/** `whenNone`: once the patient has gone home, a summary is missing. */
-const summaryColumn = (
-  states: SummaryStates,
-  whenNone?: string
-): Column<{ id: number }> => ({
+/** `isDue`: once the patient has gone home, a summary that is not there is missing. */
+const summaryColumn = (states: SummaryStates, isDue = false): Column<{ id: number }> => ({
   header: 'Summary',
   cell: ({ id }) => {
     const state = states.get(id);
-    if (state === 'signed') return <StatusBadge tone="good">Signed</StatusBadge>;
-    if (state === 'draft') return <StatusBadge tone="warn">Draft</StatusBadge>;
-    return whenNone && <span className="text-quiet">{whenNone}</span>;
+    return state && (isDue || state !== 'none') && <SummaryBadge state={state} />;
   },
 });
 
@@ -167,7 +163,7 @@ const dischargedColumns = (states: SummaryStates): Column<DischargedRow>[] => [
       <span className="whitespace-nowrap">{formatDay(istDate(row.dischargedAt))}</span>
     ),
   },
-  summaryColumn(states, 'Not started'),
+  summaryColumn(states, true),
   {
     header: 'Final bill',
     cell: ({ bill }) => (

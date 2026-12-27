@@ -66,9 +66,9 @@ export function VisitBooked({
             )}
           </p>
         </div>
-        <div className="grid gap-2 empty:hidden sm:grid-cols-3">
+        <div className="grid gap-2 empty:hidden sm:flex sm:flex-wrap sm:*:grow">
           {isFeeDue && !mayBill && (
-            <div className="sm:col-span-full">
+            <div className="basis-full">
               <FeeForOwner />
             </div>
           )}
@@ -76,7 +76,7 @@ export function VisitBooked({
             <LinkButton
               href={opdHref({ date: movedFrom, doctor: doctor.id })}
               variant="primary"
-              className="sm:col-span-full"
+              className="basis-full"
             >
               Back to the list of {formatDay(movedFrom)}
             </LinkButton>
@@ -104,7 +104,7 @@ export function VisitBooked({
           {mayWelcome(actor, patient) && (
             <WelcomeButton
               patientId={patient.id}
-              className={canCollect ? 'sm:col-span-2' : 'sm:col-span-full'}
+              className={canCollect ? '' : 'basis-full'}
             />
           )}
         </div>

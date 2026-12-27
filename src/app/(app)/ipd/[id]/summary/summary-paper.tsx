@@ -130,16 +130,16 @@ function Medicines({ medicines }: { medicines: TakeHomeMedicine[] }) {
             role="row"
             className="border-y border-black text-left align-bottom text-paper-small"
           >
-            <th role="columnheader" className="w-1/3 py-1.5 font-semibold">
+            <th role="columnheader" className="w-3/10 py-1.5 font-semibold">
               Medicine
             </th>
-            <th role="columnheader" className="w-1/6 py-1.5 pl-3 font-semibold">
+            <th role="columnheader" className="w-3/20 py-1.5 pl-3 font-semibold">
               Dose
             </th>
-            <th role="columnheader" className="w-1/3 py-1.5 pl-3 font-semibold">
+            <th role="columnheader" className="w-3/8 py-1.5 pl-3 font-semibold">
               When
             </th>
-            <th role="columnheader" className="w-1/6 py-1.5 pl-3 font-semibold">
+            <th role="columnheader" className="w-7/40 py-1.5 pl-3 font-semibold">
               For how long
             </th>
           </tr>

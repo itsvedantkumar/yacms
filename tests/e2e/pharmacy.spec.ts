@@ -595,6 +595,20 @@ test('stock is corrected with a reason', async ({ page, unique }) => {
   await expect(page.getByText('16 tablets in stock')).toBeVisible();
 });
 
+test('a delivery without a medicine says what to do, and a long batch number shows in full', async ({
+  page,
+}) => {
+  await page.goto('/pharmacy/stock-in');
+  await page.getByRole('button', { name: 'Add stock' }).click();
+  await expect(page.getByText('Choose at least one medicine.')).toBeVisible();
+
+  const batch = (await openAddMedicine(page)).getByLabel('Batch number');
+  await batch.fill('WWMMWWMM1234567');
+  expect(
+    await batch.evaluate((box) => box.scrollWidth - box.clientWidth)
+  ).toBeLessThanOrEqual(0);
+});
+
 test('a delivery is entered with the keyboard and saved in one go', async ({
   page,
   unique,

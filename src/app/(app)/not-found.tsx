@@ -15,7 +15,11 @@ const RECORDS: Record<string, { message: string; text: string }> = {
     message: 'Patient not found',
     text: 'Find the patient by name or phone number.',
   },
-  ipd: { message: 'IPD stay not found', text: 'Look for the patient in the IPD list.' },
+  // Also for a doctor, who has no IPD list: the own patients are on Home.
+  ipd: {
+    message: 'IPD stay not found',
+    text: 'Start from Home and choose the patient again.',
+  },
 };
 const ANYTHING = {
   message: 'There is nothing here',

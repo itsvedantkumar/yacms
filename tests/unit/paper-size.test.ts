@@ -19,6 +19,26 @@ test('only the bill of a stay is a quarter sheet', () => {
   expect(sizes).toEqual(['quarter', 'a5', 'a5', 'a5']);
 });
 
+test('a paper for money has the one title that says what it is', () => {
+  const headingsOf = (
+    view: Partial<PaymentView>,
+    kind: 'payment' | 'refund' = 'payment'
+  ) =>
+    [
+      ...renderToStaticMarkup(
+        PaymentDocument({
+          view: { ...RECEIPT, ...view, payment: { ...RECEIPT.payment, kind } },
+        })
+      ).matchAll(/<h\d[^>]*>([^<]+)</g),
+    ].map(([, title]) => title);
+  const deposit = { billNo: null, billType: null, ipNo: 'ADM/26-27/000001' };
+  expect(headingsOf(deposit)).toEqual(['Deposit receipt']);
+  expect(headingsOf(deposit, 'refund')).toEqual(['Refund voucher']);
+  expect(headingsOf({ billType: 'ipd' })).toEqual(['Receipt']);
+  expect(headingsOf({})).toEqual(['Receipt']);
+  expect(headingsOf({}, 'refund')).toEqual(['Refund voucher']);
+});
+
 test('money for a stay is on a quarter sheet, whether paid or given back', () => {
   const deposit = { admissionId: 7, billId: null };
   const sizeFor = (
