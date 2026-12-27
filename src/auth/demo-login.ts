@@ -15,7 +15,7 @@ const MAX_PER_IP = 20;
 const isRole = (role: string): role is Role => Object.hasOwn(DEMO_STAFF, role);
 
 /**
- * Whether every login is one of the four made-up people: by username, and by name too,
+ * Whether every login is one of the five made-up people: by username, and by name too,
  * because a real clinic may well have an "owner" and a "pharmacy".
  */
 export async function hasOnlyDemoLogins(db: Db): Promise<boolean> {
@@ -40,7 +40,7 @@ export async function isOpenDemo(db: Db): Promise<boolean> {
 
 /**
  * Signs in without a password and returns the token of a new session. Only in the public
- * demo, and only as one of its four made-up people.
+ * demo, and only as one of its five made-up people.
  */
 export async function signInToDemo(
   db: Db,

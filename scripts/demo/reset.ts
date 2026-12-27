@@ -11,7 +11,7 @@ const TABLES = Object.values<unknown>(schema).filter(
 
 /**
  * Erases the public demo except its settings, which `resetDemo` then writes over. Nothing on
- * the website calls this. It refuses when any login is not one of the four made-up people.
+ * the website calls this. It refuses when any login is not one of the five made-up people.
  * `tx` is a transaction.
  */
 export async function eraseDemo(tx: Db): Promise<void> {

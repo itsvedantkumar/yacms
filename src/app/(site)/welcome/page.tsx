@@ -42,18 +42,30 @@ export async function generateMetadata(): Promise<Metadata> {
 const DESKS: { title: string; icon: IconName; lines: string[] }[] = [
   {
     title: 'Front desk',
-    icon: 'opd',
+    icon: 'patients',
     lines: [
       'OPD visits with a token for each patient, and admissions (IPD).',
-      'Receipts to print or to send on WhatsApp.',
+      'Receipts to print or to send on WhatsApp. Those for IPD print on quarter A4 sheets.',
+      'A welcome message and a request for a Google review, written for you on WhatsApp.',
       'Pending payments, and one statement for each patient.',
+    ],
+  },
+  {
+    title: 'Doctor',
+    icon: 'opd',
+    lines: [
+      'The patients admitted under this doctor, and nobody else’s.',
+      'Discharge summaries, which the front desk can prepare.',
+      'Only a doctor signs, with a password. Nothing prints before that.',
+      'A signed summary stays as it is. A correction is a new version.',
     ],
   },
   {
     title: 'Pharmacy',
     icon: 'pharmacy',
     lines: [
-      'Stock by batch and expiry date.',
+      'Stock by batch, with manufacturing date, expiry and MRP.',
+      'A new medicine and its first stock in one step.',
       'Sales by strip or by tablet.',
       'Alerts for low stock and expiry, and the Schedule H1 register.',
     ],
@@ -73,7 +85,10 @@ const DESKS: { title: string; icon: IconName; lines: string[] }[] = [
     lines: [
       'The day’s collection, with a cash count.',
       'What each doctor’s share comes to.',
-      'Price lists, staff logins, and a log of every cancellation and refund.',
+      'One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.',
+      'A log of every bill, payment, cancellation and refund.',
+      'Price lists, and staff logins with the steps to sign in, ready to send.',
+      'Bill numbers that go on when a new financial year starts.',
     ],
   },
 ];
@@ -146,9 +161,10 @@ export default async function WelcomePage() {
           text="Everyone has a login of their own and sees only what their job needs."
           isShaded
         >
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* The last of the five has the most to say and is as wide as two. */}
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {DESKS.map(({ title, icon, lines }) => (
-              <li key={title} className="grid">
+              <li key={title} className="grid sm:last:col-span-2">
                 <Panel>
                   <h3 className="flex items-center gap-2.5 text-title font-semibold">
                     <span className="text-accent">
@@ -156,9 +172,14 @@ export default async function WelcomePage() {
                     </span>
                     {title}
                   </h3>
-                  <ul className="mt-3 divide-y divide-line-soft">
+                  <ul
+                    className={`mt-3 ${lines.length > 4 ? 'gap-x-8 sm:grid sm:grid-cols-2' : ''}`}
+                  >
                     {lines.map((line) => (
-                      <li key={line} className="py-2.5 text-pretty last:pb-0">
+                      <li
+                        key={line}
+                        className="border-t border-line-soft py-2.5 text-pretty"
+                      >
                         {line}
                       </li>
                     ))}
@@ -168,8 +189,8 @@ export default async function WelcomePage() {
             ))}
           </ul>
           <p className="mt-6 max-w-form text-pretty text-quiet">
-            It leaves out doctor notes, prescriptions, typed lab results, insurance, ABHA
-            and offline use.
+            It leaves out notes on OPD visits, prescriptions, typed lab results,
+            insurance, ABHA and offline use.
           </p>
         </Section>
 
