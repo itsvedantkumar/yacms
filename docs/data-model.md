@@ -10,7 +10,7 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `users`               | Staff logins: username, name, role, the doctor it signs for, password hash, active or not                                                                             |
 | `sessions`            | Signed-in browsers (only a hash of the cookie is stored)                                                                                                              |
 | `login_attempts`      | Sign-in tries, used to lock out repeated wrong passwords; `device_hash` tells browsers apart (hash only)                                                              |
-| `audit_log`           | Who did what: sign-ins, staff and settings changes, cancellations, refunds, stock corrections and similar                                                             |
+| `audit_log`           | Who did what: sign-ins, staff and settings changes, cancellations, refunds, stock corrections and similar; `assistant_link_id` names the link it was saved through    |
 | `doctors`             | Name, speciality, fees, follow-up days, share percentage                                                                                                              |
 | `doctor_sittings`     | Weekly OPD sessions: weekday, times, patient limit                                                                                                                    |
 | `doctor_leaves`       | Dates a doctor is away                                                                                                                                                |
@@ -28,6 +28,8 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `bill_items`          | Bill lines, with price, discount, tax, batch and doctor share as they were then                                                                                       |
 | `payments`            | Money in (`payment`) and out (`refund`), by cash, UPI, card or bank                                                                                                   |
 | `share_links`         | Public receipt links (hash only) and when they expire                                                                                                                 |
+| `assistant_links`     | Private links for AI assistants: hash of the token, whom each acts as, name, last use, turned off or not                                                              |
+| `assistant_drafts`    | Changes checked by an assistant and waiting to be saved, then the ids and numbers of what was saved                                                                   |
 
 ## How they relate
 
@@ -62,6 +64,9 @@ erDiagram
   bills |o--o{ payments : "paid by"
   admissions |o--o{ payments : "deposits"
   bills ||--o{ share_links : "shared by"
+  users ||--o{ assistant_links : "acted for by"
+  assistant_links ||--o{ assistant_drafts : holds
+  assistant_links |o--o{ audit_log : "saved through"
 ```
 
 `login_attempts`, `number_series` and `clinic_settings` stand alone. Most tables also record which user created the row (not drawn). A login without access has no doctor, so the doctor can get another login; while a doctor is off the list, the link stays but gives the login nothing.

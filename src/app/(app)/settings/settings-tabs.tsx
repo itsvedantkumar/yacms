@@ -5,6 +5,7 @@ const LINKS = [
   { href: '/settings/doctors', label: 'Doctors' },
   { href: '/settings/services', label: 'Price lists' },
   { href: '/settings/staff', label: 'Staff' },
+  { href: '/settings/assistants', label: 'Assistants' },
 ];
 
 /** The `tabs` of every settings page. */

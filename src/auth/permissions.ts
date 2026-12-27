@@ -10,6 +10,8 @@ export type Actor = {
   doctorId?: number | null;
   /** `false` when only the owner makes bills and takes payments (`OWNER_ONLY_MONEY`). */
   staffBilling?: boolean;
+  /** Set when an assistant acts for this person through a link. */
+  assistantLinkId?: number;
 };
 
 export function toActor(

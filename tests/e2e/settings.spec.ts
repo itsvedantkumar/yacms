@@ -506,6 +506,7 @@ test('the tabs lead to every part of the settings', async ({ page }) => {
     ['Doctors', 'Doctors'],
     ['Price lists', 'Price lists'],
     ['Staff', 'Staff logins'],
+    ['Assistants', 'Assistants'],
     ['Clinic', 'Clinic details'],
   ] as const) {
     await tabs.getByRole('link', { name: tab }).click();

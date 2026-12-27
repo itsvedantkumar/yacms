@@ -77,6 +77,7 @@ describe('the welcome message', () => {
     expect(await welcomedAt(patient.id)).toEqual(first);
     const entry = { action: 'patient.welcome', detail: {} };
     expect(await loggedOn('patient', patient.id)).toEqual([
+      { action: 'patient.create', detail: {}, userId: lab.id },
       { ...entry, userId: lab.id },
       { ...entry, userId: front.id },
     ]);

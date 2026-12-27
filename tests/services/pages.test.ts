@@ -12,6 +12,7 @@ import PharmacyBillsPage from '@/app/(app)/pharmacy/bills/page';
 import H1RegisterPage from '@/app/(app)/pharmacy/h1-register/page';
 import MedicinesPage from '@/app/(app)/pharmacy/medicines/page';
 import PharmacyPage from '@/app/(app)/pharmacy/page';
+import AuditPage from '@/app/(app)/reports/audit/page';
 import DayEndPage from '@/app/(app)/reports/day-end/page';
 import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
 import StaffPage from '@/app/(app)/settings/staff/page';
@@ -19,7 +20,14 @@ import StatementPage from '@/app/(app)/statement/[patientId]/page';
 import type { Actor } from '@/auth/permissions';
 import { formatDateTime, formatDay } from '@/components/format';
 import type { Db } from '@/db/client';
-import { admissionCharges, admissions, bills, medicines, patients } from '@/db/schema';
+import {
+  admissionCharges,
+  admissions,
+  assistantLinks,
+  bills,
+  medicines,
+  patients,
+} from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import type { SummaryContent } from '@/domain/summary';
 import {
@@ -28,6 +36,7 @@ import {
   dischargeAndBill,
   removeCharge,
 } from '@/services/admissions';
+import { logAudit } from '@/services/audit';
 import {
   cancelBill,
   createBill,
@@ -594,6 +603,33 @@ test('the reports say on paper whose they are', async () => {
     expect(html).toMatch(/hidden print:block"><p[^>]*>Example Clinic</);
   }
   expect(textOf(await htmlOf(DayEndPage, front))).toContain(`Taken by ${front.name}`);
+});
+
+test('the audit log says through which assistant link something was done', async () => {
+  const [link] = await db
+    .insert(assistantLinks)
+    .values({
+      ...{ tokenHash: 'x', userId: pharm.id, label: 'Helper', createdBy: owner.id },
+    })
+    .returning();
+  const through = { ...pharm, assistantLinkId: link!.id };
+  await logAudit(db, through, 'patient.create', 'patient', patient.id);
+  await logAudit(db, pharm, 'patient.create', 'patient', patient.id);
+  await logAudit(db, null, 'login.failed');
+  const html = await htmlOf(AuditPage, owner);
+  const [, , plain, viaLink] = rowsOf(html, 'Audit log');
+  expect(viaLink!.slice(0, 2)).toEqual([
+    expect.stringContaining(`Registered patient ${patient.uhid}`),
+    expect.stringContaining(`${pharm.name} through the assistant link Helper`),
+  ]);
+  expect(plain![1]).toContain(pharm.name);
+  expect(plain![1]).not.toContain('through');
+  // Nobody was signed in for the failed login, so a phone leaves its "Who" out.
+  const leavesOutWho = html
+    .split(/<tr[ >]/)
+    .slice(2, 5)
+    .map((row) => /data-label="Who"[^>]*phone:hidden/.test(row));
+  expect(leavesOutWho).toEqual([true, false, false]);
 });
 
 test('no bill or receipt number can go over two lines', async () => {

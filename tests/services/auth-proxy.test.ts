@@ -42,6 +42,8 @@ test.each([
   '/style-guide',
   '/welcome',
   '/api/health',
+  '/api/assistant/token/mcp',
+  '/api/assistant/token%2Fmcp',
   '/robots.txt',
 ])('%s is public', (path) => {
   expect(visit(path).headers.get('location')).toBeNull();
@@ -54,6 +56,8 @@ test.each([
   '/reports',
   '/r',
   '/api/health/x',
+  '/api/assistants',
+  '/api/patients/search',
   '/change-password',
   '/choose-password',
 ])('%s is not public', (path) => {
@@ -118,4 +122,15 @@ test('the proxy runs on pages and API routes, not on build files', () => {
     true
   );
   expect(['/_next/static/a.js', '/favicon.ico'].some(matches)).toBe(false);
+});
+
+test('the address of an assistant link does not come through the proxy, all others do', () => {
+  const token = 'A-_9'.repeat(11).slice(1);
+  const own = ['', `/${token}`, `/${token}/`, `/${token}?x=1`, '/short'];
+  expect(own.filter((rest) => matches(`/api/assistant${rest}`))).toEqual([]);
+  const others = [
+    ...['/api/assistants', '/api/assistant/x/y', '/api/assistant-x', '/api/assistan'],
+    ...[`/x/api/assistant/${token}`, `/r/${token}`, '/settings/assistants'],
+  ];
+  expect(others.filter((path) => !matches(path))).toEqual([]);
 });

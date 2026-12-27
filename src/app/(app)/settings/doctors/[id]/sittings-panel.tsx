@@ -12,9 +12,9 @@ import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
+import { WEEKDAYS } from '@/domain/sittings';
 import type { Sitting } from '@/services/doctors';
 import { addWeeklySittings, changeSitting, deleteSitting } from '../actions';
-import { WEEKDAYS } from '../weekdays';
 
 type Row = Sitting & { upcomingVisits: number };
 

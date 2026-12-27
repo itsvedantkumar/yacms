@@ -11,6 +11,8 @@ const PUBLIC_PATHS = [
   '/api/health',
   '/robots.txt',
 ];
+// Below an assistant link there is nothing, but a redirect would repeat its token.
+const PUBLIC_PREFIXES = ['/r/', '/api/assistant/'];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the
@@ -19,7 +21,9 @@ const PUBLIC_PATHS = [
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
-  const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/r/');
+  const isPublic =
+    PUBLIC_PATHS.includes(pathname) ||
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const isSignedOut = !request.cookies.has(sessionCookieName());
   // The browser cannot follow a redirect from here when it submits a server action.
   // `authedAction` sends it to the login page instead.
@@ -58,4 +62,10 @@ function contentSecurityPolicy(nonce: string): string {
   ].join('; ');
 }
 
-export const config = { matcher: '/((?!_next/|favicon.ico$).*)' };
+/**
+ * Not the address of an assistant link: Next.js copies the body of a request that comes
+ * through here, and when it is too large writes the address, with the token, to the log.
+ */
+export const config = {
+  matcher: '/((?!_next/|favicon.ico$|api/assistant(?:/[^/]+)?/?$).*)',
+};

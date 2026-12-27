@@ -2,11 +2,8 @@
 
 import { FieldGrid, SelectField, TextField } from '@/components/field';
 import { TickBox } from '@/components/tick-box';
-import { MEDICINE_UNITS, type MedicineUnit } from '@/domain/stock';
+import { GST_RATES, MEDICINE_UNITS, type MedicineUnit } from '@/domain/stock';
 import type { TypedMedicine } from './typed-medicine';
-
-/** In basis points, as `medicines.gst_rate_bp`. */
-const GST_RATES = [0, 500, 1800];
 
 type Props = {
   medicine: TypedMedicine;

@@ -42,13 +42,16 @@ export async function loadActor(db: Db, userId: number): Promise<Actor | undefin
 }
 
 /** A doctor taken off the list gives the login nothing any more, from the next request on. */
-const isActiveDoctor = and(eq(doctors.id, users.doctorId), eq(doctors.isActive, true));
+export const isActiveDoctor = and(
+  eq(doctors.id, users.doctorId),
+  eq(doctors.isActive, true)
+);
 
 /**
  * What `toActor` needs, in one query with `doctors` joined by `isActiveDoctor`: the setting
  * must hold from the next request on.
  */
-const actorColumns = {
+export const actorColumns = {
   id: users.id,
   role: users.role,
   fullName: users.fullName,

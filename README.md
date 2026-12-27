@@ -59,6 +59,8 @@ Bills, and which samples and reports are waiting.
 
 The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.
 
+**AI assistant:** the owner can give a staff member a private link, so their assistant adds stock, doctors, prices and new patients from a photo and asks before it saves.
+
 <a href="docs/images/owner.png"><img src="docs/images/owner.png" alt="The owner's home screen: money collected today, pending payments, visits, and a chart of the last seven days"></a>
 
 ### What it leaves out
@@ -128,7 +130,7 @@ We tried both on 28 December 2026, without helping. Claude Code and Codex each s
 - **Every release.** The build runs the type check, the lint rules and all unit and database tests. If one fails, that build is not released.
 - **In the browser.** Tests open every screen of a running clinic in Chromium at laptop width and in WebKit, the engine of the iPhone, at phone width. An accessibility scan goes over each one.
 - **Who may see what.** A test opens every page that needs a permission as every role.
-- **Security.** A review on 25 December 2026 found nothing critical or high. What it left open is in [SECURITY.md](SECURITY.md).
+- **Security.** A review on 25 December 2026, of the app as it was then, found nothing critical or high. What it left open is in [SECURITY.md](SECURITY.md).
 - **Not checked.** A real printer, a real iPhone with its keyboard open, many staff at once.
 
 ## Documents
@@ -138,6 +140,7 @@ For a clinic:
 - [Going live](docs/going-live.md): what to do before the first real patient
 - [Assumptions to confirm](docs/assumptions.md): with your accountant and pharmacist
 - [Screens and who may open them](docs/screens.md)
+- [Assistant links](docs/assistant-link.md)
 
 For developers:
 
