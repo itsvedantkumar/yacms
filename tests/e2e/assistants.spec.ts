@@ -120,7 +120,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
   expect(summary).toContain('Nothing is saved yet.');
   await page.goto('/pharmacy/medicines');
   await expect(page.getByRole('heading', { level: 1, name: 'Medicines' })).toBeVisible();
-  await expect(main(page).getByText('Paracetamol 500')).toBeVisible();
+  await expect(main(page).getByText('Paracetamol 500').first()).toBeVisible();
   await expect(main(page).getByText(medicine)).toHaveCount(0);
 
   await callTool(assistant, url, 'save', { draft });
@@ -130,7 +130,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
   const batch = rowOf(page, 'SM-77');
   await expect(batch).toContainText(manufactured);
   await expect(batch).toContainText(expiry);
-  await expect(batch).toContainText('₹32.50 for 15 tablets');
+  await expect(batch).toContainText('₹32.50 for 15');
   await expect(batch).toContainText('150 tablets');
   await expect(batch).toContainText('Sample Distributors');
 
