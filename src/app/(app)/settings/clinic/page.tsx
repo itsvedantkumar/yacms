@@ -14,7 +14,7 @@ export default async function ClinicPage() {
   return (
     <Page
       title="Clinic details"
-      subtitle="Printed on every bill and receipt"
+      subtitle="On bills, receipts and messages"
       tabs={<SettingsTabs />}
       width="form"
     >

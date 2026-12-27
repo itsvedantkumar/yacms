@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { FieldGrid, TextField } from '@/components/field';
+import { FieldGrid, TextAreaField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { Panel } from '@/components/panel';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
+import { DEFAULT_REVIEW, DEFAULT_WELCOME } from '@/domain/messages';
 import type { ClinicDetails } from '@/services/settings';
 import { SavedNote } from '../saved-note';
 import { saveClinic } from './actions';
@@ -17,9 +18,12 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
     getInput: (element) => new FormData(element),
     onDone: () => setIsSaved(true),
   });
-  const field = (name: Exclude<keyof ClinicDetails, 'ipdMedicinesExempt'>) => ({
+  const field = (
+    name: Exclude<keyof ClinicDetails, 'ipdMedicinesExempt'>,
+    whenEmpty = ''
+  ) => ({
     name,
-    defaultValue: settings[name] ?? '',
+    defaultValue: settings[name] ?? whenEmpty,
     error: form.errors[name],
   });
   return (
@@ -101,6 +105,58 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
             {...field('uhidPrefix')}
           />
         </FieldGrid>
+      </Panel>
+      <Panel title="Messages to patients" className="space-y-5">
+        <TextField
+          label="Google review link"
+          optional
+          hint="Without it, nobody is asked for a review."
+          placeholder="https://"
+          inputMode="url"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={300}
+          {...field('reviewUrl')}
+        />
+        <TextAreaField
+          label="Welcome message"
+          hint="{name}, {patient_id}, {clinic} and {phone} are filled in for each patient. Leave it empty for the built-in text."
+          placeholder={DEFAULT_WELCOME}
+          rows={4}
+          maxLength={600}
+          {...field('welcomeMessage', DEFAULT_WELCOME)}
+        />
+        <TextAreaField
+          label="Review request"
+          hint="{name}, {clinic} and {link}, the link above, are filled in for each patient. Leave it empty for the built-in text."
+          placeholder={DEFAULT_REVIEW}
+          rows={4}
+          maxLength={600}
+          {...field('reviewMessage', DEFAULT_REVIEW)}
+        />
+      </Panel>
+      <Panel title="Discharge summary" className="space-y-5">
+        <p className="text-quiet">
+          New summaries start with this text. The doctor changes it for each patient.
+        </p>
+        <TextAreaField
+          label="Diagnosis starts with"
+          optional
+          maxLength={4000}
+          {...field('summaryDiagnosisText')}
+        />
+        <TextAreaField
+          label="Treatment given starts with"
+          optional
+          maxLength={4000}
+          {...field('summaryTreatmentText')}
+        />
+        <TextAreaField
+          label="Follow-up starts with"
+          optional
+          maxLength={4000}
+          {...field('summaryFollowUpText')}
+        />
       </Panel>
       <FormError state={form.state} />
       <SubmitButton isPending={form.isPending} sticky>

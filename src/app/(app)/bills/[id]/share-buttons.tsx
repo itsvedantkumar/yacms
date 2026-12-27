@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/button';
 import { TextField } from '@/components/field';
 import { sendAction } from '@/components/use-form';
+import { WhatsAppButton } from '@/components/whatsapp-button';
 import { shareBill } from './actions';
 
 /** A link with a hint about it, or only a message about what went wrong. */
@@ -19,18 +20,6 @@ export function ShareButtons({
   const [shown, setShown] = useState<Shown>({});
   const [isPending, startTransition] = useTransition();
 
-  function sendOnWhatsApp() {
-    // Opened within the click, or the browser blocks it as a pop-up.
-    const tab = window.open('', '_blank');
-    if (tab) tab.opener = null;
-    startTransition(async () => {
-      const { data, message } = await sendAction(shareBill, { billId });
-      setShown({ message });
-      if (data?.whatsappUrl) (tab ?? window).location.href = data.whatsappUrl;
-      else tab?.close();
-    });
-  }
-
   function copyLink() {
     const shared = sendAction(shareBill, { billId });
     const copied = copyText(shared.then(({ data }) => data!.url));
@@ -45,9 +34,12 @@ export function ShareButtons({
   return (
     <>
       {hasPhone && (
-        <Button disabled={isPending} onClick={sendOnWhatsApp}>
+        <WhatsAppButton
+          getAddress={() => sendAction(shareBill, { billId })}
+          onAnswer={({ message }) => setShown({ message })}
+        >
           Send on WhatsApp
-        </Button>
+        </WhatsAppButton>
       )}
       <Button disabled={isPending} onClick={copyLink}>
         Copy link

@@ -47,7 +47,7 @@ test.each([
       }
     }
 
-    // Numbers rise with time, from 1 in each financial year.
+    // Numbers rise with time, from 1 and on into the next financial year.
     const bills = await db.select().from(schema.bills).orderBy(schema.bills.id);
     const payments = await db.select().from(schema.payments).orderBy(schema.payments.id);
     const numbers = new Map<string, number>();
@@ -58,9 +58,9 @@ test.each([
     for (const { no, at } of inOrder) {
       const [series, fy, digits] = no.split('/');
       expect(fy).toBe(financialYear(istDate(at)));
-      const last = numbers.get(`${series} ${fy}`) ?? 0;
+      const last = numbers.get(series!) ?? 0;
       expect(Number(digits)).toBe(last + 1);
-      numbers.set(`${series} ${fy}`, last + 1);
+      numbers.set(series!, last + 1);
     }
     expect(bills.map(({ createdAt }) => createdAt)).toEqual(
       bills.map(({ createdAt }) => createdAt).sort((a, b) => a.getTime() - b.getTime())

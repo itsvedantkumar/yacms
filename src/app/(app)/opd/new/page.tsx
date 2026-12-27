@@ -31,7 +31,13 @@ export default async function NewVisitPage({ searchParams }: Props) {
   if (booked) {
     const visit = await orNotFound(getVisit(db, actor, idParam(booked)));
     if (visit.status === 'cancelled') redirect(`/opd?date=${visit.date}`);
-    return <VisitBooked visit={visit} movedFrom={movedFrom && dayParam(movedFrom)} />;
+    return (
+      <VisitBooked
+        actor={actor}
+        visit={visit}
+        movedFrom={movedFrom && dayParam(movedFrom)}
+      />
+    );
   }
 
   const patientId = patient ? idParam(patient) : null;

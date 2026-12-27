@@ -150,10 +150,13 @@ describe('bill numbers', () => {
 
   test('year and bill date follow the calendar in India', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-31T18:00:00Z') });
-    expect((await opd()).billNo).toMatch(/^OPD\/26-27\/\d{6}$/);
+    const last = (await opd()).billNo;
+    expect(last).toMatch(/^OPD\/26-27\/\d{6}$/);
     vi.setSystemTime(new Date('2027-03-31T19:00:00Z'));
     const bill = await opd();
-    expect(bill.billNo).toBe('OPD/27-28/000001');
+    // The count goes on in the new year.
+    const next = String(Number(last.slice(-6)) + 1).padStart(6, '0');
+    expect(bill.billNo).toBe(`OPD/27-28/${next}`);
     const view = await getBill(db, front, bill.billId);
     expect(istDate(view.bill.createdAt)).toBe('2027-04-01');
     const listed = await listBills(db, front, {
@@ -162,7 +165,7 @@ describe('bill numbers', () => {
       toDate: '2027-04-01',
       limit: 10,
     });
-    expect(listed.map((b) => b.billNo)).toEqual(['OPD/27-28/000001']);
+    expect(listed.map((b) => b.billNo)).toEqual([bill.billNo]);
   });
 });
 

@@ -87,6 +87,7 @@ export default async function OpdPage({ searchParams }: Props) {
           visit && (
             <VisitPane
               key={visit.id}
+              actor={actor}
               visit={visit}
               bill={bill}
               services={services}

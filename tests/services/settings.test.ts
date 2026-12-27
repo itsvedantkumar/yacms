@@ -224,9 +224,28 @@ test('the texts for patients are trimmed, and null when empty or built in', asyn
     expect(await getSettings(db, owner)).toEqual(CLINIC);
   }
   expect(await getMessageSettings(db)).toMatchObject({
-    ...{ reviewUrl: null, welcomeMessage: DEFAULT_WELCOME },
-    reviewMessage: DEFAULT_REVIEW,
+    ...{ reviewUrl: null, reviewMessage: DEFAULT_REVIEW },
+    // The clinic has no phone number to give.
+    welcomeMessage: DEFAULT_WELCOME.replace(' Phone: {phone}', ''),
   });
+  await updateSettings(db, owner, { ...CLINIC, phone: '020 5550 0100' });
+  expect(await getMessageSettings(db)).toMatchObject({ welcomeMessage: DEFAULT_WELCOME });
+});
+
+test('a text that gives the phone number of the clinic needs one', async () => {
+  const withPhone = { phone: '020 5550 0100', welcomeMessage: 'Hello, call {phone}' };
+  await updateSettings(db, owner, { ...CLINIC, ...withPhone });
+  for (const field of ['welcomeMessage', 'reviewMessage'] as const) {
+    const texts = { [field]: 'Call {phone} {link}' };
+    const saving = updateSettings(db, owner, { ...CLINIC, ...texts });
+    await expect(saving).rejects.toMatchObject({
+      field,
+      message:
+        'Enter the phone number of the clinic above, or take {phone} out of this text.',
+    });
+  }
+  expect(await getSettings(db, owner)).toMatchObject(withPhone);
+  await updateSettings(db, owner, CLINIC);
 });
 
 test('texts of the greatest length are saved', async () => {
@@ -259,23 +278,47 @@ test.each<[keyof typeof TEXTS, string, string]>([
   await expect(saving).rejects.toMatchObject({ name: 'ValidationError', field, message });
 });
 
-test('saving the form keeps the texts it has no boxes for', async () => {
-  await updateSettings(db, owner, { ...CLINIC, ...TEXTS });
+/** What the browser sends for the form: every line of a large box ends in two characters. */
+function formOf(change: Partial<Record<keyof ClinicDetails, string>> = {}): FormData {
   const form = new FormData();
   const boxes = {
-    ...{ clinicName: 'Test Clinic', address: '3 Test Road', phone: '' },
-    ...{ registrationNo: '', clinicGstin: '', receiptFooter: '', uhidPrefix: 'TST' },
+    ...{ clinicName: 'Test Clinic', address: '', phone: '', uhidPrefix: 'TST' },
+    ...{ registrationNo: '', clinicGstin: '', receiptFooter: '' },
     ...{ pharmacyName: 'Test Pharmacy', drugLicenceNo: '', pharmacyGstin: '' },
-    ipdMedicinesExempt: 'on',
+    ...{ ipdMedicinesExempt: 'on', ...TEXTS, ...change },
   };
-  for (const [name, value] of Object.entries(boxes)) form.set(name, value);
-  expect(await saveClinic({ ok: false }, form)).toEqual({ ok: true });
-  expect(await getSettings(db, owner)).toEqual({
-    ...{ ...CLINIC, ...TEXTS },
-    address: '3 Test Road',
+  for (const [name, value] of Object.entries(boxes)) {
+    form.set(name, value.replaceAll('\n', '\r\n'));
+  }
+  return form;
+}
+
+test('the texts are saved with the form, and stay when it is saved again', async () => {
+  const welcomeMessage = 'Hello {name}\nYour patient ID is {patient_id}';
+  expect(await saveClinic({ ok: false }, formOf({ welcomeMessage }))).toEqual({
+    ok: true,
   });
+  const saved = { ...CLINIC, ...TEXTS, welcomeMessage };
+  expect(await getSettings(db, owner)).toEqual(saved);
+
+  const again = formOf({ welcomeMessage, address: '3 Test Road' });
+  expect(await saveClinic({ ok: false }, again)).toEqual({ ok: true });
+  expect(await getSettings(db, owner)).toEqual({ ...saved, address: '3 Test Road' });
   expect(await lastAudit()).toMatchObject({ detail: { changed: ['address'] } });
+});
+
+test('what the form cannot save is said at its box, and nothing is saved', async () => {
   await updateSettings(db, owner, CLINIC);
+  for (const [field, typed, message] of [
+    ['reviewUrl', 'www.example.com', 'Enter a link that starts with https://'],
+    ['reviewMessage', 'Thank you', 'Put {link} where the review link goes.'],
+    ['welcomeMessage', 'x'.repeat(601), 'Use at most 600 characters.'],
+    ['summaryFollowUpText', 'x'.repeat(4001), 'Use at most 4000 characters.'],
+  ] as const) {
+    const answer = await saveClinic({ ok: false }, formOf({ [field]: typed }));
+    expect(answer).toMatchObject({ ok: false, fieldErrors: { [field]: message } });
+  }
+  expect(await getSettings(db, owner)).toEqual(CLINIC);
 });
 
 test('with a pharmacy GST number the next pharmacy bill is a tax invoice', async () => {

@@ -1,7 +1,10 @@
+import { type Actor, can } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
-import { formatTime } from '@/components/format';
+import { formatClock, formatDateTime, formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
+import { ReviewButton } from '@/components/patients/message-buttons';
 import { StatusBadge } from '@/components/status-badge';
+import { istDate } from '@/domain/dates';
 import type { Visit } from '@/services/appointments';
 import type { BillView } from '@/services/bills';
 import type { Service } from '@/services/catalog';
@@ -9,9 +12,11 @@ import { BillPane, PaneHead } from '../bills/bill-pane';
 import { CancelVisitButton } from './cancel-visit-button';
 import { CollectFeeForm } from './collect-fee-form';
 import { shortDay } from './day-label';
-import { PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
+import { FeeForOwner } from './fee-for-owner';
+import { FeeBadge, PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
 
 type Props = {
+  actor: Actor;
   visit: Visit;
   /** Of the visit, once its fee was collected. */
   bill: BillView | null;
@@ -21,7 +26,7 @@ type Props = {
 };
 
 /** One visit: who it is, its fee or its bill, and what else can be done with it. */
-export function VisitPane({ visit, bill, services, today, isAway }: Props) {
+export function VisitPane({ actor, visit, bill, services, today, isAway }: Props) {
   const { patient } = visit;
   const isCancelled = visit.status === 'cancelled';
   const isOver = visit.date < today;
@@ -49,6 +54,7 @@ export function VisitPane({ visit, bill, services, today, isAway }: Props) {
   );
   const changes = !isCancelled && (
     <>
+      {!mustCall && <Review visit={visit} today={today} />}
       {!isOver && (
         <LinkButton
           href={`/opd/${visit.id}/move`}
@@ -78,12 +84,37 @@ export function VisitPane({ visit, bill, services, today, isAway }: Props) {
               <p className="wrap-break-word">{visit.cancelReason}</p>
             </div>
           )}
-          {!isCancelled && !isAway && (
-            <CollectFeeForm visit={visit} services={services} />
-          )}
+          {!isCancelled &&
+            !isAway &&
+            (can(actor, 'bill.create.opd') ? (
+              <CollectFeeForm visit={visit} services={services} />
+            ) : (
+              <FeeToCome feePaise={visit.feePaise} />
+            ))}
           <div className="flex flex-wrap gap-2 *:grow empty:hidden">{changes}</div>
         </>
       )}
     </section>
+  );
+}
+
+/** Without the form, for staff who may not bill. */
+function FeeToCome({ feePaise }: Pick<Visit, 'feePaise'>) {
+  if (feePaise > 0) return <FeeForOwner />;
+  return (
+    <div>
+      <FeeBadge feePaise={feePaise} />
+    </div>
+  );
+}
+
+function Review({ visit, today }: Pick<Props, 'visit' | 'today'>) {
+  const { id, canAskReview, reviewAskedAt } = visit;
+  if (!reviewAskedAt) return canAskReview && <ReviewButton visitId={id} />;
+  const isToday = istDate(reviewAskedAt) === today;
+  return (
+    <p className="basis-full text-small text-quiet tabular-nums">
+      Review asked {isToday ? formatClock(reviewAskedAt) : formatDateTime(reviewAskedAt)}
+    </p>
   );
 }

@@ -5,7 +5,7 @@ import type { Db } from '@/db/client';
 import { clinicSettings } from '@/db/schema';
 import { assertNotPublicDemo } from '@/domain/demo';
 import { ValidationError } from '@/domain/errors';
-import { DEFAULT_REVIEW, DEFAULT_WELCOME } from '@/domain/messages';
+import { DEFAULT_REVIEW, DEFAULT_WELCOME, welcomeText } from '@/domain/messages';
 import { changedFields, logAudit } from './audit';
 
 /** Without `staffBilling`: saving a form opened earlier must not turn that back. */
@@ -49,7 +49,7 @@ export async function getMessageSettings(db: Db) {
     clinicName,
     phone,
     reviewUrl,
-    welcomeMessage: welcomeMessage ?? DEFAULT_WELCOME,
+    welcomeMessage: welcomeText({ welcomeMessage, phone }),
     reviewMessage: reviewMessage ?? DEFAULT_REVIEW,
   };
 }
@@ -76,6 +76,14 @@ export async function updateSettings(
   };
   if (details.reviewMessage?.includes('{link}') === false) {
     throw new ValidationError('Put {link} where the review link goes.', 'reviewMessage');
+  }
+  for (const field of ['welcomeMessage', 'reviewMessage'] as const) {
+    if (!details.phone && details[field]?.includes('{phone}')) {
+      throw new ValidationError(
+        'Enter the phone number of the clinic above, or take {phone} out of this text.',
+        field
+      );
+    }
   }
   await db.transaction(async (tx) => {
     const changed = changedFields(await readDetails(tx), details);
