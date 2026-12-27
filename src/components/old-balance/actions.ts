@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
+import { can } from '@/auth/permissions';
 import { idSchema } from '@/domain/form-schemas';
 import { listBills } from '@/services/bills';
 import { patientBalance } from '@/services/patient-history';
@@ -18,7 +19,12 @@ export const checkOldBalance = authedAction(
     const unpaid = bills
       .filter((bill) => bill.status === 'issued' && !bill.onIpdAccount)
       .filter((bill) => bill.balancePaise > 0)
-      .map(({ id, billNo, balancePaise }) => ({ id, billNo, balancePaise }));
+      .map(({ id, billNo, type, balancePaise }) => ({
+        id,
+        billNo,
+        balancePaise,
+        mayTake: can(actor, `payment.take.${type}`),
+      }));
     return { data: { owedPaise, unpaid } };
   }
 );

@@ -1,18 +1,21 @@
 import { defineConfig, devices } from '@playwright/test';
-import { DEMO_PASSWORDS, SETUP_CODE } from './tests/e2e/seed-data';
+import { DEMO_PASSWORDS, LOCKED_BILLS_FILE, SETUP_CODE } from './tests/e2e/seed-data';
 
-// The first of the ports used, for a second copy of the project that is tested meanwhile.
+// The first of four ports, for a second copy of the project that is tested meanwhile.
 const PORT = Number(process.env.E2E_PORT || 3210);
 const SETUP_URL = `http://localhost:${PORT + 1}`;
 const DEMO_URL = `http://localhost:${PORT + 2}`;
+const LOCKED_URL = `http://localhost:${PORT + 3}`;
 const { DATABASE_URL = '', LIVE_BASE_URL, SHOTS } = process.env;
 const baseURL = LIVE_BASE_URL || `http://localhost:${PORT}`;
 
 const SETUP_SPEC = 'setup.spec.ts';
 const DEMO_SPEC = 'demo-public.spec.ts';
+const LOCKED_SPEC = 'locked.spec.ts';
 const testIgnore = [
   SETUP_SPEC,
   DEMO_SPEC,
+  LOCKED_SPEC,
   // Takes pictures for people to look at, which is not a check: `SHOTS=1`.
   ...(SHOTS ? [] : ['screens.spec.ts']),
   // Every job of a whole clinic, one after the other, on a deployed one.
@@ -22,6 +25,7 @@ const laptop = {
   ...devices['Desktop Chrome'],
   viewport: LIVE_BASE_URL ? { width: 1440, height: 900 } : { width: 1280, height: 800 },
 };
+const phone = { ...devices['iPhone 14'], viewport: { width: 393, height: 852 } };
 
 /** `next start` at this address, once the scripts have made its database. */
 function server(url: string, scripts: string[], env: Record<string, string>) {
@@ -62,7 +66,7 @@ export default defineConfig({
     {
       name: 'webkit',
       testIgnore,
-      use: { ...devices['iPhone 14'], viewport: { width: 393, height: 852 } },
+      use: phone,
     },
     {
       // A clinic nobody has set up yet, on a server of its own.
@@ -75,6 +79,17 @@ export default defineConfig({
       name: 'demo',
       testMatch: DEMO_SPEC,
       use: { ...laptop, baseURL: DEMO_URL },
+    },
+    // A clinic where only the owner makes bills and takes payments; both share its server.
+    {
+      name: 'locked',
+      testMatch: LOCKED_SPEC,
+      use: { ...laptop, baseURL: LOCKED_URL },
+    },
+    {
+      name: 'locked-phone',
+      testMatch: LOCKED_SPEC,
+      use: { ...phone, baseURL: LOCKED_URL },
     },
   ],
   webServer: LIVE_BASE_URL
@@ -104,6 +119,21 @@ export default defineConfig({
             DEMO_BANNER: '1',
             DEMO_PUBLIC: '1',
             ...DEMO_PASSWORDS,
+          }
+        ),
+        server(
+          LOCKED_URL,
+          [
+            'rm -rf .data/e2e-locked',
+            'tsx scripts/migrate.ts',
+            'tsx scripts/seed-e2e.ts',
+          ],
+          {
+            DATABASE_URL: '',
+            PGLITE_DIR: '.data/e2e-locked',
+            DEMO_BANNER: '',
+            E2E_STAFF_BILLING: 'off',
+            E2E_BILLS_FILE: LOCKED_BILLS_FILE,
           }
         ),
       ],

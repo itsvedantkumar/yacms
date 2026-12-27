@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { VisitPane } from '@/app/(app)/opd/visit-pane';
 import type { Visit } from '@/services/appointments';
 
+const actor = { id: 1, role: 'front_desk', name: 'Meera' } as const;
 const visit: Visit = {
   ...{ id: 7, sittingId: 1, date: '2026-12-23', startTime: '10:00:00', tokenNo: 3 },
   ...{ visitType: 'new', status: 'booked', cancelReason: null },
@@ -15,7 +16,9 @@ const visit: Visit = {
   bill: null,
 };
 const paneOn = (today: string, isAway: boolean) =>
-  renderToStaticMarkup(VisitPane({ visit, bill: null, services: [], today, isAway }));
+  renderToStaticMarkup(
+    VisitPane({ actor, visit, bill: null, services: [], today, isAway })
+  );
 
 test('a visit can be moved until its day is over', () => {
   for (const isAway of [false, true]) {

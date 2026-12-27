@@ -11,6 +11,7 @@ import { StatusBadge } from '@/components/status-badge';
 import type { OpdDoctor, Visit } from '@/services/appointments';
 
 const date = '2026-12-23';
+const actor = { id: 1, role: 'front_desk', name: 'Meera' } as const;
 const visit: Visit = {
   ...{ id: 7, sittingId: 1, date, startTime: '10:00:00', tokenNo: 3 },
   ...{ visitType: 'new', status: 'booked', cancelReason: null },
@@ -36,13 +37,21 @@ const listOf = (visits: Visit[]) =>
   renderToStaticMarkup(DoctorDay({ doctor: doctorWith(visits), date, isPast: false }));
 const paneOf = (shown: Visit) =>
   renderToStaticMarkup(
-    VisitPane({ visit: shown, bill: null, services: [], today: date, isAway: false })
+    VisitPane({
+      actor,
+      visit: shown,
+      bill: null,
+      services: [],
+      today: date,
+      isAway: false,
+    })
   );
-const bookedPage = (shown: Visit) => renderToStaticMarkup(VisitBooked({ visit: shown }));
+const bookedPage = (shown: Visit) =>
+  renderToStaticMarkup(VisitBooked({ actor, visit: shown }));
 const historyOf = ({ feePaise }: Visit) =>
   renderToStaticMarkup(
     History({
-      actor: { id: 1, role: 'front_desk', name: 'Meera' },
+      actor,
       ...{ patientId: 5, bills: [], admissions: [], shown: 5 },
       visits: [
         {

@@ -1,3 +1,4 @@
+import type { Actor } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
 import { formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
@@ -12,6 +13,7 @@ import { shortDay } from './day-label';
 import { PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
 
 type Props = {
+  actor: Actor;
   visit: Visit;
   /** Of the visit, once its fee was collected. */
   bill: BillView | null;
@@ -21,7 +23,7 @@ type Props = {
 };
 
 /** One visit: who it is, its fee or its bill, and what else can be done with it. */
-export function VisitPane({ visit, bill, services, today, isAway }: Props) {
+export function VisitPane({ actor, visit, bill, services, today, isAway }: Props) {
   const { patient } = visit;
   const isCancelled = visit.status === 'cancelled';
   const isOver = visit.date < today;
@@ -63,7 +65,13 @@ export function VisitPane({ visit, bill, services, today, isAway }: Props) {
   return (
     <section aria-label={`Visit of ${patient.name}`} className="space-y-5">
       {bill && !isCancelled ? (
-        <BillPane view={bill} about={about} notice={notice} mustCall={mustCall}>
+        <BillPane
+          actor={actor}
+          view={bill}
+          about={about}
+          notice={notice}
+          mustCall={mustCall}
+        >
           {changes}
         </BillPane>
       ) : (

@@ -44,6 +44,7 @@ export async function admitPatient(
         createdBy: actor.id,
       })
       .returning({ id: admissions.id });
+    await logAudit(tx, actor, 'admission.create', 'admission', row!.id);
     return { admissionId: row!.id, ipNo };
   });
 }

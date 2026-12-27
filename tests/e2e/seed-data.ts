@@ -18,6 +18,9 @@ export const USERS = {
 export const PROJECTS = ['chromium', 'webkit'] as const;
 export type Project = (typeof PROJECTS)[number];
 
+/** Of the server where only the owner makes bills, for `locked.spec.ts`. */
+export const LOCKED_BILLS_FILE = '.data/e2e-locked-bills.json';
+
 /** Of the server that starts without a login, for `setup.spec.ts`. */
 export const SETUP_CODE = 'e2e-setup-code-1';
 

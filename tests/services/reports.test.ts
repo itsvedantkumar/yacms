@@ -758,38 +758,33 @@ test('the log says which messages to patients were opened', async () => {
 });
 
 test('the log says who made a bill and who took money', async () => {
-  const { billId, billNo } = await visit({
+  const cheaper = await visit({
+    ...{ discountPaise: 10_000, discountReason: 'Neighbour' },
     payments: [{ mode: 'cash', amountPaise: 40_000 }],
   });
-  await cancelBill(db, owner, { billId, reason: 'Entered twice', refundMode: 'cash' });
-  const made = { type: 'opd', totalPaise: 90_000 };
-  for (const paise of [
-    { discountPaise: 10_000, paidPaise: 40_000 },
-    { discountPaise: 0, paidPaise: 0 },
-  ]) {
-    await logAudit(db, front, 'bill.create', 'bill', billId, { ...made, ...paise });
-  }
-  const admissionId = await admit();
-  const taken = { mode: 'upi', amountPaise: 200_000 } as const;
-  const { paymentId, receiptNo } = await recordPayment(db, front, {
-    ...{ requestId: randomUUID(), admissionId, ...taken },
+  const plain = await visit();
+  const payment = await recordPayment(db, front, {
+    ...{ requestId: randomUUID(), billId: cheaper.billId },
+    ...{ mode: 'upi', amountPaise: 50_000 },
   });
-  for (const target of [
-    { billId: null, admissionId },
-    { billId, admissionId: null },
-  ]) {
-    const detail = { ...taken, ...target };
-    await logAudit(db, front, 'payment.take', 'payment', paymentId, detail);
-  }
-  const receipt = `/payments/${paymentId}/print`;
-  expect(await lastSaid(4)).toEqual([
+  const kept = await deposit(await admit(), 200_000);
+  await cancelBill(db, owner, { billId: plain.billId, reason: 'Entered twice' });
+
+  expect((await lastSaid(5)).slice(0, 4)).toEqual([
     [
-      `Made bill ${billNo} of ₹900 after a discount of ₹100, ₹400 paid`,
-      ...[`/bills/${billId}`, null],
+      `Made bill ${cheaper.billNo} of ₹900 after a discount of ₹100, ₹400 paid`,
+      ...[`/bills/${cheaper.billId}`, null],
     ],
-    [`Made bill ${billNo} of ₹900`, `/bills/${billId}`, null],
-    [`Took a deposit of ₹2,000 (UPI), receipt ${receiptNo}`, receipt, null],
-    [`Took ₹2,000 (UPI), receipt ${receiptNo}`, receipt, null],
+    // Why it was cancelled later belongs to that entry only.
+    [`Made bill ${plain.billNo} of ₹1,000`, `/bills/${plain.billId}`, null],
+    [
+      `Took ₹500 (UPI), receipt ${payment.receiptNo}`,
+      ...[`/payments/${payment.paymentId}/print`, null],
+    ],
+    [
+      `Took a deposit of ₹2,000 (Cash), receipt ${kept.receiptNo}`,
+      ...[`/payments/${kept.paymentId}/print`, null],
+    ],
   ]);
 });
 
