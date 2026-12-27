@@ -18,7 +18,7 @@ const AREA_BLOCKS: Record<LinkArea, string> = {
 - packSize is the number of tablets or capsules in one pack; a bottle, tube or vial is a pack of 1. packs is how many packs came.
 - unit is what stock is counted in. Give it for a new medicine that is not a tablet, such as capsule, bottle or tube.
 - expiry and manufactured are the month and year printed on the pack, as MM/YYYY. Leave manufactured out when it is not printed.
-- batchNo exactly as printed.
+- batchNo exactly as printed. Read it character by character: L, I and 1, O and 0, S and 5, B and 8 are easily mixed up. With the summary, ask the person to compare it with the pack.
 - A medicine that find_medicines does not show is new: give its name with strength, such as "Paracetamol 500", and the manufacturer.`,
   doctors: `Doctors
 - Fees in rupees. Times as 24-hour HH:MM. A sitting is the same hours on one or more weekdays.

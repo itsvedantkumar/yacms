@@ -19,10 +19,11 @@ const idOf = (what: string) => z.int().min(1).max(MAX_ID).describe(`Id of ${what
 /**
  * The database takes neither control characters nor half of a surrogate pair. The others
  * make a summary look different from what is saved: they turn the rest of the line around,
- * or draw as a blank although they are none. The joiners U+200C and U+200D are not among
- * them, because Indian scripts need them.
+ * draw as a blank although they are none, or do not show at all. The joiners U+200C and
+ * U+200D may be there, because Indian scripts need them.
  */
-const NOT_PLAIN = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2800\u3164\u115F\u1160\uFFA0]/u;
+const NOT_PLAIN =
+  /(?![\u200C\u200D])[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\u2800\uFFF9-\uFFFC]/u;
 
 /** On one line, so that no text can add a line of its own to the summary. */
 const text = (max: number) =>
@@ -118,7 +119,7 @@ const stockChange = z
       })
       .optional()
       .describe('Instead of medicineId, for a medicine that is not on the list.'),
-    batchNo: filledText(40).describe('Batch number exactly as printed.'),
+    batchNo: filledName(40).describe('Batch number exactly as printed.'),
     expiry: readAs(parseExpiry).describe('Printed expiry month, MM/YYYY.'),
     manufactured: readAs(parseMfgMonth)
       .optional()

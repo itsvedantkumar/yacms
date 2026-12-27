@@ -129,6 +129,7 @@ export async function applyChanges(
   const applied: Applied = {
     ...{ stock: [], medicines: [], doctors: [], prices: [], patients: [] },
   };
+  await lockRecords(tx, changes);
   const newMedicines: NewMedicines = new Map();
   for (const { position, change } of ofType(changes, 'medicine')) {
     const what = change.name ?? `medicine ${change.id}`;
@@ -159,6 +160,28 @@ export async function applyChanges(
     applied.patients.push({ position, patientNo: uhid });
   }
   return applied;
+}
+
+/**
+ * All records to be changed, by id, before any of them is: two links that change the same
+ * ones in another order would otherwise wait for each other.
+ */
+async function lockRecords(tx: Db, changes: Numbered[]): Promise<void> {
+  const locked = [
+    [medicines, 'medicine'],
+    [doctors, 'doctor'],
+    [services, 'price'],
+  ] as const;
+  for (const [table, type] of locked) {
+    const ids = ofType(changes, type).flatMap(({ change }) => change.id ?? []);
+    if (ids.length === 0) continue;
+    await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(inArray(table.id, ids))
+      .orderBy(table.id)
+      .for('no key update');
+  }
 }
 
 /** `GST 5% → 12%` for each of the facts that differs. */

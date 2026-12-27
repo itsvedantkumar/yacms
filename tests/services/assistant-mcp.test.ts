@@ -1120,9 +1120,9 @@ New patients
       const query = { query: name };
       expect(await refusal(token, 'find_medicines', query)).toContain('plain text');
     }
-    // Those that turn the line around, and those that draw as a blank.
+    // Those that turn the line around, draw as a blank, or do not show at all.
     const deceiving = ['\u202e', '\u2066', '\u200f', '\u2800', '\u3164', '\u115f'];
-    for (const sign of [...deceiving, '\u1160', '\uffa0']) {
+    for (const sign of [...deceiving, '\u1160', '\uffa0', '\u200b', '\ufffc']) {
       const name = `Crocin${sign} 500`;
       for (const change of [price(name), { ...ASHA, address: name }]) {
         expect(await refusal(token, 'prepare', { changes: [change] })).toMatch(
@@ -1130,13 +1130,14 @@ New patients
         );
       }
     }
-    const invisible = '\u200b\u200d';
+    const invisible = '\u200c\u200d';
     for (const [change, field] of [
       [price(invisible), 'name'],
       [{ ...ASHA, name: '...' }, 'name'],
       [{ ...ASHA, guardianName: invisible }, 'guardianName'],
       [{ ...NEW_DOCTOR, name: invisible }, 'name'],
       [{ type: 'medicine', name: invisible }, 'name'],
+      [{ ...BATCH, newMedicine: PARACETAMOL, batchNo: invisible }, 'batchNo'],
     ] as const) {
       expect(await refusal(token, 'prepare', { changes: [change] })).toBe(
         `Change 1, ${field}: must contain a letter or a digit.\nNothing was prepared.`
@@ -1545,6 +1546,32 @@ describe('new patients', () => {
         'A patient who looks like one of these was registered in the meantime. Call prepare again.',
       ]);
       expect(await db.$count(patients)).toBe(round);
+    }
+  });
+
+  // Several connections at once: shows a deadlock only with TEST_DATABASE_URL.
+  test('two links that change the same records in another order do not block each other', async () => {
+    const links = [await tokenFor(owner), await tokenFor(owner)];
+    const names = Array.from({ length: 30 }, (_, index) => `Service ${index}`);
+    const added = await prepare(
+      links[0]!,
+      names.map((name) => ({ type: 'price', list: 'opd', name, price: 5 }))
+    );
+    await save(links[0]!, added.draft);
+    const ids = (await db.select({ id: services.id }).from(services)).map(({ id }) => id);
+    for (let round = 1; round <= 5; round++) {
+      const drafts = await Promise.all(
+        [ids, ids.toReversed()].map((order, i) =>
+          prepare(
+            links[i]!,
+            order.map((id) => ({ type: 'price', id, price: 10 * round + i }))
+          )
+        )
+      );
+      const saved = await Promise.all(
+        drafts.map(({ draft }, i) => save(links[i]!, draft))
+      );
+      expect(saved.map(({ isError }) => isError ?? false)).toEqual([false, false]);
     }
   });
 
