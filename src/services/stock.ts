@@ -11,6 +11,7 @@ import {
   lt,
   lte,
   ne,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import { type Actor, assertCan } from '@/auth/permissions';
@@ -42,6 +43,7 @@ export type MedicineBatch = typeof medicineBatches.$inferSelect;
 
 const EXPIRING_DAYS = 90;
 const SEARCH_LIMIT = 20;
+const LOOKUP_BATCHES = 10;
 /** Far more than a clinic holds; catches a batch number typed as a quantity. */
 const MAX_UNITS = 1_000_000;
 
@@ -66,17 +68,17 @@ export async function searchMedicines(
   q: string
 ): Promise<SaleMedicine[]> {
   assertCan(actor, 'bill.create.pharmacy');
-  return withBatches(db, await findByName(db, q));
+  return withBatches(db, await findByName(db, q, eq(medicines.isActive, true)));
 }
 
-async function findByName(db: Db, q: string): Promise<Medicine[]> {
+async function findByName(db: Db, q: string, where?: SQL): Promise<Medicine[]> {
   const text = q.trim();
   if (text.length < 2 || text.length > 60) return [];
   const pattern = text.replace(/[\\%_]/g, '\\$&');
   return db
     .select()
     .from(medicines)
-    .where(and(eq(medicines.isActive, true), ilike(medicines.name, `%${pattern}%`)))
+    .where(and(where, ilike(medicines.name, `%${pattern}%`)))
     .orderBy(
       desc(ilike(medicines.name, `${pattern}%`)),
       asc(medicines.name),
@@ -337,7 +339,56 @@ export async function searchDeliveryMedicines(
   q: string
 ): Promise<DeliveryMedicine[]> {
   assertCan(actor, 'stock.manage');
-  return withLastBatch(db, await findByName(db, q));
+  return withLastBatch(db, await findByName(db, q, eq(medicines.isActive, true)));
+}
+
+/** For an assistant: what is on the list and on its packs, but not how much there is. */
+export type MedicineLookup = Pick<
+  Medicine,
+  'id' | 'name' | 'manufacturer' | 'unit' | 'isActive'
+> & {
+  /** The newest first, ten at most. */
+  batches: Pick<
+    MedicineBatch,
+    'batchNo' | 'expiry' | 'mfgDate' | 'packSize' | 'packMrpPaise'
+  >[];
+};
+
+/** By any part of the name like `searchMedicines`, also those no longer sold. */
+export async function lookUpMedicines(
+  db: Db,
+  actor: Actor,
+  q: string
+): Promise<MedicineLookup[]> {
+  assertCan(actor, 'stock.manage');
+  const rows = await findByName(db, q);
+  const ids = rows.map(({ id }) => id);
+  const { id, medicineId, batchNo, expiry, mfgDate, packSize, packMrpPaise } =
+    medicineBatches;
+  const ranked = db
+    .select({
+      ...{ medicineId, batchNo, expiry, mfgDate, packSize, packMrpPaise },
+      place:
+        sql<number>`row_number() over (partition by ${medicineId} order by ${id} desc)`.as(
+          'place'
+        ),
+    })
+    .from(medicineBatches)
+    .where(inArray(medicineId, ids))
+    .as('ranked');
+  const newest = await db
+    .select()
+    .from(ranked)
+    .where(lte(ranked.place, LOOKUP_BATCHES))
+    .orderBy(asc(ranked.place));
+  return rows.map(({ id, name, manufacturer, unit, isActive }) => ({
+    ...{ id, name, manufacturer, unit, isActive },
+    batches: newest
+      .filter((batch) => batch.medicineId === id)
+      .map(({ batchNo, expiry, mfgDate, packSize, packMrpPaise }) => ({
+        ...{ batchNo, expiry, mfgDate, packSize, packMrpPaise },
+      })),
+  }));
 }
 
 export async function getDeliveryMedicine(

@@ -159,6 +159,10 @@ export const auditLog = pgTable('audit_log', {
   id: id(),
   at: timestamptz('at').notNull().defaultNow(),
   userId: integer('user_id').references(() => users.id),
+  /** Set when an assistant did it for that person. */
+  assistantLinkId: integer('assistant_link_id').references(
+    (): AnyPgColumn => assistantLinks.id
+  ),
   action: text('action').notNull(),
   entity: text('entity'),
   entityId: integer('entity_id'),
@@ -636,3 +640,52 @@ export const shareLinks = pgTable('share_links', {
   createdAt: createdAt(),
   expiresAt: timestamptz('expires_at').notNull(),
 });
+
+// Assistant links
+
+export const assistantLinks = pgTable(
+  'assistant_links',
+  {
+    id: id(),
+    /** SHA-256 hex of the token in the link; the token itself is never stored. */
+    tokenHash: text('token_hash').notNull().unique(),
+    /** The staff member it acts as. */
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** The name the owner gave it, shown in the log. */
+    label: text('label').notNull(),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamptz('last_used_at'),
+    revokedAt: timestamptz('revoked_at'),
+    revokedBy: integer('revoked_by').references(() => users.id),
+    /** Start and number of the requests in the present ten minutes. */
+    windowStart: timestamptz('window_start'),
+    windowCount: integer('window_count').notNull().default(0),
+  },
+  (t) => [index('assistant_links_user_idx').on(t.userId)]
+);
+
+export const assistantDrafts = pgTable(
+  'assistant_drafts',
+  {
+    /** From `prepare`; `save` takes it. Also the request id of its delivery. */
+    id: uuid('id').primaryKey(),
+    linkId: integer('link_id')
+      .notNull()
+      .references(() => assistantLinks.id),
+    /** `{ supplier, changes }` as checked. Null once saved or expired. */
+    content: jsonb('content').$type<object>(),
+    items: integer('items').notNull(),
+    patients: integer('patients').notNull(),
+    /** Patient numbers that look like one of its new patients. */
+    lookAlikes: jsonb('look_alikes').$type<string[]>().notNull(),
+    /** `{ text, structured }` of what was saved: ids and numbers, no names of patients. */
+    result: jsonb('result').$type<object>(),
+    createdAt: createdAt(),
+    expiresAt: timestamptz('expires_at').notNull(),
+    savedAt: timestamptz('saved_at'),
+  },
+  (t) => [index('assistant_drafts_link_created_at_idx').on(t.linkId, t.createdAt)]
+);

@@ -89,6 +89,7 @@ const DESKS: { title: string; icon: IconName; lines: string[] }[] = [
       'A log of every bill, payment, cancellation and refund.',
       'Price lists, and staff logins with the steps to sign in, ready to send.',
       'Bill numbers that go on when a new financial year starts.',
+      'A private link lets your AI assistant add stock, doctors, prices and new patients from a photo. It asks before it saves.',
     ],
   },
 ];

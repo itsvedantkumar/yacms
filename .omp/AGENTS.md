@@ -38,6 +38,12 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 - Node 24 on Vercel and in CI. The docs for the installed Next.js version are in `node_modules/next/dist/docs/`.
 - No clinic name, ID prefix or accent colour outside `clinic.config.ts` (first values, also of the demo, and the accent colours) and `clinic_settings` (names and ID prefix in use). Pages that open without a login show the saved name, and fall back to the config only without a database. Tests must pass with any config. Accent classes: `accent`, `accent-dark`, `tint`.
 
+## Assistant links
+
+- Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](../docs/assistant-link.md).
+- A new tool needs an area check and a row in the abuse list (`docs/spec.md` section 6 and that file).
+- `prepare` must never call `createPatient`: a rollback does not give the patient number back.
+
 ## Building a screen
 
 Look: [docs/decisions/0004-workbench-design-system.md](../docs/decisions/0004-workbench-design-system.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the header, `loading`, `error` and `not-found`.

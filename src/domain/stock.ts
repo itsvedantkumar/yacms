@@ -73,6 +73,9 @@ export const MEDICINE_UNITS = [
 ] as const;
 export type MedicineUnit = (typeof MEDICINE_UNITS)[number];
 
+/** The GST rates a medicine can have, in basis points as `medicines.gst_rate_bp`. */
+export const GST_RATES = [0, 500, 1800];
+
 /** `1 tablet`, `1,250 tablets`, `50 ml` */
 export function countUnits(qty: number, unit: string): string {
   return `${qty.toLocaleString('en-IN')} ${unitWord(qty, unit)}`;

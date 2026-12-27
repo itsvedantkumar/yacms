@@ -7,6 +7,8 @@ import * as schema from '@/db/schema';
 const TABLES: PgTable[] = [
   schema.doctors,
   schema.users,
+  schema.assistantLinks,
+  schema.assistantDrafts,
   schema.doctorSittings,
   schema.doctorLeaves,
   schema.patients,
@@ -56,8 +58,10 @@ export async function copyRows(source: Db, target: Db): Promise<void> {
       from ${await readRows(source, table)} as r where r.id = t.id`);
   }
 
-  // New rows carry on from the copied ids.
-  const counters = TABLES.filter((table) => 'id' in getTableColumns(table)).map(
+  // New rows carry on from the copied ids. A draft gets its id from the app.
+  const counters = TABLES.filter(
+    (table) => getTableColumns(table).id?.generatedIdentity
+  ).map(
     (table) =>
       sql`setval(pg_get_serial_sequence(${getTableName(table)}, 'id'), (select max(id) from ${table}))`
   );

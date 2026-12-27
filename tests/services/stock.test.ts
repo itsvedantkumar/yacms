@@ -33,6 +33,7 @@ import {
   h1Register,
   listMedicines,
   listSuppliers,
+  lookUpMedicines,
   lowStock,
   type MedicineInput,
   receiveStock,
@@ -603,6 +604,60 @@ test('the search finds part of a name, with sellable stock only', async () => {
   expect(await searchMedicines(db, pharm, 'a')).toEqual([]);
 });
 
+describe('looking up medicines for an assistant', () => {
+  test('gives what is on the pack and never how much there is', async () => {
+    const medicine = { name: 'Lookable 500', manufacturer: 'Acme', unit: 'capsule' };
+    const { id } = await makeMedicine(db, medicine);
+    const pack = {
+      ...{ batchNo: 'LK-1', expiry: '2099-02-28', mfgDate: '2024-03-01' },
+      ...{ packSize: 15, packMrpPaise: 32_50 },
+    };
+    await makeBatch(db, { ...pack, medicineId: id, createdBy: owner.id, qtyOnHand: 73 });
+    // The whole answer: anything more, such as a count, would fail this.
+    expect(await lookUpMedicines(db, pharm, ' lookable ')).toEqual([
+      { id, ...medicine, isActive: true, batches: [pack] },
+    ]);
+  });
+
+  test('finds also what is no longer sold, names that start with the text first', async () => {
+    const ends = await makeMedicine(db, { name: 'Acme Findol' });
+    const old = await makeMedicine(db, { name: 'Findol old', isActive: false });
+    const starts = await makeMedicine(db, { name: 'FINDOL 250' });
+    const found = await lookUpMedicines(db, pharm, 'findol');
+    expect(found.map(({ id, isActive }) => [id, isActive])).toEqual([
+      [starts.id, true],
+      [old.id, false],
+      [ends.id, true],
+    ]);
+  });
+
+  test('gives the ten newest batches of each, also empty and expired ones', async () => {
+    const [first, second] = [
+      await makeMedicine(db, { name: 'Batchol 1' }),
+      await makeMedicine(db, { name: 'Batchol 2' }),
+    ];
+    const newestFirst: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const values = { medicineId: first.id, createdBy: owner.id, qtyOnHand: 0 };
+      const batch = await makeBatch(db, { ...values, expiry: inDays(-i) });
+      newestFirst.unshift(batch.batchNo);
+    }
+    const other = await makeBatch(db, { medicineId: second.id, createdBy: owner.id });
+    const found = await lookUpMedicines(db, pharm, 'batchol');
+    expect(found.map(({ batches }) => batches.map(({ batchNo }) => batchNo))).toEqual([
+      newestFirst.slice(0, 10),
+      [other.batchNo],
+    ]);
+  });
+
+  test('gives 20 at most, and nothing for a too short or long text', async () => {
+    for (let i = 0; i < 21; i++) await makeMedicine(db, { name: `Plentol ${i}` });
+    expect(await lookUpMedicines(db, pharm, 'plentol')).toHaveLength(20);
+    expect(await lookUpMedicines(db, pharm, ' p ')).toEqual([]);
+    expect(await lookUpMedicines(db, pharm, 'p'.repeat(61))).toEqual([]);
+  });
+});
+
 test('a sale changed after its bill was made gets that bill, not "nothing is saved"', async () => {
   const [first, second] = [await makeMedicine(db), await makeMedicine(db)];
   for (const { id: medicineId } of [first, second]) {
@@ -990,6 +1045,7 @@ test('other desks cannot sell or touch the stock', async () => {
       }),
     () => setBatchMfgDate(db, front, { batchId: 1, mfgDate: '2025-01-01' }),
     () => searchDeliveryMedicines(db, front, 'para'),
+    () => lookUpMedicines(db, front, 'para'),
     () => getDeliveryMedicine(db, front, 1),
     () => listSuppliers(db, front),
     () =>

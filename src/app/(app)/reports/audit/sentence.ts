@@ -63,6 +63,8 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     signsFor
       ? `Let ${subject} sign discharge summaries as ${signsFor}`
       : `Stopped ${subject} from signing discharge summaries`,
+  'assistant_link.create': ({ subject }) => `Made the assistant link ${subject}`,
+  'assistant_link.revoke': ({ subject }) => `Turned off the assistant link ${subject}`,
 
   'bill.create': ({ subject, detail: { totalPaise, discountPaise, paidPaise } }) =>
     [
@@ -96,6 +98,7 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     `Wrong password for signing the discharge summary of admission ${ipNo}`,
   'summary.reopen': ({ ipNo, detail: { version } }) =>
     `Opened the discharge summary of admission ${ipNo} again to correct it, now version ${version}`,
+  'patient.create': ({ subject }) => `Registered patient ${subject}`,
   'patient.update': ({ subject, detail: { fields = [] } }) =>
     `Changed the ${wordsFor(fields)} of patient ${subject}`,
   // Whether it was then sent, WhatsApp does not tell.

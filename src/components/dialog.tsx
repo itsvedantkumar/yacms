@@ -30,6 +30,10 @@ export function Dialog({ title, onClose, children }: Props) {
         event.preventDefault();
         onClose();
       }}
+      // Chrome closes it on a second Escape without asking, also when `onClose` kept it.
+      onClose={() => {
+        if (ref.current?.open === false) ref.current.showModal();
+      }}
       className={`${dialogClass} backdrop:bg-ink/50`}
     >
       <h2 id={titleId} className="mb-4 text-title">

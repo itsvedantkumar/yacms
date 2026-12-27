@@ -12,6 +12,7 @@ A free clinic management web app for a small Indian clinic, on a phone, tablet o
 - **Pharmacy:** stock by batch and expiry, sales by strip or tablet, low-stock and expiry alerts, Schedule H1 register.
 - **Lab:** bills, and which samples and reports are waiting.
 - **Owner:** day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every cancellation and refund.
+- **AI assistant:** the owner can give a staff member a private link, so their assistant adds stock, doctors, prices and new patients from a photo and asks before it saves.
 
 It leaves out doctor notes and prescriptions, typed lab results, insurance, ABHA and offline use.
 
@@ -131,6 +132,7 @@ Bring both in with a merge commit. A squash merge loses the connection.
 - [Going live](docs/going-live.md)
 - [Assumptions to confirm](docs/assumptions.md)
 - [Screens and who may open them](docs/screens.md)
+- [Assistant links](docs/assistant-link.md)
 - [Data model, money and numbering rules](docs/data-model.md)
 - [How to add to it](docs/build-order.md)
 - [The rules it keeps](docs/spec.md) and [decisions](docs/decisions)

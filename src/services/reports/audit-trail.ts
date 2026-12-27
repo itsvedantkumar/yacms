@@ -6,6 +6,7 @@ import {
   admissionCharges,
   admissions,
   appointments,
+  assistantLinks,
   auditLog,
   bills,
   doctors,
@@ -67,6 +68,8 @@ export type AuditEntry = {
   at: Date;
   /** Null when nobody was signed in, as for a failed login. */
   byName: string | null;
+  /** The name of the assistant link it was done through, if any. */
+  viaLink: string | null;
   action: string;
   detail: Detail;
   /** Null for no record at all, as when nobody has the username of a failed login. */
@@ -104,6 +107,9 @@ export async function auditTrail(
   assertCan(actor, 'audit.read');
   const staff = alias(users, 'staff');
   const signer = alias(doctors, 'signer');
+  const via = alias(assistantLinks, 'via');
+  const aboutLink = alias(assistantLinks, 'about_link');
+  const linkPerson = alias(users, 'link_person');
   const isAbout = (entity: string, id: PgColumn) =>
     and(eq(auditLog.entity, entity), eq(id, auditLog.entityId));
 
@@ -112,6 +118,7 @@ export async function auditTrail(
       id: auditLog.id,
       at: auditLog.at,
       byName: users.fullName,
+      viaLink: via.label,
       action: auditLog.action,
       detail: sql<Detail>`${auditLog.detail}`,
       entityId: auditLog.entityId,
@@ -126,7 +133,8 @@ export async function auditTrail(
       signsFor: signer.name,
       subject: sql<string | null>`coalesce(${bills.billNo}, ${payments.receiptNo},
         ${admissionCharges.description}, ${patients.uhid}, ${staff.fullName},
-        ${doctors.name}, ${services.name}, ${medicines.name})`,
+        ${doctors.name}, ${services.name}, ${medicines.name},
+        ${aboutLink.label} || ' for ' || ${linkPerson.fullName})`,
       reason: sql<string | null>`coalesce(${auditLog.detail} ->> 'reason',
         ${bills.cancelReason}, ${payments.reason},
         ${admissionCharges.removeReason}, ${appointments.cancelReason},
@@ -134,6 +142,7 @@ export async function auditTrail(
     })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.userId))
+    .leftJoin(via, eq(via.id, auditLog.assistantLinkId))
     .leftJoin(staff, isAbout('user', staff.id))
     .leftJoin(
       signer,
@@ -175,6 +184,8 @@ export async function auditTrail(
         sql`${stockMovements.id} = (${auditLog.detail} ->> 'movementId')::int`
       )
     )
+    .leftJoin(aboutLink, isAbout('assistant_link', aboutLink.id))
+    .leftJoin(linkPerson, eq(linkPerson.id, aboutLink.userId))
     .orderBy(desc(auditLog.id))
     // One more than fits, to know whether there is a next page.
     .limit(PAGE_SIZE + 1)

@@ -57,6 +57,13 @@
       "when": 1798406371358,
       "tag": "0007_signed_as",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798406912428,
+      "tag": "0008_assistant_links",
+      "breakpoints": true
     }
   ]
 }

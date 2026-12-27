@@ -1591,6 +1591,19 @@ test('owner', async ({ clinic }) => {
     await expect(boss.row(member.fullName)).toContainText('No access');
   });
 
+  await clinic.job('the links for AI assistants', boss, async () => {
+    await boss.open('/settings/assistants', 'Assistants');
+    // Anyone may open the demo, so it hands out no working link.
+    if (!isPublicDemo) return;
+    await boss.button('Add a link').click();
+    const dialog = boss.dialog('Add a link');
+    await dialog.getByLabel('Name of the assistant').fill(footer);
+    await dialog.getByRole('button', { name: 'Make the link' }).click();
+    await expect(dialog.getByText(SWITCHED_OFF)).toBeVisible();
+    await boss.open('/settings/assistants', 'Assistants');
+    await expect(boss.main.getByText('No links yet')).toBeVisible();
+  });
+
   await clinic.job('take a doctor and a price off the lists', boss, async () => {
     await boss.open('/settings/doctors', 'Doctors');
     await boss.follow(page.getByRole('link', { name: doctor.name }), doctor.name);
@@ -1690,6 +1703,7 @@ test('everyone', async ({ clinic }) => {
     '/settings/doctors/1',
     '/settings/services',
     '/settings/staff',
+    '/settings/assistants',
   ];
   const COUNTER = [
     '/patients/1/edit',

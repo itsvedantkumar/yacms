@@ -160,6 +160,26 @@ test('passwords stay as they are, and signing out leads back to the buttons', as
   await enter(page, 'Lab');
 });
 
+test('no assistant link is made, and the address for them answers nobody', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await enter(page, 'Owner');
+  await page.goto('/settings/assistants');
+  await main(page).getByRole('button', { name: 'Add a link' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a link' });
+  await dialog.getByLabel('Name of the assistant').fill('Instinct');
+  await dialog.getByRole('button', { name: 'Make the link' }).click();
+  await expect(dialog.getByText(SWITCHED_OFF)).toBeVisible();
+  await page.reload();
+  await expect(main(page).getByText('No links yet')).toBeVisible();
+
+  const address = `/api/assistant/${'A'.repeat(43)}`;
+  const data = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+  expect((await page.request.post(address, { data })).status()).toBe(404);
+  expect((await page.request.get(address)).status()).toBe(404);
+});
+
 test('a role that is not one of the five signs nobody in', async ({ page, context }) => {
   await page.goto('/login');
   const button = page.getByRole('button', { name: 'Owner', exact: true });
