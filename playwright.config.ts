@@ -80,31 +80,31 @@ export default defineConfig({
   webServer: LIVE_BASE_URL
     ? undefined
     : [
-      server(
-        baseURL,
-        ['rm -rf .data/e2e', 'tsx scripts/migrate.ts', 'tsx scripts/seed-e2e.ts'],
-        {
-          DATABASE_URL,
-          PGLITE_DIR: DATABASE_URL ? '' : '.data/e2e',
-          DEMO_BANNER: '1',
-        }
-      ),
-      server(SETUP_URL, ['rm -rf .data/e2e-setup', 'tsx scripts/migrate.ts'], {
-        DATABASE_URL: '',
-        PGLITE_DIR: '.data/e2e-setup',
-        DEMO_BANNER: '',
-        SETUP_CODE,
-      }),
-      server(
-        DEMO_URL,
-        ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
-        {
+        server(
+          baseURL,
+          ['rm -rf .data/e2e', 'tsx scripts/migrate.ts', 'tsx scripts/seed-e2e.ts'],
+          {
+            DATABASE_URL,
+            PGLITE_DIR: DATABASE_URL ? '' : '.data/e2e',
+            DEMO_BANNER: '1',
+          }
+        ),
+        server(SETUP_URL, ['rm -rf .data/e2e-setup', 'tsx scripts/migrate.ts'], {
           DATABASE_URL: '',
-          PGLITE_DIR: '.data/e2e-demo',
-          DEMO_BANNER: '1',
-          DEMO_PUBLIC: '1',
-          ...DEMO_PASSWORDS,
-        }
-      ),
-    ],
+          PGLITE_DIR: '.data/e2e-setup',
+          DEMO_BANNER: '',
+          SETUP_CODE,
+        }),
+        server(
+          DEMO_URL,
+          ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
+          {
+            DATABASE_URL: '',
+            PGLITE_DIR: '.data/e2e-demo',
+            DEMO_BANNER: '1',
+            DEMO_PUBLIC: '1',
+            ...DEMO_PASSWORDS,
+          }
+        ),
+      ],
 });
