@@ -21,6 +21,7 @@ import { DEMO_STAFF } from '@/domain/demo';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import { createPatient } from '@/services/patients';
 import { getSettings, updateSettings } from '@/services/settings';
+import { getSummary, listSummaryWork, signSummary } from '@/services/summaries';
 import {
   changeOwnPassword,
   createUser,
@@ -87,7 +88,7 @@ const enterTimes = async (count: number, ip?: string) => {
 };
 async function actorOf(role: Role): Promise<Actor> {
   const [user] = await db.select().from(users).where(eq(users.role, role));
-  return { id: user!.id, role, name: user!.fullName };
+  return { id: user!.id, role, name: user!.fullName, doctorId: user!.doctorId };
 }
 
 // Signing in without a password
@@ -263,8 +264,18 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   for (const table of [sessions, loginAttempts]) expect(await db.$count(table)).toBe(0);
   const { clinicName, pharmacyName, uhidPrefix } = clinicConfig;
   const [settings] = await db.select().from(clinicSettings);
-  expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix });
+  const reviewUrl = 'https://example.com/review';
+  expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix, reviewUrl });
   expect(JSON.stringify(settings)).not.toMatch(/Rude|27AAPFU0939F1ZV/);
+
+  // A visitor signs the summary that waits for the doctor, without a password.
+  const doctor = await actorOf('doctor');
+  const { toSign, signed } = await listSummaryWork(db, doctor);
+  expect([toSign.length, signed.length]).toEqual([1, 1]);
+  const { admissionId } = toSign[0]!;
+  const { revision, content } = await getSummary(db, doctor, admissionId);
+  await signSummary(db, doctor, { admissionId, revision, content, password: '' }, CLIENT);
+  expect((await listSummaryWork(db, doctor)).toSign).toEqual([]);
 
   // The next build does it again, on what this one left.
   await createPatient(db, await actorOf('front_desk'), {
@@ -272,6 +283,8 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   });
   expect(await resetDemo(db, passwords, now)).toEqual(first);
   expect(await db.$count(patients, eq(patients.name, 'Rude Word'))).toBe(0);
+  const again = await listSummaryWork(db, await actorOf('doctor'));
+  expect([again.toSign.length, again.signed.length]).toEqual([1, 1]);
   for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();
 }, 120_000);
 

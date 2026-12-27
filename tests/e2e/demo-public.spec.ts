@@ -16,6 +16,7 @@ const SWITCHED_OFF = 'This is switched off in the public demo.';
 const PEOPLE = [
   { button: 'Owner', name: 'Omkar Example', number: 'Collected today' },
   { button: 'Front desk', name: 'Meera Example', number: 'Fees not collected' },
+  { button: 'Doctor', name: 'Dr Demo One', number: 'To sign' },
   { button: 'Pharmacy', name: 'Farah Example', number: 'Medicines running low' },
   { button: 'Lab', name: 'Lalit Example', number: 'Samples to take' },
 ];
@@ -78,9 +79,55 @@ for (const { button, name, number } of PEOPLE) {
     await enter(page, button);
     await expect(page.getByText(BANNER)).toBeVisible();
     await expect(main(page).getByText(number).first()).toBeVisible();
+    // Something of the made-up week, which has a line for everyone.
+    await expect(main(page).getByRole('row').getByRole('link').first()).toBeVisible();
     await expect(await openMenu(page)).toContainText(name);
   });
 }
+
+test('a visitor signs the summary that waits, prints it and corrects it', async ({
+  page,
+}) => {
+  test.slow();
+  const signButton = main(page).getByRole('button', { name: 'Sign summary' });
+  const printButton = page.getByRole('button', { name: 'Print' });
+  const paper = page.locator('[data-paper]');
+  /** Up to the paper. This demo has no password to ask for. */
+  const sign = async () => {
+    await signButton.click();
+    const dialog = page.getByRole('dialog', { name: 'Sign this summary' });
+    await expect(dialog).toContainText('Signing as Dr Demo One, MBBS, MD (Medicine).');
+    await expect(dialog.getByLabel('Your password')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Sign summary' }).click();
+    await expect(paper).toContainText('Signed by Dr Demo One');
+  };
+  await page.goto('/login');
+  await enter(page, 'Doctor');
+  const toSign = main(page).getByRole('table', { name: 'To sign' });
+  const patient = await toSign.getByRole('link').innerText();
+  await toSign.getByRole('link').click();
+  await expect(signButton).toBeVisible();
+  await expect(printButton).toHaveCount(0);
+  await sign();
+  await expect(paper).toContainText(patient);
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute('data-printed', '');
+  });
+  await printButton.click();
+  await expect(page.locator('body[data-printed]')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Correct summary' }).click();
+  const question = page.getByRole('dialog', { name: 'Correct this summary?' });
+  await question.getByRole('button', { name: 'Correct summary' }).click();
+  await page.getByLabel('Diagnosis').fill('Corrected by a visitor');
+  await sign();
+  await expect(paper).toContainText('Corrected summary, version 2');
+  await expect(paper).toContainText('Corrected by a visitor');
+  await page.goto('/');
+  await expect(main(page).getByText('No summary is waiting for you.')).toBeVisible();
+  const signed = main(page).getByRole('table', { name: 'Signed' });
+  await expect(signed.getByRole('link', { name: patient })).toBeVisible();
+});
 
 test('passwords stay as they are, and signing out leads back to the buttons', async ({
   page,
@@ -113,7 +160,7 @@ test('passwords stay as they are, and signing out leads back to the buttons', as
   await enter(page, 'Lab');
 });
 
-test('a role that is not one of the four signs nobody in', async ({ page, context }) => {
+test('a role that is not one of the five signs nobody in', async ({ page, context }) => {
   await page.goto('/login');
   const button = page.getByRole('button', { name: 'Owner', exact: true });
   await expect(button).toBeEnabled();
