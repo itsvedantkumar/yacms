@@ -12,9 +12,9 @@ type Props = {
 };
 
 /**
- * The boxes in the order of the pack: t o in a row on a phone, three in a dialog, and all
- * six where they fit, with the room tha  is left for the batch number. The element around
- * them is the `@ ontainer`.
+ * The boxes in the order of the pack: two in a row on a phone, three in a dialog, and all
+ * six where they fit, with the room that is left for the batch number. The element around
+ * them is the `@container`.
  */
 export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
   const box = (name: keyof TypedBatch) => ({
