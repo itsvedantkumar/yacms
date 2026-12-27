@@ -1,17 +1,18 @@
 'use client';
 
-import { type KeyboardEvent, useId, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/button';
-import { TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { Panel } from '@/components/panel';
 import { SearchBox } from '@/components/search-box';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm, useRequestId } from '@/components/use-form';
 import type { AddedStock, DeliveryMedicine } from '@/services/stock';
-import { MedicineDialog } from '../medicines/medicine-button';
+import { MedicineDialog } from '../medicines/medicine-dialog';
 import { saveDelivery } from './actions';
 import { type DeliveryRow, DeliveryRows, newRow } from './delivery-rows';
+import { focusNextOnEnter } from './focus-next';
+import { SupplierField } from './supplier-field';
 
 type Props = {
   /** Already chosen on another screen. */
@@ -26,7 +27,6 @@ type Props = {
  */
 export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
   const requestId = useRequestId();
-  const suppliersId = useId();
   const [firstRow] = useState(() => firstMedicine && newRow(firstMedicine));
   const knownSupplier = firstMedicine?.lastBatch?.supplier ?? '';
   const [supplier, setSupplier] = useState(knownSupplier);
@@ -67,23 +67,13 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
     <>
       <form onSubmit={form.onSubmit} onKeyDown={focusNextOnEnter} className="space-y-5">
         <Panel>
-          <TextField
-            label="Supplier"
-            optional
-            autoCapitalize="words"
-            enterKeyHint="next"
-            maxLength={100}
-            list={suppliersId}
+          <SupplierField
+            suppliers={suppliers}
             autoFocus={knownSupplier === ''}
             value={supplier}
-            onChange={(event) => setSupplier(event.target.value)}
+            onChange={setSupplier}
             error={form.errors.supplier}
           />
-          <datalist id={suppliersId}>
-            {suppliers.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
         </Panel>
         <Panel className="space-y-5">
           <DeliveryRows
@@ -128,16 +118,4 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
       )}
     </>
   );
-}
-
-function focusNextOnEnter(event: KeyboardEvent<HTMLFormElement>) {
-  const { target, currentTarget } = event;
-  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-  // The search has used the key already.
-  if (event.defaultPrevented || !(target instanceof HTMLInputElement)) return;
-  event.preventDefault();
-  const boxes = [...currentTarget.querySelectorAll('input')];
-  const next = boxes[boxes.indexOf(target) + 1];
-  next?.focus();
-  next?.select();
 }

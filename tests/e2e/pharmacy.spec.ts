@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { istDate } from '../../src/domain/dates';
+import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
   expectNoSidewaysScroll,
@@ -10,27 +12,48 @@ import {
 
 test.use({ role: 'pharmacy' });
 
-type Batch = { no: string; expiry: string; mrp: string; packs: string; size?: string };
+type Batch = {
+  no: string;
+  mfg?: string;
+  expiry: string;
+  mrp: string;
+  packs: string;
+  size?: string;
+};
 
-/** Through the screens, like a delivery of something new. Ends on its page. */
-async function addMedicine(page: Page, name: string, batches: Batch[]) {
-  await page.goto('/pharmacy/medicines');
-  await page.getByRole('button', { name: 'Add medicine' }).click();
-  const medicine = page.getByRole('dialog', { name: 'Add medicine' });
-  await expect(medicine.getByLabel('Name and strength')).toBeFocused();
-  await medicine.getByLabel('Name and strength').fill(name);
-  await medicine.getByRole('button', { name: 'Add medicine' }).click();
+/** Through the screens: the first batch with the medicine, a second one as a delivery. */
+async function addMedicine(page: Page, name: string, [first, second]: Batch[]) {
+  const dialog = await openAddMedicine(page);
+  await dialog.getByLabel('Name and strength').fill(name);
+  await fillBatch(dialog, first!);
+  await dialog.getByRole('button', { name: 'Add medicine' }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  if (!second) return;
 
-  // Its first row is there already.
-  await expect(page.getByLabel('Supplier')).toBeFocused();
-  for (const [i, batch] of batches.entries()) {
-    if (i > 0) await pickNext(page, name);
-    await fillRow(rowOf(page, name).nth(i), batch);
-  }
+  await main(page)
+    .getByRole('link', { name: /^Add stock/ })
+    .click();
+  // Its row is there already.
+  await fillBatch(rowOf(page, name), second);
   await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(page.getByRole('heading', { name: 'Stock added' })).toBeVisible();
-  await main(page).getByRole('link', { name }).first().click();
+  await main(page).getByRole('link', { name }).click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+}
+
+async function openAddMedicine(page: Page): Promise<Locator> {
+  await page.goto('/pharmacy/medicines');
+  await page.getByRole('button', { name: 'Add medicine' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add medicine' });
+  await expect(dialog.getByLabel('Name and strength')).toBeFocused();
+  return dialog;
+}
+
+/** On the medicine list, the rows left when this is typed in the search. */
+async function findInList(page: Page, text: string): Promise<Locator> {
+  await page.goto('/pharmacy/medicines');
+  await page.getByLabel('Find a medicine').fill(text);
+  return page.getByRole('table', { name: /^Medicines/ }).locator('tbody tr');
 }
 
 const rowOf = (page: Page, name: string) => page.getByRole('group', { name });
@@ -43,12 +66,20 @@ async function pickNext(page: Page, name: string) {
   await nextMedicine(page).press('Enter');
 }
 
-async function fillRow(row: Locator, batch: Batch) {
-  await row.getByLabel('Batch number').fill(batch.no);
-  await row.getByLabel('Expiry').pressSequentially(batch.expiry);
-  await row.getByLabel('Packs received').fill(batch.packs);
-  if (batch.size) await row.getByLabel('Pack size').fill(batch.size);
-  await row.getByLabel('Pack MRP').fill(batch.mrp);
+async function fillBatch(form: Locator, batch: Batch) {
+  await form.getByLabel('Batch number').fill(batch.no);
+  await form.getByLabel('Mfg. date').pressSequentially(batch.mfg ?? '0126');
+  await form.getByLabel('Expiry').pressSequentially(batch.expiry);
+  await form.getByLabel('Packs received').fill(batch.packs);
+  if (batch.size) await form.getByLabel('Pack size').fill(batch.size);
+  await form.getByLabel('Pack MRP').fill(batch.mrp);
+}
+
+/** Types into the box that has the focus, and goes on with Enter. */
+async function typeInto(page: Page, label: string | RegExp, text: string) {
+  await expect(page.locator(':is(input, select):focus')).toHaveAccessibleName(label);
+  if (text) await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
 }
 
 /** On the sale screen: a new patient, so that no other test is in the way. */
@@ -107,6 +138,180 @@ test('stock comes in by pack and is sold by the tablet', async ({ page, unique }
   await page.goto('/pharmacy/medicines');
   await page.getByLabel('Find a medicine').fill(name);
   await expect(page.getByRole('row', { name })).toContainText('130 tablets');
+});
+
+test('a medicine is added with its first stock from the keyboard, batch by batch in the list', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Smoke Tab');
+  const [year, month] = istDate().split('-').map(Number) as [number, number];
+  const nextMonth = `${String((month % 12) + 1).padStart(2, '0')}/${month === 12 ? year + 1 : year}`;
+  const dialog = await openAddMedicine(page);
+  const type = (label: string | RegExp, text: string) => typeInto(page, label, text);
+  await type('Name and strength', name);
+  await type('Manufacturer (optional)', 'Example Pharma');
+  await type('Counted in', '');
+  await type('Running low at', '');
+  await type('GST rate', '');
+  await type('HSN code', '');
+  await type(/^Schedule H1 medicine/, '');
+  await type('Batch number', 'b1');
+  await type('Mfg. date', nextMonth.replace('/', ''));
+  await type('Expiry', '1299');
+  await type('Packs received', '3');
+  await type('Pack size', '');
+  await type('Pack MRP (₹)', '120');
+  await expect(dialog.getByText('= 30 tablets, ₹12 each')).toBeVisible();
+  await type('Supplier (optional)', 'Example Traders');
+  await expect(dialog.getByRole('button', { name: 'Add medicine' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  // Refused, and nothing is saved.
+  const mfgDate = dialog.getByLabel('Mfg. date');
+  await expect(mfgDate).toHaveAccessibleDescription(
+    'The manufacturing date is in the future.'
+  );
+  await expect(mfgDate).toBeFocused();
+  await expect(mfgDate).toHaveValue(nextMonth);
+  await expectNoSidewaysScroll(page);
+  const other = await page.context().newPage();
+  await expect(await findInList(other, name)).toHaveCount(0);
+  await expect(other.getByText('No medicine or batch like this')).toBeVisible();
+  await other.close();
+
+  await mfgDate.fill('0126');
+  await dialog.getByRole('button', { name: 'Add medicine' }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'B1' })).toContainText('01/2026');
+
+  const rows = await findInList(page, name);
+  await expect(rows).toHaveCount(1);
+  for (const text of ['B1', '01/2026', '12/2099', '₹120 for 10', '30 tablets']) {
+    await expect(rows).toContainText(text);
+  }
+  await expectNoSidewaysScroll(page);
+});
+
+test('a new medicine says all that is missing beside its boxes', async ({ page }) => {
+  const dialog = await openAddMedicine(page);
+  // A bottle is not sold in tens.
+  await expect(dialog.getByLabel('Pack size')).toHaveValue('10');
+  await dialog.getByLabel('Counted in').selectOption('bottle');
+  await expect(dialog.getByLabel('Pack size')).toHaveValue('1');
+  await dialog.getByRole('button', { name: 'Add medicine' }).click();
+  for (const [label, problem] of [
+    ['Name and strength', 'Enter the name of the medicine.'],
+    ['Batch number', 'Enter the batch number.'],
+    ['Mfg. date', 'Enter the month and year, like 02/2025.'],
+    ['Expiry', 'Enter the month and year, like 02/2027.'],
+    ['Packs received', 'Enter a number from 1 to 9999.'],
+  ] as const) {
+    await expect(dialog.getByLabel(label)).toHaveAccessibleDescription(problem);
+  }
+  await expect(dialog.getByLabel('Name and strength')).toBeFocused();
+
+  await expectAccessible(page);
+  await expectOnScale(page);
+
+  // Each stays until its box is changed.
+  await dialog.getByLabel('Batch number').fill('B1');
+  await expect(dialog.getByLabel('Batch number')).toHaveAccessibleDescription('');
+  await expect(dialog.getByLabel('Expiry')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('a new medicine sent again after the answer was lost is added once', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Oncelol');
+  const dialog = await openAddMedicine(page);
+  await dialog.getByLabel('Name and strength').fill(name);
+  await fillBatch(dialog, { no: 'ON-1', expiry: '0199', mrp: '50', packs: '2' });
+  // The server saves it, but the connection breaks before its answer arrives.
+  await page.route('**/pharmacy/medicines', async (route) => {
+    await route.fetch({ maxRedirects: 0 });
+    await route.abort();
+  });
+  const add = dialog.getByRole('button', { name: 'Add medicine' });
+  await add.click();
+  await expect(dialog.getByText('The server did not answer.')).toBeVisible();
+  await page.unroute('**/pharmacy/medicines');
+  await add.dblclick();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  await expect(page.getByText('20 tablets in stock')).toBeVisible();
+  const rows = await findInList(page, name);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('20 tablets');
+});
+
+test('the medicine list has a row for each batch, and is searched by batch too', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Twobatch');
+  const later = unique('TB').split(' ').at(-1)!.toUpperCase();
+  await addMedicine(page, name, [
+    { no: later, mfg: '0326', expiry: '1299', mrp: '40', packs: '5' },
+    { no: 'EARLY', mfg: '0226', expiry: '0198', mrp: '35', packs: '1' },
+  ]);
+  const rows = await findInList(page, name);
+  await expect(rows).toHaveCount(2);
+  // Each is named, the next to sell first, and the total of both stands with the first.
+  await expect(rows.nth(0)).toContainText(name);
+  await expect(rows.nth(0)).toContainText('60 tablets in 2 batches');
+  await expect(rows.nth(0)).toContainText(
+    /EARLY.*02\/2026.*01\/2098.*₹35 for 10.*10 tab/
+  );
+  await expect(rows.nth(1)).toContainText(name);
+  await expect(rows.nth(1)).toContainText(later);
+  await expect(rows.nth(1)).toContainText(/03\/2026.*12\/2099.*₹40 for 10.*50 tab/);
+  await expectNoSidewaysScroll(page);
+
+  await page.getByLabel('Find a medicine').fill(later.toLowerCase());
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(name);
+  await expect(rows).toContainText('60 tablets in 2 batches');
+  await rows.getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+});
+
+test('the medicine list marks what has expired, is out of stock or runs low', async ({
+  page,
+}) => {
+  const expired = await findInList(page, 'Cetirizine 10');
+  await expect(expired).toContainText('01/2025Expired');
+  await expect(expired).toContainText('Out of stock');
+  const low = await findInList(page, 'Cough syrup');
+  await expect(low).toContainText('Running low');
+  await expect(low).toContainText('₹100 each');
+  await expect(low).toContainText('5 bottles');
+  await expect(low).not.toContainText('Out of stock');
+});
+
+test('the manufacturing date of a batch in stock is corrected', async ({
+  page,
+  unique,
+}) => {
+  await addMedicine(page, unique('Datol'), [
+    { no: 'DT-1', mfg: '0126', expiry: '0299', mrp: '50', packs: '1' },
+  ]);
+  const row = page.getByRole('row', { name: 'DT-1' });
+  await row.getByRole('button', { name: '01/2026' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manufacturing date of batch DT-1' });
+  const box = dialog.getByLabel('Mfg. date');
+  await expect(box).toHaveValue('01/2026');
+  await box.fill('03/2099');
+  await box.press('Enter');
+  await expect(box).toHaveAccessibleDescription(
+    /The manufacturing date is after the expiry\.$/
+  );
+  await box.fill('');
+  await box.pressSequentially('1225');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText('12/2025');
+  await expect(row).toContainText('02/2099');
 });
 
 test('a sale needs no mouse', async ({ page, unique }) => {
@@ -396,12 +601,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
 }) => {
   const [first, second] = [unique('Amlo'), unique('Bena')];
   const supplier = unique('City Drug House');
-  /** Types into the box that has the focus, and goes on with Enter. */
-  const type = async (label: string, text: string) => {
-    await expect(page.locator('input:focus')).toHaveAccessibleName(label);
-    if (text) await page.keyboard.type(text);
-    await page.keyboard.press('Enter');
-  };
+  const type = (label: string, text: string) => typeInto(page, label, text);
   const addNew = async (name: string) => {
     await nextMedicine(page).fill(name);
     await expect(page.getByText('Not on the list yet.')).toBeVisible();
@@ -418,6 +618,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await expect(nextMedicine(page)).toBeFocused();
   await addNew(first);
   await type('Batch number', 'am1');
+  await type('Mfg. date', '0126');
   await type('Expiry', '022099');
   await type('Packs received', '10');
   await type('Pack size', '15');
@@ -428,14 +629,19 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   // The second row is wrong twice, and nothing is saved.
   await addNew(second);
   await type('Batch number', 'BN1');
+  await type('Mfg. date', '');
   await type('Expiry', '1320');
   await type('Packs received', '');
   await type('Pack size', '');
   await type('Pack MRP (₹)', '40');
   await page.getByRole('button', { name: 'Add stock' }).click();
+  const mfgDate = rowOf(page, second).getByLabel('Mfg. date');
   const expiry = rowOf(page, second).getByLabel('Expiry');
   const packs = rowOf(page, second).getByLabel('Packs received');
-  await expect(expiry).toBeFocused();
+  await expect(mfgDate).toBeFocused();
+  await expect(mfgDate).toHaveAccessibleDescription(
+    'Enter the month and year, like 02/2025.'
+  );
   await expect(expiry).toHaveAccessibleDescription(
     'Enter the month and year, like 02/2027.'
   );
@@ -443,6 +649,7 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await expect(rowOf(page, first).locator('[aria-invalid]')).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 
+  await mfgDate.fill('01/20');
   await expiry.fill('12/20');
   await expect(expiry).toHaveAccessibleDescription('');
   await expect(packs).toHaveAccessibleDescription('Enter a number from 1 to 9999.');
@@ -456,18 +663,25 @@ test('a delivery is entered with the keyboard and saved in one go', async ({
   await expect(page.getByRole('row', { name: second })).toContainText('40 tablets');
   await expectNoSidewaysScroll(page);
 
-  // Next time the pack and the price are there; a changed price of one batch is caught.
+  // Next time the pack and the price are there; what differs from the same batch is caught.
   await page.getByRole('button', { name: 'Enter another delivery' }).click();
   await expect(rowOf(page, first)).toBeHidden();
   await pickNext(page, first);
   const mrp = rowOf(page, first).getByLabel('Pack MRP');
   await type('Batch number', 'AM1');
+  await type('Mfg. date', '0226');
   await type('Expiry', '0299');
   await type('Packs received', '2');
   await expect(rowOf(page, first).getByLabel('Pack size')).toHaveValue('15');
   await type('Pack size', '');
   await expect(mrp).toHaveValue('90');
   await type('Pack MRP (₹)', '95');
+  await page.getByRole('button', { name: 'Add stock' }).click();
+  const mfgAgain = rowOf(page, first).getByLabel('Mfg. date');
+  await expect(mfgAgain).toHaveAccessibleDescription(
+    'Batch AM1 is already in stock with manufacturing date 01/2026. Check the pack.'
+  );
+  await mfgAgain.fill('01/2026');
   await page.getByRole('button', { name: 'Add stock' }).click();
   await expect(mrp).toHaveAccessibleDescription(
     'Batch AM1 is already in stock with MRP ₹90. Check the pack.'
@@ -487,7 +701,9 @@ test('a delivery sent again after the answer was lost is added once', async ({
   await addMedicine(page, name, [{ no: 'TW-1', expiry: '0199', mrp: '50', packs: '1' }]);
   await page.goto('/pharmacy/stock-in');
   await pickNext(page, name);
-  await fillRow(rowOf(page, name), { no: 'TW-2', expiry: '0199', mrp: '50', packs: '3' });
+  await fillBatch(rowOf(page, name), {
+    ...{ no: 'TW-2', expiry: '0199', mrp: '50', packs: '3' },
+  });
   // The server saves it, but the connection breaks before its answer arrives.
   await page.route('**/pharmacy/stock-in', async (route) => {
     await route.fetch();

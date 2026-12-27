@@ -1,26 +1,53 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { LinkButton } from '@/components/button';
+import { Button } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { TextField } from '@/components/field';
 import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { countUnits, formatExpiry } from '@/domain/stock';
-import type { MedicineStock } from '@/services/stock';
-import { MedicineButton } from './medicine-button';
+import type { ListedMedicine, StockBatch } from '@/services/stock';
+import { ExpiryCell, MrpCell } from '../batch-cells';
+import { AddMedicineButton } from './add-medicine-button';
 
-type Props = { medicines: MedicineStock[]; tabs: ReactNode };
+type Props = {
+  medicines: ListedMedicine[];
+  suppliers: string[];
+  /** From the server, so that a page open over midnight is of one day. */
+  today: string;
+  tabs: ReactNode;
+  stockInButton: ReactNode;
+};
 
-/** The page of all medicines, narrowed down while typing. */
-export function MedicineList({ medicines, tabs }: Props) {
+/**
+ * Medicines, never batches, so that no medicine is cut in two. With many hundreds of rows
+ * every letter typed in the search would be felt on a slow computer.
+ */
+const FIRST_SHOWN = 100;
+
+/** A batch in stock, or a medicine without any. */
+type Row = {
+  medicine: ListedMedicine;
+  batch: StockBatch | null;
+  /** The row that tells about the medicine; those below it only repeat the name. */
+  isFirst: boolean;
+};
+
+/** The page of all medicines, batch by batch, narrowed down while typing. */
+export function MedicineList({
+  medicines,
+  suppliers,
+  today,
+  tabs,
+  stockInButton,
+}: Props) {
   const [typed, setTyped] = useState('');
-  const text = typed.trim().toLowerCase();
-  const rows = medicines.filter(({ name, manufacturer }) =>
-    `${name} ${manufacturer ?? ''}`.toLowerCase().includes(text)
-  );
+  const [showsAll, setShowsAll] = useState(false);
   const hasMedicines = medicines.length > 0;
+  const found = findMedicines(medicines, typed.trim().toLowerCase());
+  const shown = showsAll ? found : found.slice(0, FIRST_SHOWN);
   return (
     <Page
       title="Medicines"
@@ -31,32 +58,33 @@ export function MedicineList({ medicines, tabs }: Props) {
             <TextField
               label="Find a medicine"
               type="search"
-              placeholder="Name or manufacturer"
+              placeholder="Name, manufacturer or batch"
               autoFocus
               maxLength={60}
               value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setShowsAll(false);
+              }}
             />
           </div>
         )
       }
       actions={
         <>
-          <MedicineButton />
-          <LinkButton href="/pharmacy/stock-in" icon="add">
-            Add stock
-          </LinkButton>
+          <AddMedicineButton suppliers={suppliers} />
+          {stockInButton}
         </>
       }
     >
       <DataTable
-        caption="Medicines and their stock"
-        rows={rows}
-        rowKey={(row) => row.id}
-        rowHref={(row) => `/pharmacy/medicines/${row.id}`}
+        caption="Medicines and their batches in stock"
+        rows={shown.flatMap(toRows)}
+        rowKey={({ medicine, batch }) => (batch ? batch.id : `none-${medicine.id}`)}
+        rowHref={({ medicine }) => `/pharmacy/medicines/${medicine.id}`}
         empty={
           hasMedicines ? (
-            <EmptyState title="No medicine with this name">
+            <EmptyState title="No medicine or batch like this">
               Check the spelling, or add it with &ldquo;Add medicine&rdquo;.
             </EmptyState>
           ) : (
@@ -68,42 +96,98 @@ export function MedicineList({ medicines, tabs }: Props) {
         columns={[
           {
             header: 'Medicine',
-            cell: (row) => (
-              <>
-                <span className="flex flex-wrap items-center gap-x-2">
-                  {row.name}
-                  {!row.isActive && (
-                    <StatusBadge tone="quiet">No longer sold</StatusBadge>
-                  )}
-                </span>
-                <div className="text-small font-normal text-quiet">
-                  {row.manufacturer}
-                </div>
-              </>
-            ),
+            cell: ({ medicine, isFirst }) =>
+              isFirst ? (
+                <MedicineCell medicine={medicine} today={today} />
+              ) : (
+                <span className="font-normal text-quiet">{medicine.name}</span>
+              ),
+          },
+          { header: 'Batch', cell: ({ batch }) => batch?.batchNo },
+          {
+            header: 'Mfg.',
+            className: 'tabular-nums',
+            cell: ({ batch }) => batch?.mfgDate && formatExpiry(batch.mfgDate),
           },
           {
-            header: 'Next expiry',
-            cell: (row) => row.nextExpiry && formatExpiry(row.nextExpiry),
+            header: 'Expiry',
+            cell: ({ batch }) =>
+              batch && (
+                <ExpiryCell expiry={batch.expiry} isExpired={batch.expiry < today} />
+              ),
+          },
+          {
+            header: 'MRP',
+            isNumber: true,
+            cell: ({ batch }) => batch && <MrpCell batch={batch} />,
           },
           {
             header: 'In stock',
             isNumber: true,
-            cell: (row) => <StockCell row={row} />,
+            cell: ({ medicine, batch }) =>
+              batch ? (
+                countUnits(batch.qtyOnHand, medicine.unit)
+              ) : (
+                <StatusBadge tone="bad">Out of stock</StatusBadge>
+              ),
           },
         ]}
       />
+      {shown.length < found.length && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-quiet">
+            These are the first {shown.length} of {found.length} medicines by name.
+          </p>
+          <Button className="print:hidden" onClick={() => setShowsAll(true)}>
+            Show all
+          </Button>
+        </div>
+      )}
     </Page>
   );
 }
 
-function StockCell({ row }: { row: MedicineStock }) {
-  const isLow = row.isActive && row.inStock <= row.reorderLevel;
-  if (row.inStock === 0) return <StatusBadge tone="bad">Out of stock</StatusBadge>;
+type Found = { medicine: ListedMedicine; batches: StockBatch[] };
+
+/** With all its batches when the medicine itself is found, else with those found by number. */
+function findMedicines(medicines: ListedMedicine[], text: string): Found[] {
+  return medicines.flatMap((medicine) => {
+    const { name, manufacturer, batches } = medicine;
+    if (`${name} ${manufacturer ?? ''}`.toLowerCase().includes(text)) {
+      return [{ medicine, batches }];
+    }
+    const some = batches.filter(({ batchNo }) => batchNo.toLowerCase().includes(text));
+    return some.length > 0 ? [{ medicine, batches: some }] : [];
+  });
+}
+
+function toRows({ medicine, batches }: Found): Row[] {
+  if (batches.length === 0) return [{ medicine, batch: null, isFirst: true }];
+  return batches.map((batch, i) => ({ medicine, batch, isFirst: i === 0 }));
+}
+
+function MedicineCell({ medicine, today }: { medicine: ListedMedicine; today: string }) {
+  const { name, manufacturer, unit, inStock, batches, isActive, reorderLevel } = medicine;
+  const sellable = batches.filter(({ expiry }) => expiry >= today).length;
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-x-2">
-      {isLow && <StatusBadge tone="warn">Running low</StatusBadge>}
-      {countUnits(row.inStock, row.unit)}
-    </span>
+    <>
+      <span className="flex flex-wrap items-center gap-x-2">
+        {name}
+        {!isActive && <StatusBadge tone="quiet">No longer sold</StatusBadge>}
+        {isActive && inStock > 0 && inStock <= reorderLevel && (
+          <StatusBadge tone="warn">Running low</StatusBadge>
+        )}
+        {inStock === 0 && batches.length > 0 && (
+          <StatusBadge tone="bad">Out of stock</StatusBadge>
+        )}
+      </span>
+      <div className="text-small font-normal text-quiet">{manufacturer}</div>
+      {batches.length > 1 && inStock > 0 && (
+        <div className="text-small font-normal text-quiet tabular-nums">
+          {countUnits(inStock, unit)} in {sellable} {sellable === 1 ? 'batch' : 'batches'}
+          {sellable < batches.length && ', without expired stock'}
+        </div>
+      )}
+    </>
   );
 }

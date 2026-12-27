@@ -6,7 +6,12 @@ import type { Db } from '@/db/client';
 import { auditLog, bills, medicineBatches, medicines, stockMovements } from '@/db/schema';
 import { computeBill } from '@/domain/billing';
 import { istDate } from '@/domain/dates';
-import { ConflictError, ForbiddenError, ValidationError } from '@/domain/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '@/domain/errors';
 import {
   countUnits,
   formatExpiry,
@@ -18,6 +23,7 @@ import {
 } from '@/domain/stock';
 import { cancelBill, getBill } from '@/services/bills';
 import {
+  addMedicineWithStock,
   adjustStock,
   type Delivery,
   type DeliveryRow,
@@ -36,6 +42,7 @@ import {
   searchMedicines,
   type SaleInput,
   sellMedicines,
+  setBatchMfgDate,
 } from '@/services/stock';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
@@ -696,10 +703,7 @@ test('low stock is at or below the reorder level, without expired stock', async 
   expect(low.has(above) || low.has(notSold)).toBe(false);
 
   const all = await listMedicines(db, pharm);
-  expect(all.find(({ id }) => id === notSold)).toMatchObject({
-    inStock: 1,
-    nextExpiry: '2099-12-31',
-  });
+  expect(all.find(({ id }) => id === notSold)).toMatchObject({ inStock: 1 });
 });
 
 test('stock expiring within 90 days is listed, and so is expired stock', async () => {
@@ -759,7 +763,142 @@ test('the H1 register lists H1 sales in the chosen days', async () => {
   expect(await h1Register(db, pharm, yesterday)).toEqual([]);
 });
 
+describe('a medicine with its first stock', () => {
+  type Input = Parameters<typeof addMedicineWithStock>[2];
+  const firstBatch: Input['row'] = tenPacksOf15(0);
+  const add = (input: Partial<Input> & { name: string }) => {
+    const { name, ...rest } = input;
+    return addMedicineWithStock(db, pharm, {
+      requestId: randomUUID(),
+      medicine: { ...NEW_MEDICINE, name },
+      row: firstBatch,
+      ...rest,
+    });
+  };
+
+  test('is added in one go, and once for a form sent several times', async () => {
+    const input = {
+      ...{ requestId: randomUUID(), name: 'Firstol 10', supplier: ' Acme ' },
+      row: { ...firstBatch, batchNo: ' b1 ', mfgDate: '2026-01-01' },
+    };
+    const results = await Promise.all([add(input), add(input), add(input)]);
+    const { medicineId } = results[0]!;
+    expect(results).toEqual(Array(3).fill({ medicineId }));
+    expect(await db.$count(medicines, eq(medicines.name, 'Firstol 10'))).toBe(1);
+    const { medicine, batches } = await getMedicine(db, pharm, medicineId);
+    expect(medicine).toMatchObject({ name: 'Firstol 10', unit: 'tablet' });
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toMatchObject({
+      ...{ batchNo: 'B1', mfgDate: '2026-01-01', expiry: '2099-02-28' },
+      ...{ packSize: 15, packMrpPaise: 9_000, qtyOnHand: 150, supplier: 'Acme' },
+    });
+  });
+
+  test.each([
+    ['name', { name: ' ' }],
+    ['mfgDate', { row: { ...firstBatch, mfgDate: '2098-01-01' } }],
+    ['expiry', { row: { ...firstBatch, expiry: '2020-01-31' } }],
+    ['packMrp', { row: { ...firstBatch, packMrpPaise: 0 } }],
+  ])('with a wrong %s leaves nothing behind and names that box', async (field, wrong) => {
+    const entries = await db.$count(auditLog);
+    await expect(add({ name: 'Leftoverol 5', ...wrong })).rejects.toMatchObject({
+      name: 'ValidationError',
+      field,
+    });
+    expect(await db.$count(medicines, eq(medicines.name, 'Leftoverol 5'))).toBe(0);
+    expect(await db.$count(auditLog)).toBe(entries);
+  });
+
+  test('is refused for a medicine that is on the list, whose stock stays', async () => {
+    const { id, name } = await makeMedicine(db, { manufacturer: null });
+    await expect(add({ name: name.toUpperCase() })).rejects.toMatchObject({
+      field: 'name',
+      message: 'This medicine is already on the list.',
+    });
+    expect(await stockOf(id)).toBe(0);
+  });
+});
+
+describe('the manufacturing date of a batch in stock', () => {
+  const setMfgDate = (batchId: number, mfgDate: string) =>
+    setBatchMfgDate(db, pharm, { batchId, mfgDate });
+
+  test('can be added and corrected, and each change is in the audit log once', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const old = { medicineId, createdBy: owner.id, mfgDate: null };
+    const { id: batchId } = await makeBatch(db, old);
+    await setMfgDate(batchId, '2025-02-01');
+    await setMfgDate(batchId, '2025-02-01');
+    await setMfgDate(batchId, '2025-03-01');
+    const { batches } = await getMedicine(db, pharm, medicineId);
+    expect(batches).toMatchObject([{ mfgDate: '2025-03-01', qtyOnHand: 100 }]);
+
+    const entries = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.action, 'batch.update'), eq(auditLog.entityId, batchId)))
+      .orderBy(asc(auditLog.id));
+    const entry = { userId: pharm.id, entity: 'batch' };
+    expect(entries).toMatchObject([
+      {
+        ...entry,
+        detail: { from: { mfgDate: null }, to: { mfgDate: '2025-02-01' } },
+      },
+      {
+        ...entry,
+        detail: { from: { mfgDate: '2025-02-01' }, to: { mfgDate: '2025-03-01' } },
+      },
+    ]);
+  });
+
+  test('is never in the future or after the expiry', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const batch = { medicineId, createdBy: owner.id, mfgDate: '2025-01-01' };
+    const { id: expired } = await makeBatch(db, { ...batch, expiry: '2025-06-30' });
+    const { id: good } = await makeBatch(db, batch);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T00:01:00+05:30') });
+    await expect(setMfgDate(good, '2027-02-01')).rejects.toMatchObject({
+      ...{ name: 'ValidationError', field: 'mfgDate' },
+      message: 'The manufacturing date is in the future.',
+    });
+    await expect(setMfgDate(expired, '2025-07-01')).rejects.toMatchObject({
+      ...{ name: 'ValidationError', field: 'mfgDate' },
+      message: 'The manufacturing date is after the expiry.',
+    });
+    const { batches } = await getMedicine(db, pharm, medicineId);
+    expect(batches.map(({ mfgDate }) => mfgDate)).toEqual(['2025-01-01', '2025-01-01']);
+    await setMfgDate(good, '2027-01-01');
+    await expect(setMfgDate(2_147_483_647, '2025-01-01')).rejects.toThrow(NotFoundError);
+  });
+});
+
 describe('the medicine list', () => {
+  test('has each medicine once, by name, with its batches in stock, the next to sell first', async () => {
+    const createdBy = owner.id;
+    const later = await makeMedicine(db, { name: 'Zzlist b' });
+    const first = await makeMedicine(db, { name: 'ZZLIST A' });
+    const batch = { medicineId: first.id, createdBy };
+    await makeBatch(db, { ...batch, batchNo: 'NEW', expiry: '2098-01-31' });
+    await makeBatch(db, { ...batch, batchNo: 'GONE', qtyOnHand: 0 });
+    await makeBatch(db, { ...batch, batchNo: 'TODAY', expiry: istDate(), qtyOnHand: 5 });
+    await makeBatch(db, { ...batch, batchNo: 'EXPIRED', expiry: inDays(-1) });
+
+    const listed = (await listMedicines(db, pharm)).filter(({ name }) =>
+      name.toLowerCase().startsWith('zzlist')
+    );
+    expect(listed.map(({ id }) => id)).toEqual([first.id, later.id]);
+    expect(listed[0]!.batches.map(({ batchNo }) => batchNo)).toEqual([
+      ...['EXPIRED', 'TODAY', 'NEW'],
+    ]);
+    expect(listed[0]!.batches[2]).toEqual({
+      ...{ id: expect.any(Number), batchNo: 'NEW', mfgDate: '2024-01-01' },
+      ...{ expiry: '2098-01-31', packSize: 10, packMrpPaise: 10_000, qtyOnHand: 100 },
+    });
+    // Without what has expired, which cannot be sold.
+    expect(listed[0]!.inStock).toBe(105);
+    expect(listed[1]).toMatchObject({ inStock: 0, batches: [] });
+  });
+
   test('a medicine is added once and can be changed', async () => {
     const input = { ...NEW_MEDICINE, name: ' Ibuprofen 400 ', manufacturer: 'Acme' };
     const { medicineId } = await saveMedicine(db, pharm, input);
@@ -843,6 +982,13 @@ test('other desks cannot sell or touch the stock', async () => {
     () => listMedicines(db, front),
     () => lowStock(db, front),
     () => receiveStock(db, front, { requestId: randomUUID(), rows: [tenPacksOf15(1)] }),
+    () =>
+      addMedicineWithStock(db, front, {
+        requestId: randomUUID(),
+        medicine: { ...NEW_MEDICINE, name: 'X' },
+        row: tenPacksOf15(1),
+      }),
+    () => setBatchMfgDate(db, front, { batchId: 1, mfgDate: '2025-01-01' }),
     () => searchDeliveryMedicines(db, front, 'para'),
     () => getDeliveryMedicine(db, front, 1),
     () => listSuppliers(db, front),
