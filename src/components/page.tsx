@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { BillType } from '@/services/bills/insert';
+import { FocusOnArrival } from './focus-on-arrival';
 import { Icon } from './icon';
 import { MenuPlace } from './menu-place';
 
@@ -55,6 +56,7 @@ export function Page({
 }: Props) {
   return (
     <main id="content" tabIndex={-1} className="shell-content shell-page outline-none">
+      <FocusOnArrival />
       {menu && <MenuPlace section={menu} />}
       <div
         data-shell="title"

@@ -23,7 +23,7 @@ One entry is marked: the section of the screen. A bill, its paper and its receip
 | My collection    |                    | `/reports/day-end` | `/reports/day-end` | `/reports/day-end` |
 | Settings         | `/settings/clinic` |                    |                    |                    |
 
-The header row has the screen's title at the left, and at the right "Find a patient", "Register" and the main button of the role: "New visit" (owner and front desk), "New sale" (pharmacy) or "New lab bill" (lab). It is blue, and white where the screen has a blue button of its own. Below 1024 px the search is a button; on a phone "Register" is an icon. A screen's own buttons stand below the header.
+The header row has the screen's title at the left, and at the right "Find a patient", "Register" and the main button of the role: "New visit" (owner and front desk), "New sale" (pharmacy) or "New lab bill" (lab). It is blue, and white where the screen has a blue button of its own; Alt+N presses it. Below 1024 px the search is a button; on a phone "Register" is an icon. A screen's own buttons stand below the header.
 
 On a phone the header row has the clinic's name in place of the title. The title, with its back arrow, status and second line, has a row of its own below, on every screen.
 
