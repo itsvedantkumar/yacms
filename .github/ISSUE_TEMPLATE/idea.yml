@@ -1,0 +1,23 @@
+name: An idea
+description: Something the app should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would it let a clinic do
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who needs it, and how often
+  - type: checkboxes
+    id: fits
+    attributes:
+      label: Before you send it
+      options:
+        - label: It would help more than one clinic.
+          required: true
+        - label: There are no real patient details in it.
+          required: true
