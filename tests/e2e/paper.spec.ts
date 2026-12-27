@@ -132,7 +132,7 @@ test('an OPD bill leaves the size of the paper to the printer', async ({
   }
 });
 
-test('a shared bill of a stay is as wide on the screen as its paper', async ({
+test('a shared bill of a stay is as wide as its paper, and large enough on a phone', async ({
   page,
   openAs,
   seeded,
@@ -145,7 +145,9 @@ test('a shared bill of a stay is as wide on the screen as its paper', async ({
   await patient.goto(url);
   const sheet = patient.getByRole('article');
   await expect(sheet).toContainText('Refund due');
+  await patient.setViewportSize({ width: 393, height: 852 });
   await expectNoSidewaysScroll(patient);
+  await expect(sheet.getByText('Paid by UPI')).toHaveCSS('font-size', '14px');
   await patient.setViewportSize({ width: 1280, height: 800 });
   const { width } = (await sheet.boundingBox())!;
   expect(Math.abs(width / MM - QUARTER.width)).toBeLessThan(0.5);
