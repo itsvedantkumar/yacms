@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { ROUTES } from '../../src/app/(app)/nav';
 import { type Frame, frame } from './checks';
-import { expect, main, openMenu, test } from './fixtures';
+import { expect, main, openMenu, signIn, test } from './fixtures';
 import { openPath, openScreen, type Screen, SCREENS } from './screens';
 
 const SIZES = {
@@ -167,6 +167,65 @@ test('the first link skips the menu', async ({ openAs }) => {
   await expect(skip).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect(main(page)).toBeFocused();
+});
+
+test('Alt+N is the main button of the header, and asks like it', async ({ openAs }) => {
+  const page = await openAs('front_desk');
+  await openPath(page, '/');
+  await page.keyboard.press('Alt+n');
+  await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toBeVisible();
+  const patient = page.getByRole('combobox', { name: 'Patient' });
+  await expect(patient).toBeFocused();
+
+  await patient.pressSequentially('Kiran');
+  await page.keyboard.press('Alt+n');
+  const question = page.getByRole('dialog', { name: 'Start again?' });
+  await expect(question).toBeVisible();
+  // Not behind an open dialog.
+  await page.keyboard.press('Alt+n');
+  await expect(question).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(patient).toHaveValue('Kiran');
+});
+
+test('a dialog with something half done is not left by Alt+N', async ({ openAs }) => {
+  const page = await openAs('front_desk');
+  await openPath(page, '/opd/new');
+  await page.getByRole('button', { name: 'Register new patient' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Register new patient' });
+  const name = dialog.getByLabel('Name', { exact: true });
+  await name.fill('Kiran');
+  await page.keyboard.press('Alt+n');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(name).toHaveValue('Kiran');
+});
+
+for (const [role, title] of [
+  ['pharmacy', 'New sale'],
+  ['lab', 'New lab bill'],
+] as const) {
+  test(`Alt+N opens "${title}" for the ${role}`, async ({ openAs }) => {
+    const page = await openAs(role);
+    await openPath(page, '/');
+    await page.keyboard.press('Alt+n');
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  });
+}
+
+test('a new screen has the focus at the start of its content', async ({
+  page,
+  openAs,
+  seeded,
+}) => {
+  await signIn(page, 'front_desk');
+  await expect(main(page)).toBeFocused();
+
+  const other = await openAs('front_desk');
+  await openPath(other, `/bills/${seeded.paid}`);
+  await main(other).getByRole('link', { name: 'Print', exact: true }).click();
+  await expect(other).toHaveURL(/\/print$/);
+  await expect(main(other)).toBeFocused();
 });
 
 test.describe('on a phone', () => {

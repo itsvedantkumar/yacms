@@ -44,6 +44,8 @@ Who owns what, and how each part fails:
 - Before saving a new patient with a phone number already on file, the form lists those patients ("Already registered? Pick one") with a "No, register as new" button.
 - Changing the details of a patient changes them on every bill and receipt printed from then on, so each change is in the audit log.
 - "New visit", "New sale", "New lab bill" and "Register" in the header always open an empty form, also from that same form with someone in it. When something was typed there, they ask first (`Start again? What you typed is lost.`). A form that takes a patient or a medicine from the address starts again when the address changes.
+- Alt+N (Option+N on a Mac) presses the main button of the header from any screen, and does nothing while a dialog is open. The button's tooltip says so.
+- A screen that opens has the focus in its first box, or else on its content, so that Tab goes on from there. After a full page load the first Tab is "Skip to content".
 - Search: 2 to 60 characters; digits only matches phone prefix or the numeric part of the ID; text starting with the prefix matches the ID exactly; anything else is a case-insensitive name contains-match (`%` and `_` escaped); 20 results, by name.
 
 **Doctors and OPD**

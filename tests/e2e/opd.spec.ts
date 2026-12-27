@@ -57,6 +57,7 @@ async function bookOnly(page: Page, name: string): Promise<string> {
   await page.getByLabel('Date').selectOption(QUIET_DAY);
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(booked(page)).toBeVisible();
+  await expect(main(page)).toBeFocused();
   return new URL(page.url()).searchParams.get('booked')!;
 }
 

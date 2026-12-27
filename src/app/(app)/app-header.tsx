@@ -55,6 +55,7 @@ export function HeaderTools({
         <StartButton
           href={primary.href}
           hasTyped={hasTyped}
+          hasShortcut
           icon="add"
           variant="primary"
           // Narrow and without the plus sign on a phone: the clinic's name needs the room.
@@ -86,14 +87,35 @@ function useHasTyped(): RefObject<boolean> {
 type StartButtonProps = Omit<ComponentProps<typeof LinkButton>, 'href'> & {
   href: string;
   hasTyped: RefObject<boolean>;
+  /** Alt+N presses it, from anywhere on the screen. */
+  hasShortcut?: boolean;
 };
+
+/** Alt+N presses the link that gets this ref, but not from behind an open dialog. */
+function useShortcut(isOn: boolean): RefObject<HTMLAnchorElement | null> {
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!isOn) return;
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      const { code, altKey, ctrlKey, metaKey, shiftKey, repeat } = event;
+      // The place of the key: on a Mac, Alt makes another letter of it.
+      if (code !== 'KeyN' || !altKey || ctrlKey || metaKey || shiftKey) return;
+      event.preventDefault();
+      if (!repeat && !document.querySelector('dialog:modal')) link.current!.click();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOn]);
+  return link;
+}
 
 /**
  * Opens an empty form for the next person, also from that same form with someone in it.
  * What was typed there is given up only after a question.
  */
-function StartButton({ href, hasTyped, ...look }: StartButtonProps) {
+function StartButton({ href, hasTyped, hasShortcut = false, ...look }: StartButtonProps) {
   const router = useRouter();
+  const link = useShortcut(hasShortcut);
   const isHere = usePathname() === href;
   const isPlain = useSearchParams().size === 0;
   const [isAsking, setIsAsking] = useState(false);
@@ -102,6 +124,9 @@ function StartButton({ href, hasTyped, ...look }: StartButtonProps) {
   return (
     <>
       <LinkButton
+        ref={link}
+        title={hasShortcut ? 'Alt+N' : undefined}
+        aria-keyshortcuts={hasShortcut ? 'Alt+N' : undefined}
         href={address}
         onNavigate={(event) => {
           if (!isHere || !hasTyped.current) return;
