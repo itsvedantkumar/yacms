@@ -25,9 +25,12 @@ export function AppMenu(props: Props) {
   const isHydrated = useIsHydrated();
   const pathSection = sectionOf(usePathname());
   const section = useMenuPlace() ?? pathSection;
-  const current = [...props.items.map(({ href }) => href), PASSWORD].find(
-    (href) => sectionOf(href) === section
-  );
+  const current =
+    [...props.items.map(({ href }) => href), PASSWORD].find(
+      (href) => sectionOf(href) === section
+    ) ??
+    // A doctor has no IPD entry: there the summaries of a stay belong to Home.
+    (section === 'ipd' ? '/' : undefined);
 
   function open() {
     drawer.current!.showModal();

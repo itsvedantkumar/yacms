@@ -23,7 +23,7 @@ npx playwright install chromium webkit
 npm run build && npm run test:e2e
 ```
 
-The browser tests start three servers: a seeded clinic (`chromium` and `webkit` projects), a clinic nobody has set up (`setup`) and a public demo (`demo`). The last two always use throwaway databases of their own. So does the first when `DATABASE_URL` is unset.
+The browser tests start four servers: a seeded clinic (`chromium` and `webkit` projects), a clinic nobody has set up (`setup`), a public demo (`demo`) and a clinic where only the owner bills (`locked` and `locked-phone`). The last three always use throwaway databases of their own. So does the first when `DATABASE_URL` is unset.
 
 To run the tests on a real Postgres (the only way to check what happens when two people save at once), set `TEST_DATABASE_URL` and run `npm test`. `.github/workflows/ci.yml` runs all of this on every pull request wherever GitHub Actions is on. In the template's own repository it is switched off for now, so pull requests there are checked by hand and by the release build.
 
@@ -37,28 +37,30 @@ A database on another computer is always reached encrypted, with its certificate
 
 ## Environment variables
 
-| Variable                                                                | Required?                    | What it is for                                                                                                                     |
-| ----------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                          | In production                | The Postgres database. A production build on Vercel fails without it                                                               |
-| `DATABASE_URL_UNPOOLED`                                                 | No                           | Direct connection for migrations, if your provider has one                                                                         |
-| `SETUP_CODE`                                                            | Until the first owner exists | At least 8 characters and not easy to guess. The setup page asks for it                                                            |
-| `APP_URL`                                                               | Not on Vercel                | For your own domain. Used in receipt links. An address on the internet must have https: nobody can sign in there without it        |
-| `HEALTH_KEY`                                                            | No                           | Lets `/api/health` also check the database                                                                                         |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                    | No                           | Keeps pages left open during an update working. On Vercel the build derives it from the database address                           |
-| `DEMO_BANNER`                                                           | Demo only                    | `1` shows the demo warning and allows demo data                                                                                    |
-| `DEMO_PUBLIC`                                                           | No                           | `1` is for a public showcase only: one-click sign-in, a front page, and every build erases the data. Never for a real clinic       |
-| `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY`, `DEMO_PW_LAB` | Demo only                    | Passwords of the demo logins, at least 10 characters                                                                               |
-| `PGLITE_DIR`                                                            | No                           | Folder of the built-in database when `DATABASE_URL` is unset                                                                       |
-| `NEW_USER_PASSWORD`                                                     | For `npm run user:create`    | Password of the login that command makes                                                                                           |
-| `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`             | Set by Vercel                | Tell the app its address and whether this is production or a preview                                                               |
-| `NODE_ENV`                                                              | Set by Next.js               | Development or production behaviour                                                                                                |
-| `TEST_DATABASE_URL`                                                     | No                           | Runs `npm test` on a real Postgres                                                                                                 |
-| `LIVE_BASE_URL`                                                         | No                           | Runs the browser tests against a deployed site. Use `npx playwright test live-smoke`; it makes a bill, so never on a clinic in use |
-| `E2E_USER_<ROLE>`, `E2E_PW_<ROLE>`                                      | With `LIVE_BASE_URL`         | Logins for that smoke test                                                                                                         |
-| `SHOTS`                                                                 | No                           | `1` takes pictures of every screen                                                                                                 |
-| `CI`                                                                    | Set by CI                    | Changes how Playwright reports, and refuses `test.only`                                                                            |
+| Variable                                                                                  | Required?                    | What it is for                                                                                                                     |
+| ----------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                                            | In production                | The Postgres database. A production build on Vercel fails without it                                                               |
+| `DATABASE_URL_UNPOOLED`                                                                   | No                           | Direct connection for migrations, if your provider has one                                                                         |
+| `SETUP_CODE`                                                                              | Until the first owner exists | At least 8 characters and not easy to guess. The setup page asks for it                                                            |
+| `APP_URL`                                                                                 | Not on Vercel                | For your own domain. Used in receipt links. An address on the internet must have https: nobody can sign in there without it        |
+| `HEALTH_KEY`                                                                              | No                           | Lets `/api/health` also check the database                                                                                         |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                                      | No                           | Keeps pages left open during an update working. On Vercel the build derives it from the database address                           |
+| `DEMO_BANNER`                                                                             | Demo only                    | `1` shows the demo warning and allows demo data                                                                                    |
+| `DEMO_PUBLIC`                                                                             | No                           | `1` is for a public showcase only: one-click sign-in, a front page, and every build erases the data. Never for a real clinic       |
+| `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY`, `DEMO_PW_LAB`, `DEMO_PW_DOCTOR` | Demo only                    | Passwords of the demo logins, at least 10 characters                                                                               |
+| `PGLITE_DIR`                                                                              | No                           | Folder of the built-in database when `DATABASE_URL` is unset                                                                       |
+| `NEW_USER_PASSWORD`                                                                       | For `npm run user:create`    | Password of the login that command makes                                                                                           |
+| `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`                               | Set by Vercel                | Tell the app its address and whether this is production or a preview                                                               |
+| `NODE_ENV`                                                                                | Set by Next.js               | Development or production behaviour                                                                                                |
+| `TEST_DATABASE_URL`                                                                       | No                           | Runs `npm test` on a real Postgres                                                                                                 |
+| `LIVE_BASE_URL`                                                                           | No                           | Runs the browser tests against a deployed site. Use `npx playwright test live-smoke`; it makes a bill, so never on a clinic in use |
+| `E2E_USER_<ROLE>`, `E2E_PW_<ROLE>`                                                        | With `LIVE_BASE_URL`         | Logins for that smoke test                                                                                                         |
+| `E2E_PORT`                                                                                | No                           | First of the four ports of the browser tests, 3210 when unset                                                                      |
+| `E2E_STAFF_BILLING`                                                                       | Set by the browser tests     | `off` seeds a clinic where only the owner bills                                                                                    |
+| `SHOTS`                                                                                   | No                           | `1` takes pictures of every screen                                                                                                 |
+| `CI`                                                                                      | Set by CI                    | Changes how Playwright reports, and refuses `test.only`                                                                            |
 
-The demo logins are `owner`, `frontdesk`, `pharmacy` and `lab`. Demo data needs `DEMO_BANNER=1` and all four passwords, and fills only a database with no patients or staff, except in a public demo.
+The demo logins are `owner`, `frontdesk`, `pharmacy`, `lab` and `doctor`. Demo data needs `DEMO_BANNER=1` and all five passwords, and fills only a database with no patients or staff, except in a public demo.
 
 ## Make it your own
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
+import { can } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
@@ -30,6 +31,7 @@ export default async function OpdPage({ searchParams }: Props) {
   const actor = await requirePermission('appointment.manage');
   const params = await searchParams;
   const db = await getDb();
+  const mayBill = can(actor, 'bill.create.opd');
   const today = istDate();
   const date =
     dayParam(params.date, '') ||
@@ -55,9 +57,11 @@ export default async function OpdPage({ searchParams }: Props) {
           {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
         </DateFilter>
       </div>
-      <LinkButton href="/opd/bill/new" className="max-md:w-full">
-        Bill without a visit
-      </LinkButton>
+      {mayBill && (
+        <LinkButton href="/opd/bill/new" className="max-md:w-full">
+          Bill without a visit
+        </LinkButton>
+      )}
     </div>
   );
   if (!doctor) {
@@ -73,9 +77,8 @@ export default async function OpdPage({ searchParams }: Props) {
     );
   }
   const visit = findVisit(doctor, params.visit);
-  const services = visit
-    ? await listServices(db, actor, 'opd', { activeOnly: true })
-    : [];
+  const services =
+    visit && mayBill ? await listServices(db, actor, 'opd', { activeOnly: true }) : [];
   const bill = visit?.bill ? await getBill(db, actor, visit.bill.id) : null;
   return (
     <Page {...page}>
@@ -87,6 +90,7 @@ export default async function OpdPage({ searchParams }: Props) {
           visit && (
             <VisitPane
               key={visit.id}
+              actor={actor}
               visit={visit}
               bill={bill}
               services={services}

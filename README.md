@@ -37,9 +37,15 @@ Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD),
 
 <a href="docs/images/opd-visit.png"><img src="docs/images/opd-visit.png" alt="Booking a visit: the patient, the doctor and the sitting at the left, the token and the fee to collect at the right"></a>
 
+### Doctor
+
+The patients admitted under this doctor and nobody else's, and their discharge summaries. The front desk can prepare one; only a doctor signs it, and nothing prints before that.
+
+<a href="docs/images/doctor.png"><img src="docs/images/doctor.png" alt="A discharge summary that waits for the doctor's signature"></a>
+
 ### Pharmacy
 
-Stock by batch and expiry, sales by strip or tablet, low-stock and expiry alerts, Schedule H1 register.
+Stock by batch with manufacturing date, expiry and MRP, sales by strip or tablet, low-stock and expiry alerts, Schedule H1 register.
 
 <a href="docs/images/pharmacy.png"><img src="docs/images/pharmacy.png" alt="The pharmacy's alerts: medicines running low, and batches that have expired or expire soon"></a>
 
@@ -51,13 +57,13 @@ Bills, and which samples and reports are waiting.
 
 ### Owner
 
-The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every cancellation and refund.
+The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.
 
 <a href="docs/images/owner.png"><img src="docs/images/owner.png" alt="The owner's home screen: money collected today, pending payments, visits, and a chart of the last seven days"></a>
 
 ### What it leaves out
 
-Doctor notes and prescriptions, typed lab results, insurance, ABHA and offline use.
+Notes and prescriptions of OPD visits, typed lab results, insurance, ABHA and offline use.
 
 ## Put it online
 

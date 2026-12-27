@@ -19,8 +19,10 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { TakeHomeMedicine, Vitals } from '@/domain/summary';
+import type { Seller } from '@/services/bills/views';
 
-export const role = pgEnum('role', ['owner', 'front_desk', 'pharmacy', 'lab']);
+export const role = pgEnum('role', ['owner', 'front_desk', 'pharmacy', 'lab', 'doctor']);
 export const sex = pgEnum('sex', ['male', 'female', 'other']);
 export const billType = pgEnum('bill_type', ['opd', 'ipd', 'pharmacy', 'lab']);
 export const billStatus = pgEnum('bill_status', ['issued', 'cancelled']);
@@ -86,6 +88,16 @@ export const clinicSettings = pgTable(
     uhidPrefix: text('uhid_prefix').notNull(),
     receiptFooter: text('receipt_footer').notNull(),
     ipdMedicinesExempt: boolean('ipd_medicines_exempt').notNull().default(true),
+    /** Off: only the owner makes bills and takes payments in OPD, pharmacy and lab. */
+    staffBilling: boolean('staff_billing').notNull().default(true),
+    reviewUrl: text('review_url'),
+    /** These two are null while the built-in text is used. */
+    welcomeMessage: text('welcome_message'),
+    reviewMessage: text('review_message'),
+    /** What a new discharge summary starts with. */
+    summaryDiagnosisText: text('summary_diagnosis_text'),
+    summaryTreatmentText: text('summary_treatment_text'),
+    summaryFollowUpText: text('summary_follow_up_text'),
     updatedAt: timestamptz('updated_at')
       .notNull()
       .defaultNow()
@@ -100,6 +112,13 @@ export const users = pgTable('users', {
   username: text('username').notNull().unique(),
   fullName: text('full_name').notNull(),
   role: role('role').notNull(),
+  /**
+   * Whom this login signs for, sometimes also for an owner. Removing its access empties it,
+   * so a doctor whose access was given back has none until the owner chooses one.
+   */
+  doctorId: integer('doctor_id')
+    .unique()
+    .references(() => doctors.id),
   passwordHash: text('password_hash').notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   isActive: isActive(),
@@ -223,6 +242,7 @@ export const patients = pgTable(
     phone: text('phone'),
     address: text('address'),
     guardianName: text('guardian_name'),
+    welcomedAt: timestamptz('welcomed_at'),
     createdBy: createdBy(),
     createdAt: createdAt(),
     updatedAt: timestamptz('updated_at')
@@ -254,6 +274,7 @@ export const appointments = pgTable(
     visitType: visitType('visit_type').notNull(),
     status: appointmentStatus('status').notNull(),
     billId: integer('bill_id').references((): AnyPgColumn => bills.id),
+    reviewAskedAt: timestamptz('review_asked_at'),
     createdBy: createdBy(),
     createdAt: createdAt(),
     cancelledBy: integer('cancelled_by').references(() => users.id),
@@ -316,6 +337,8 @@ export const medicineBatches = pgTable(
       .notNull()
       .references(() => medicines.id),
     batchNo: text('batch_no').notNull(),
+    /** First day of the printed month; null when nobody has typed it. */
+    mfgDate: date('mfg_date'),
     /** Last day of the printed expiry month. */
     expiry: date('expiry').notNull(),
     packSize: integer('pack_size').notNull(),
@@ -329,6 +352,10 @@ export const medicineBatches = pgTable(
   },
   (t) => [
     unique('medicine_batches_medicine_batch_unique').on(t.medicineId, t.batchNo),
+    rule(
+      'medicine_batches_mfg_date',
+      sql`${t.mfgDate} is null or ${t.mfgDate} <= ${t.expiry}`
+    ),
     rule('medicine_batches_pack_size', sql`${t.packSize} > 0`),
     rule('medicine_batches_pack_mrp_paise', sql`${t.packMrpPaise} > 0`),
     rule('medicine_batches_qty_on_hand', sql`${t.qtyOnHand} >= 0`),
@@ -407,6 +434,61 @@ export const admissionCharges = pgTable(
   (t) => [
     rule('admission_charges_qty', sql`${t.qty} > 0`),
     ...notNegative('admission_charges', { unit_price_paise: t.unitPricePaise }),
+  ]
+);
+
+/** The highest version is the one in use. A signed one is never changed again. */
+export const dischargeSummaries = pgTable(
+  'discharge_summaries',
+  {
+    id: id(),
+    admissionId: integer('admission_id')
+      .notNull()
+      .references(() => admissions.id),
+    version: integer('version').notNull(),
+    /** Goes up with every save, so that two people cannot undo each other's. */
+    revision: integer('revision').notNull().default(1),
+    dischargeDate: date('discharge_date'),
+    vitals: jsonb('vitals').$type<Vitals>().notNull(),
+    diagnosis: text('diagnosis').notNull(),
+    treatment: text('treatment').notNull(),
+    medicines: jsonb('medicines').$type<TakeHomeMedicine[]>().notNull(),
+    followUp: text('follow_up').notNull(),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    updatedBy: integer('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamptz('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    signedBy: integer('signed_by').references(() => users.id),
+    signedAt: timestamptz('signed_at'),
+    /** As they were when it was signed, whatever the list of doctors says later. */
+    signerName: text('signer_name'),
+    signerQualification: text('signer_qualification'),
+    signerRegistrationNo: text('signer_registration_no'),
+    /**
+     * What else the paper says that can change later, also as it was then. Null in a draft,
+     * and in a version signed before these columns were there.
+     */
+    patientName: text('patient_name'),
+    patientSex: sex('patient_sex'),
+    patientDob: date('patient_dob'),
+    /** The doctor of the stay, who need not be the signer. */
+    doctorName: text('doctor_name'),
+    doctorQualification: text('doctor_qualification'),
+    /** The clinic, for the head and the foot of the paper. */
+    seller: jsonb('seller').$type<Seller>(),
+  },
+  (t) => [
+    unique('discharge_summaries_admission_version_unique').on(t.admissionId, t.version),
+    rule('discharge_summaries_version', sql`${t.version} > 0`),
+    rule(
+      'discharge_summaries_signed',
+      sql`num_nulls(${t.signedAt}, ${t.signedBy}, ${t.signerName}) in (0, 3)`
+    ),
   ]
 );
 

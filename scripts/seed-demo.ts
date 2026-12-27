@@ -6,11 +6,24 @@ import { resetDemo, seedDemo } from './demo/seed';
 
 // Runs in every Vercel build, so anything but an unused demo clinic is left alone. Only the
 // public demo (`DEMO_PUBLIC=1`) is erased and made again, and that refuses a real clinic.
-const { DEMO_BANNER, DEMO_PW_OWNER, DEMO_PW_FRONTDESK, DEMO_PW_PHARMACY, DEMO_PW_LAB } =
-  process.env;
+const {
+  DEMO_BANNER,
+  DEMO_PW_OWNER,
+  DEMO_PW_FRONTDESK,
+  DEMO_PW_PHARMACY,
+  DEMO_PW_LAB,
+  DEMO_PW_DOCTOR,
+} = process.env;
 const isDemo = DEMO_BANNER === '1';
 
-if (isDemo && DEMO_PW_OWNER && DEMO_PW_FRONTDESK && DEMO_PW_PHARMACY && DEMO_PW_LAB) {
+if (
+  isDemo &&
+  DEMO_PW_OWNER &&
+  DEMO_PW_FRONTDESK &&
+  DEMO_PW_PHARMACY &&
+  DEMO_PW_LAB &&
+  DEMO_PW_DOCTOR
+) {
   const db = await getDb();
   try {
     const made = await (isPublicDemo() ? resetDemo : seedDemo)(db, {
@@ -18,6 +31,7 @@ if (isDemo && DEMO_PW_OWNER && DEMO_PW_FRONTDESK && DEMO_PW_PHARMACY && DEMO_PW_
       front_desk: DEMO_PW_FRONTDESK,
       pharmacy: DEMO_PW_PHARMACY,
       lab: DEMO_PW_LAB,
+      doctor: DEMO_PW_DOCTOR,
     });
     console.log(
       made
@@ -31,7 +45,7 @@ if (isDemo && DEMO_PW_OWNER && DEMO_PW_FRONTDESK && DEMO_PW_PHARMACY && DEMO_PW_
 } else if (isPublicDemo()) {
   // Going on would put a sign-in without passwords in front of whatever is in the database.
   throw new Error(
-    'seed-demo: DEMO_PUBLIC also needs DEMO_BANNER=1 and all four DEMO_PW_ passwords'
+    'seed-demo: DEMO_PUBLIC also needs DEMO_BANNER=1 and all five DEMO_PW_ passwords'
   );
 } else {
   const missing = isDemo ? 'a DEMO_PW_ password is missing' : 'DEMO_BANNER is not 1';

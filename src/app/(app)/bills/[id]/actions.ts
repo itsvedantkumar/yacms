@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
 import { idSchema, paymentModeSchema, reasonSchema } from '@/domain/form-schemas';
+import { whatsAppUrl } from '@/domain/messages';
 import { formatINR } from '@/domain/money';
 import { cancelBill, createShareLink, getBill } from '@/services/bills';
 
@@ -28,9 +29,7 @@ export const shareBill = authedAction(
     const { bill, patient, seller } = await getBill(db, actor, billId);
     const { url } = await createShareLink(db, actor, billId);
     const message = `${seller.name}: receipt ${bill.billNo} for ${formatINR(bill.totalPaise)}. View: ${url}`;
-    const whatsappUrl =
-      patient.phone &&
-      `https://wa.me/91${patient.phone}?text=${encodeURIComponent(message)}`;
+    const whatsappUrl = patient.phone && whatsAppUrl(patient.phone, message);
     return { data: { url, whatsappUrl } };
   }
 );

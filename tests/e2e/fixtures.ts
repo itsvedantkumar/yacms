@@ -109,6 +109,12 @@ export async function signIn(page: Page, role: Role): Promise<void> {
   });
 }
 
+/** In the window with a new login, or with a new password for one. */
+export function temporaryPassword(dialog: Locator): Promise<string> {
+  const step = dialog.getByRole('listitem').filter({ hasText: 'Temporary password' });
+  return step.locator('strong').innerText();
+}
+
 /** What the page itself shows, without the menu and the header around it. */
 export function main(page: Page): Locator {
   return page.getByRole('main');

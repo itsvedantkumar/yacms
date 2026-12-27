@@ -28,11 +28,12 @@ export default async function SharedReceiptPage({ params }: Props) {
       </CardPage>
     );
   }
+  const width = view.bill.type === 'ipd' ? 'max-w-sheet-quarter' : 'max-w-paper';
   return (
     <div className="min-h-dvh bg-page print:min-h-0">
       <DemoBanner />
       <main className="px-gutter py-5 print:p-0">
-        <div className="mx-auto mb-5 flex max-w-paper items-center gap-3 print:hidden">
+        <div className={`mx-auto mb-5 flex items-center gap-3 print:hidden ${width}`}>
           <BrandMark />
           <h1 className="min-w-0 flex-1 wrap-break-word">
             Receipt from {view.seller.name}

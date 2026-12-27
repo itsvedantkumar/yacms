@@ -1,11 +1,13 @@
 import { and, asc, eq, ilike, or, sql, type SQLWrapper } from 'drizzle-orm';
-import { type Actor, assertCan } from '@/auth/permissions';
+import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { clinicSettings, patients, patientUhidSeq } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { NotFoundError, ValidationError } from '@/domain/errors';
+import { fillMessage, whatsAppUrl } from '@/domain/messages';
 import { changedFields, logAudit } from './audit';
 import { lockPatient } from './bills/locks';
+import { getMessageSettings } from './settings';
 
 export type Patient = typeof patients.$inferSelect;
 
@@ -23,6 +25,7 @@ export type PatientDetails = {
 const MAX_AGE_YEARS = 120;
 const SEARCH_LIMIT = 20;
 const ALIKE_YEARS = 2;
+const NEW_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function createPatient(
   db: Db,
@@ -72,6 +75,48 @@ export async function updatePatient(
       .returning();
     await logAudit(tx, actor, 'patient.update', 'patient', patient.id, { fields });
     return row!;
+  });
+}
+
+/** Only in the first 7 days, or everyone registered before would be offered a welcome. */
+export function mayWelcome(
+  actor: Actor,
+  patient: Pick<Patient, 'phone' | 'welcomedAt' | 'createdAt'>
+): boolean {
+  return (
+    can(actor, 'patient.create') &&
+    patient.phone !== null &&
+    patient.welcomedAt === null &&
+    Date.now() - patient.createdAt.getTime() <= NEW_FOR_MS
+  );
+}
+
+/**
+ * The address that opens WhatsApp with the welcome message. Someone still has to send it
+ * there, so it can be asked for again; the patient keeps the time of the first.
+ */
+export async function markWelcomed(
+  db: Db,
+  actor: Actor,
+  patientId: number
+): Promise<{ whatsappUrl: string }> {
+  assertCan(actor, 'patient.create');
+  return db.transaction(async (tx) => {
+    const { id, name, uhid, phone, welcomedAt } = await lockPatient(tx, patientId);
+    if (!phone) throw new ValidationError('This patient has no phone number.');
+    const clinic = await getMessageSettings(tx);
+    if (!welcomedAt) {
+      await tx
+        .update(patients)
+        .set({ welcomedAt: new Date() })
+        .where(eq(patients.id, id));
+    }
+    await logAudit(tx, actor, 'patient.welcome', 'patient', id);
+    const text = fillMessage(clinic.welcomeMessage, {
+      ...{ clinic: clinic.clinicName, phone: clinic.phone },
+      ...{ name, patient_id: uhid },
+    });
+    return { whatsappUrl: whatsAppUrl(phone, text) };
   });
 }
 

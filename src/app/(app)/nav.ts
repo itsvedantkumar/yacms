@@ -25,6 +25,7 @@ export const ROUTES = {
   '/ipd/[id]': 'admission.manage',
   '/ipd/[id]/interim': 'admission.manage',
   '/ipd/[id]/discharge': 'bill.create.ipd',
+  '/ipd/[id]/summary': 'summary.read',
   '/dues': 'dues.read',
   '/statement/[patientId]': 'statement.read',
 
@@ -93,6 +94,8 @@ const PRIMARY: { href: Href; label: string }[] = [
   { href: '/opd/new', label: 'New visit' },
   { href: '/pharmacy/sale/new', label: 'New sale' },
   { href: '/lab/bill/new', label: 'New lab bill' },
+  // For the pharmacy where only the owner makes bills.
+  { href: '/pharmacy/stock-in', label: 'Add stock' },
 ];
 
 export function menuItems(actor: Actor): MenuItem[] {

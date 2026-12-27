@@ -10,18 +10,21 @@ function onResize(callback: () => void) {
   return () => window.removeEventListener('resize', callback);
 }
 
-/** What globals.css says right now, so that this page can never be out of date. */
-function useToken(name: string): string {
+/**
+ * What globals.css says right now, so that this page can never be out of date. Inside
+ * `within` a token may have another value than on the rest of the page.
+ */
+function useToken(name: string, within = ':root'): string {
   return useSyncExternalStore(
     onResize,
-    () => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+    () => getComputedStyle(document.querySelector(within)!).getPropertyValue(name).trim(),
     () => ''
   );
 }
 
 /** `--spacing-menu` as `232 px`. */
-export function TokenValue({ name }: { name: string }) {
-  return useToken(name).replace(/(\d)(px|mm)$/, '$1 $2');
+export function TokenValue({ name, within }: { name: string; within?: string }) {
+  return useToken(name, within).replace(/(\d)(px|mm)$/, '$1 $2');
 }
 
 type Props = {

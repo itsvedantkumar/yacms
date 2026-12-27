@@ -8,12 +8,13 @@ import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
-import { formatINR } from '@/domain/money';
-import { countUnits, formatExpiry } from '@/domain/stock';
+import { countUnits } from '@/domain/stock';
 import { getMedicine, type MedicineBatch } from '@/services/stock';
+import { ExpiryCell, MrpCell } from '../../batch-cells';
 import { PharmacyLinks } from '../../pharmacy-links';
-import { MedicineButton } from '../medicine-button';
 import { CorrectStockButton } from './correct-stock-button';
+import { EditMedicineButton } from './edit-medicine-button';
+import { MfgDateButton } from './mfg-date-button';
 
 export const metadata: Metadata = { title: 'Medicine' };
 
@@ -34,20 +35,12 @@ export default async function MedicinePage({ params }: Props) {
 
   const columns: Column<MedicineBatch>[] = [
     { header: 'Batch', cell: (batch) => batch.batchNo },
+    { header: 'Mfg.', cell: (batch) => <MfgDateButton batch={batch} /> },
     {
       header: 'Expiry',
-      cell: (batch) => (
-        <span className="flex flex-wrap items-center gap-x-2 tabular-nums max-md:justify-end">
-          {formatExpiry(batch.expiry)}
-          {isExpired(batch) && <StatusBadge tone="bad">Expired</StatusBadge>}
-        </span>
-      ),
+      cell: (batch) => <ExpiryCell expiry={batch.expiry} isExpired={isExpired(batch)} />,
     },
-    {
-      header: 'Pack',
-      cell: (batch) =>
-        `${formatINR(batch.packMrpPaise)} for ${countUnits(batch.packSize, unit)}`,
-    },
+    { header: 'MRP', isNumber: true, cell: (batch) => <MrpCell batch={batch} /> },
     {
       header: 'Received',
       cell: (batch) => (
@@ -85,9 +78,9 @@ export default async function MedicinePage({ params }: Props) {
       tabs={<PharmacyLinks actor={actor} />}
       actions={
         <>
-          <MedicineButton medicine={medicine} />
+          <EditMedicineButton medicine={medicine} />
           <LinkButton href={`/pharmacy/stock-in?medicine=${id}`} icon="add">
-            Add stock
+            Add stock of this medicine
           </LinkButton>
         </>
       }

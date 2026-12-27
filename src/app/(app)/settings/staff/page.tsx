@@ -5,9 +5,13 @@ import { formatDateTime, ROLE_LABELS } from '@/components/format';
 import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
+import { appUrl } from '@/domain/app-url';
+import { getClinicName } from '@/services/clinic-name';
+import { listDoctors } from '@/services/doctors';
 import { listUsers } from '@/services/users';
 import { SettingsTabs } from '../settings-tabs';
 import { AddStaffButton } from './add-staff-button';
+import { StaffBilling } from './staff-billing';
 import { StaffMember } from './staff-member';
 
 export const metadata: Metadata = { title: 'Staff logins' };
@@ -16,13 +20,25 @@ type User = Awaited<ReturnType<typeof listUsers>>[number];
 
 export default async function StaffPage() {
   const actor = await requirePermission('user.manage');
-  const users = await listUsers(await getDb(), actor);
+  const db = await getDb();
+  const users = await listUsers(db, actor);
+  const doctors = await listDoctors(db, actor);
+  const clinic = { name: await getClinicName(db), signInUrl: `${appUrl()}/login` };
+  const taken = new Set(users.map(({ doctorId }) => doctorId));
+  const freeDoctors = doctors.filter(({ id, isActive }) => isActive && !taken.has(id));
   const columns: Column<User>[] = [
     {
       header: 'Name',
       cell: (user) => (
         <>
-          {user.id === actor.id ? `${user.fullName} (you)` : <StaffMember user={user} />}
+          <StaffMember
+            user={user}
+            isSelf={user.id === actor.id}
+            doctors={doctors.filter(
+              (doctor) => doctor.id === user.doctorId || freeDoctors.includes(doctor)
+            )}
+            clinic={clinic}
+          />
           <Access user={user} />
         </>
       ),
@@ -30,11 +46,20 @@ export default async function StaffPage() {
     { header: 'Username', cell: ({ username }) => username },
     {
       header: 'Works as',
-      cell: ({ role }) => (
-        <span className="inline-block whitespace-nowrap first-letter:uppercase">
-          {ROLE_LABELS[role]}
-        </span>
-      ),
+      cell: ({ role, doctorId }) => {
+        const doctor = doctors.find(({ id }) => id === doctorId);
+        return (
+          <>
+            {role !== 'doctor' && (
+              <span className="inline-block whitespace-nowrap first-letter:uppercase">
+                {ROLE_LABELS[role]}
+              </span>
+            )}
+            {doctor && <span className="block">Doctor: {doctor.name}</span>}
+            {role === 'doctor' && !doctor && 'Doctor: not chosen'}
+          </>
+        );
+      },
     },
     {
       header: 'Last signed in',
@@ -46,13 +71,18 @@ export default async function StaffPage() {
     },
   ];
   return (
-    <Page title="Staff logins" tabs={<SettingsTabs />} actions={<AddStaffButton />}>
+    <Page
+      title="Staff logins"
+      tabs={<SettingsTabs />}
+      actions={<AddStaffButton doctors={freeDoctors} clinic={clinic} />}
+    >
+      <StaffBilling isOwnerOnly={actor.staffBilling === false} />
       <DataTable
         caption="Staff logins"
         columns={columns}
         rows={users}
         rowKey={({ id }) => id}
-        opensDialog={({ id }) => id !== actor.id}
+        opensDialog={() => true}
         // Whoever reads this list is on it.
         empty={null}
       />

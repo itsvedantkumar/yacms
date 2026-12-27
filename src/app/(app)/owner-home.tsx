@@ -15,10 +15,12 @@ import {
   collectionByDay,
 } from '@/services/home-numbers';
 import { dues, duesTotal } from '@/services/patient-history';
+import { listSummaryWork } from '@/services/summaries';
+import { admittedRow } from './doctor-home';
 import { DoctorsToday, type Home, SHORT, ShortList, visitsOf } from './home-parts';
 
 export const OwnerHome: Home = async ({ db, actor }) => {
-  const [collected, days, departments, due, oldest, doctors, admitted] =
+  const [collected, days, departments, due, oldest, doctors, admitted, { toSign }] =
     await Promise.all([
       collectedToday(db, actor),
       collectionByDay(db, actor, 7),
@@ -27,6 +29,8 @@ export const OwnerHome: Home = async ({ db, actor }) => {
       dues(db, actor, { limit: SHORT }),
       listOpd(db, actor, { date: istDate() }),
       admittedNow(db, actor),
+      // Nothing for an owner who is not one of the doctors.
+      listSummaryWork(db, actor),
     ]);
   const isNew = doctors.length === 0 && (await listDoctors(db, actor)).length === 0;
   const visits = visitsOf(doctors);
@@ -85,6 +89,9 @@ export const OwnerHome: Home = async ({ db, actor }) => {
         }
       >
         {isNew && <GettingStarted />}
+        {toSign.length > 0 && (
+          <ShortList title="Summaries to sign" rows={toSign.map(admittedRow)} />
+        )}
         <Collection days={days} />
         <Departments departments={departments} />
       </Split>

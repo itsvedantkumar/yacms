@@ -1,35 +1,76 @@
 'use server';
 
 import { refresh } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
-import { idSchema, reasonSchema, requestIdSchema } from '@/domain/form-schemas';
+import {
+  idSchema,
+  reasonSchema,
+  requestIdSchema,
+  textSchema,
+} from '@/domain/form-schemas';
 import { MEDICINE_UNITS } from '@/domain/stock';
-import { adjustStock, saveMedicine } from '@/services/stock';
+import {
+  addMedicineWithStock,
+  adjustStock,
+  saveMedicine,
+  setBatchMfgDate,
+} from '@/services/stock';
+import { batchShape, mfgDateSchema } from '../stock-in/batch-schema';
 
 const text = z.string().max(100, 'Use at most 100 characters.');
 
+const medicineShape = {
+  name: textSchema('Enter the name of the medicine.'),
+  manufacturer: text,
+  unit: z.enum(MEDICINE_UNITS, 'Choose what it is counted in.'),
+  reorderLevel: z
+    .string()
+    .trim()
+    .regex(/^\d{0,6}$/, 'Enter a number, or 0.')
+    .transform(Number),
+  gstRateBp: z.coerce.number(),
+  hsn: text,
+  scheduleH1: z.boolean(),
+  isActive: z.boolean(),
+};
+
 export const saveThisMedicine = authedAction(
   'stock.manage',
-  z.object({
-    medicineId: idSchema.optional(),
-    name: text,
-    manufacturer: text,
-    unit: z.enum(MEDICINE_UNITS, 'Choose what it is counted in.'),
-    reorderLevel: z
-      .string()
-      .trim()
-      .regex(/^\d{0,6}$/, 'Enter a number, or 0.')
-      .transform(Number),
-    gstRateBp: z.coerce.number(),
-    hsn: text,
-    scheduleH1: z.boolean(),
-    isActive: z.boolean(),
-  }),
+  z.object({ medicineId: idSchema.optional(), ...medicineShape }),
   async ({ db, actor, input }) => {
     const { medicineId } = await saveMedicine(db, actor, input);
     refresh();
     return { data: { medicineId } };
+  }
+);
+
+export const addNewMedicine = authedAction(
+  'stock.manage',
+  z.object({
+    requestId: requestIdSchema,
+    supplier: text,
+    ...medicineShape,
+    ...batchShape,
+  }),
+  async ({ db, actor, input }) => {
+    const { requestId, supplier, batchNo, mfgDate, expiry, ...rest } = input;
+    const { packs, packSize, packMrp: packMrpPaise, ...medicine } = rest;
+    const { medicineId } = await addMedicineWithStock(db, actor, {
+      ...{ requestId, medicine, supplier },
+      row: { batchNo, mfgDate, expiry, packs, packSize, packMrpPaise },
+    });
+    redirect(`/pharmacy/medicines/${medicineId}`);
+  }
+);
+
+export const saveMfgDate = authedAction(
+  'stock.manage',
+  z.object({ batchId: idSchema, mfgDate: mfgDateSchema }),
+  async ({ db, actor, input }) => {
+    await setBatchMfgDate(db, actor, input);
+    refresh();
   }
 );
 

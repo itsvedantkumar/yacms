@@ -93,7 +93,13 @@
   --spacing-row: 48px;
   --container-form: 720px;
   --container-auth: 400px;
+  /* Paper: A5, and the text of a quarter of A4 and of a whole one. */
   --container-paper: 148mm;
+  --container-paper-quarter: 93mm;
+  --container-paper-full: 190mm;
+  /* On the screen, those two with their margins. */
+  --container-sheet-quarter: 105mm;
+  --container-sheet-full: 210mm;
   --container-site: 1120px;
 }
 
@@ -139,6 +145,9 @@
 }
 @custom-variant focus-visible (&:focus-visible, &[data-force~='focus']);
 
+/* What is laid out in another way on the small sheet. */
+@custom-variant quarter ([data-paper='quarter'] &);
+
 @layer base {
   /* Fingers need 44 px, and an iPhone zooms in on a box with text under 16 px. */
   @media (pointer: coarse), (width < 64rem) {
@@ -146,6 +155,22 @@
       --spacing-control: 44px;
       --text-control: 16px;
       --spacing-gutter: 16px;
+    }
+  }
+
+  /* The small sheet has the parts of the others, all of them smaller, gaps included. Not on
+     a phone, where a patient reads the shared bill as large as any other. */
+  @media print, (width >= 48rem) {
+    [data-paper='quarter'] {
+      --spacing: 3px;
+      --text-paper-small: 9px;
+      --text-paper-small--line-height: 12px;
+      --text-paper-body: 10px;
+      --text-paper-body--line-height: 14px;
+      --text-paper-strong: 12px;
+      --text-paper-strong--line-height: 16px;
+      --text-paper-title: 14px;
+      --text-paper-title--line-height: 18px;
     }
   }
 
@@ -200,6 +225,25 @@
   ::placeholder {
     color: var(--color-quiet);
     opacity: 1;
+  }
+
+  /* An empty date looks like any other empty box. By itself Safari writes today into it, in
+     grey, as if it had been chosen. While someone is in the box the browser shows its own
+     way to type a date, and also what is half typed. */
+  input[type='date'][data-empty]:valid:not(:focus) {
+    position: relative;
+
+    &::-webkit-datetime-edit {
+      opacity: 0;
+    }
+    &::before {
+      position: absolute;
+      inset: 0 auto auto 12px;
+      line-height: calc(var(--spacing-control) - 2px);
+      color: var(--color-quiet);
+      content: 'Choose a date';
+      pointer-events: none;
+    }
   }
 
   :focus-visible,
@@ -520,6 +564,23 @@ body:has(main [data-button='primary']) [data-shell='header'] [data-button='prima
   }
 }
 
+/* For the page numbers of a paper. */
+@counter-style first-of {
+  system: cyclic;
+  symbols: 'Page 1 of ';
+  range: 2 infinite;
+  fallback: no-word;
+}
+@counter-style from-two {
+  system: extends decimal;
+  range: 2 infinite;
+  fallback: no-word;
+}
+@counter-style no-word {
+  system: cyclic;
+  symbols: '';
+}
+
 /* A form that marks a field already says what is wrong, next to that field. */
 form:has([aria-invalid='true']) [data-form-error] {
   display: none;
@@ -529,6 +590,48 @@ form:has([aria-invalid='true']) [data-form-error] {
   /* No paper size, so that A4 and A5 both work. */
   @page {
     margin: 10mm;
+  }
+  /* A4 cut in four before it goes into the printer. On the body: on the paper itself the
+     page would change in the middle of a page, and the first sheet stays empty. */
+  @page quarter {
+    size: 105mm 148.5mm;
+    margin: 6mm;
+  }
+  body:has([data-paper='quarter']) {
+    page: quarter;
+  }
+  @page full {
+    size: A4;
+    margin: 10mm;
+  }
+  body:has([data-paper='full']) {
+    page: full;
+  }
+
+  /* "Page 2 of 3" in the margin, where it moves nothing on the sheet. Safari leaves it out. */
+  @page quarter {
+    @bottom-right {
+      font: 9px / 12px var(--font-sans);
+      content: 'Page ' counter(page) ' of ' counter(pages);
+    }
+  }
+  @page full {
+    @bottom-right {
+      font: 12px / 16px var(--font-sans);
+      content: 'Page ' counter(page) ' of ' counter(pages);
+    }
+  }
+  /* Nothing on a paper of one sheet. No rule can ask for the number of sheets, but a way to
+     count can have no word for 1: below its range it writes the fallback. */
+  @page quarter:first {
+    @bottom-right {
+      content: counter(pages, first-of) counter(pages, from-two);
+    }
+  }
+  @page full:first {
+    @bottom-right {
+      content: counter(pages, first-of) counter(pages, from-two);
+    }
   }
 
   body {

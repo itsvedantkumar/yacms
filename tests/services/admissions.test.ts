@@ -229,7 +229,7 @@ describe('charges', () => {
     const logged = await db
       .select()
       .from(auditLog)
-      .where(eq(auditLog.entityId, chargeId));
+      .where(and(eq(auditLog.action, 'charge.remove'), eq(auditLog.entityId, chargeId)));
     expect(logged).toMatchObject([
       { action: 'charge.remove', detail: { admissionId, amountPaise: 450_000 } },
     ]);
@@ -390,7 +390,9 @@ describe('correcting a stay', () => {
     const logged = await db
       .select()
       .from(auditLog)
-      .where(and(eq(auditLog.entity, 'admission'), eq(auditLog.entityId, admissionId)));
+      .where(
+        and(eq(auditLog.action, 'admission.update'), eq(auditLog.entityId, admissionId))
+      );
     expect(logged).toMatchObject([
       { action: 'admission.update', userId: front.id, detail: { doctorId: other.id } },
     ]);

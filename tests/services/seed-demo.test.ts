@@ -1,12 +1,24 @@
-import { getTableColumns, getTableName, is, sql } from 'drizzle-orm';
+import {
+  eq,
+  getTableColumns,
+  getTableName,
+  is,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { expect, test } from 'vitest';
+import { loadActor } from '@/auth/session';
+import type { Db } from '@/db/client';
 import * as schema from '@/db/schema';
 import { financialYear, istDate } from '@/domain/dates';
 import { listOpd } from '@/services/appointments';
 import { createPatient } from '@/services/patients';
 import { dues } from '@/services/patient-history';
-import { expiringSoon, lowStock } from '@/services/stock';
+import { expiringSoon, listMedicines, lowStock } from '@/services/stock';
+import { getSummary, listSummaryWork } from '@/services/summaries';
+import { copyRows } from '../../scripts/demo/copy';
 import { seedDemo } from '../../scripts/demo/seed';
 import { createTestDb } from '../helpers/db';
 
@@ -15,8 +27,10 @@ const passwords = {
   front_desk: 'demo-password-2',
   pharmacy: 'demo-password-3',
   lab: 'demo-password-4',
+  doctor: 'demo-password-5',
 };
 const actor = { id: 1, role: 'owner', name: 'Test' } as const;
+const TABLES = Object.values(schema).filter((value) => is(value, PgTable));
 
 test.each([
   ['now', new Date()],
@@ -33,7 +47,7 @@ test.each([
     expect(await db.$count(schema.bills)).toBe(made!.bills);
 
     // Nothing is dated after the seed, except bookings. The settings were there before it.
-    for (const table of Object.values(schema).filter((value) => is(value, PgTable))) {
+    for (const table of TABLES) {
       if (table === schema.clinicSettings) continue;
       for (const column of Object.values(getTableColumns(table))) {
         if (column.getSQLType() !== 'timestamp with time zone') continue;
@@ -46,7 +60,7 @@ test.each([
       }
     }
 
-    // Numbers rise with time, from 1 in each financial year.
+    // Numbers rise with time, from 1 and on into the next financial year.
     const bills = await db.select().from(schema.bills).orderBy(schema.bills.id);
     const payments = await db.select().from(schema.payments).orderBy(schema.payments.id);
     const numbers = new Map<string, number>();
@@ -57,9 +71,9 @@ test.each([
     for (const { no, at } of inOrder) {
       const [series, fy, digits] = no.split('/');
       expect(fy).toBe(financialYear(istDate(at)));
-      const last = numbers.get(`${series} ${fy}`) ?? 0;
+      const last = numbers.get(series!) ?? 0;
       expect(Number(digits)).toBe(last + 1);
-      numbers.set(`${series} ${fy}`, last + 1);
+      numbers.set(series!, last + 1);
     }
     expect(bills.map(({ createdAt }) => createdAt)).toEqual(
       bills.map(({ createdAt }) => createdAt).sort((a, b) => a.getTime() - b.getTime())
@@ -84,6 +98,10 @@ test.each([
       )
       .groupBy(schema.medicineBatches.id);
     for (const { onHand, moves } of moved) expect(onHand).toBe(moves);
+    const { mfgDate } = schema.medicineBatches;
+    expect(await db.$count(schema.medicineBatches, isNull(mfgDate))).toBe(0);
+    const listed = await listMedicines(db, actor);
+    expect(listed.filter(({ batches }) => batches.length > 1).length).toBeGreaterThan(2);
 
     // Every screen has something to show.
     const visits = (await listOpd(db, actor, { date: istDate(now) })).flatMap((doctor) =>
@@ -101,7 +119,30 @@ test.each([
       new Set([null, 'sample_pending', 'sample_taken', 'report_ready'])
     );
     const stays = await db.select().from(schema.admissions);
-    expect(stays.map(({ status }) => status).sort()).toEqual(['admitted', 'discharged']);
+    expect(stays.map(({ status }) => status).sort()).toEqual([
+      ...['admitted', 'admitted', 'discharged'],
+    ]);
+    // The doctor who can sign in has one summary to sign, and one that was signed when the
+    // patient went home.
+    const [login] = await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.role, 'doctor'));
+    const doctor = (await loadActor(db, login!.id))!;
+    const { toSign, admitted } = await listSummaryWork(db, doctor);
+    expect(toSign).toHaveLength(1);
+    expect(admitted).toEqual(toSign);
+    const draft = await getSummary(db, doctor, toSign[0]!.admissionId);
+    expect(draft).toMatchObject({
+      signature: null,
+      signer: { name: 'Dr Demo One' },
+      content: { dischargeDate: istDate(now) },
+    });
+    const { id, dischargedAt } = stays.find(({ status }) => status === 'discharged')!;
+    const { signature, content } = await getSummary(db, doctor, id);
+    expect(signature).toMatchObject({ name: 'Dr Demo One', registrationNo: 'DEMO 1' });
+    expect(istDate(signature!.at)).toBe(istDate(dischargedAt!));
+    expect(content.dischargeDate).toBe(istDate(dischargedAt!));
     expect(bills.some(({ status }) => status === 'cancelled')).toBe(true);
     if (istDate(now) === istDate()) {
       expect((await lowStock(db, actor)).map(({ name }) => name)).toContain(
@@ -109,6 +150,9 @@ test.each([
       );
       expect((await expiringSoon(db, actor)).map((batch) => batch.medicineName)).toEqual([
         'Cough syrup 100 ml',
+      ]);
+      expect((await listSummaryWork(db, doctor)).signed).toMatchObject([
+        { admissionId: id },
       ]);
     }
 
@@ -122,5 +166,47 @@ test.each([
     expect(await seedDemo(db, passwords, now)).toBeNull();
   } finally {
     await close();
+  }
+});
+
+test('the copy has every row and every column', { timeout: 60_000 }, async () => {
+  const [source, target] = await Promise.all([createTestDb(), createTestDb()]);
+  try {
+    const { db } = source;
+    await seedDemo(db, passwords);
+    // The seed leaves these two to the visitors.
+    await db.update(schema.patients).set({ welcomedAt: new Date() });
+    await db.update(schema.appointments).set({ reviewAskedAt: new Date() });
+    await target.db.transaction((tx) => copyRows(db, tx));
+
+    for (const table of TABLES) {
+      // The settings are copied by `seedDemo`, and the log gets new ids.
+      if (table === schema.clinicSettings) continue;
+      const rowsOf = async (from: Db) =>
+        (await from.select().from(table))
+          .map((row) =>
+            JSON.stringify(table === schema.auditLog ? { ...row, id: 0 } : row)
+          )
+          .sort();
+      expect(await rowsOf(target.db), getTableName(table)).toEqual(await rowsOf(db));
+    }
+    for (const column of [
+      schema.users.doctorId,
+      schema.medicineBatches.mfgDate,
+      schema.patients.welcomedAt,
+      schema.appointments.reviewAskedAt,
+      schema.dischargeSummaries.signedAt,
+      schema.dischargeSummaries.patientDob,
+      schema.dischargeSummaries.seller,
+    ]) {
+      const filled = await target.db.$count(column.table, isNotNull(column));
+      expect(filled, column.name).toBeGreaterThan(0);
+    }
+    const { reviewUrl } = schema.clinicSettings;
+    expect(await db.select({ reviewUrl }).from(schema.clinicSettings)).toEqual([
+      { reviewUrl: 'https://example.com/review' },
+    ]);
+  } finally {
+    await Promise.all([source.close(), target.close()]);
   }
 });

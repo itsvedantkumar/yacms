@@ -25,7 +25,7 @@ const FONT =
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2';
 
 const HOST = '127.0.0.1';
-const PORT = 3213;
+const PORT = 3220;
 const OWN_DEMO = `http://localhost:${PORT}`;
 const DATABASE = '.data/pictures';
 const DEMO_ENV = {
@@ -49,7 +49,7 @@ const PHONE = {
   hasTouch: true,
 };
 
-type Desk = 'Owner' | 'Front desk' | 'Pharmacy' | 'Lab';
+type Desk = 'Owner' | 'Front desk' | 'Doctor' | 'Pharmacy' | 'Lab';
 type Mark = { png: Buffer; ink: string };
 
 async function main(address: string | undefined): Promise<void> {
@@ -193,6 +193,8 @@ async function takePictures(demo: string): Promise<void> {
     const frontDesk = await signIn(browser, demo, 'Front desk');
     const opdDay = await take('opd-day.png', () => shootOpdDay(frontDesk));
     await takeDesk('opd-visit.png', () => shootOpdVisit(frontDesk));
+    const doctor = await signIn(browser, demo, 'Doctor');
+    await takeDesk('doctor.png', () => shootSummary(doctor));
     const pharmacy = await signIn(browser, demo, 'Pharmacy');
     await pharmacy.setViewportSize(SHORT);
     await takeDesk('pharmacy.png', () => shootScreen(pharmacy, '/pharmacy', 'Pharmacy'));
@@ -306,6 +308,14 @@ async function shootOpdVisit(page: Page): Promise<Buffer> {
     await types.locator('label').filter({ hasText: 'New visit' }).click();
     await form.getByRole('button', { name: 'Book and collect fee' }).waitFor();
   }
+  return shoot(page);
+}
+
+async function shootSummary(page: Page): Promise<Buffer> {
+  await openScreen(page, '/', 'Home');
+  const main = page.getByRole('main');
+  await main.locator('a[href$="/summary"]').first().click();
+  await main.getByRole('button', { name: /^Sign/ }).first().waitFor();
   return shoot(page);
 }
 

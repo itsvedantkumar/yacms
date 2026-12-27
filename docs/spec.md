@@ -15,9 +15,9 @@ Who owns what, and how each part fails:
 | Postgres (Neon) | The only source of truth: every patient, bill, payment, stock count | First request after idle takes up to a few seconds (wake-up). Unreachable: the screen shows `Something went wrong. Nothing was saved. Please try again.`; every write is one transaction, so nothing is half-saved; no automatic retry (a retry could double-charge; `requestId` makes a manual retry safe). Restore: from the database provider's backups |
 | Vercel functions | Page rendering, server actions, login checks | Deploy failure: the previous deployment keeps serving, Vercel emails the project owner. Outage: staff cannot use the app; there is no offline mode |
 | Browser | Nothing durable: no data is kept in the browser beyond the session cookie and the device cookie | A closed tab or expired login loses only the unsent form |
-| WhatsApp (`wa.me`) | Nothing: it only opens a chat with a prefilled message | WhatsApp not installed or not signed in on that computer: the share page still shows "Copy link" and Print |
+| WhatsApp (`wa.me`) | Nothing: it only opens a chat with a prefilled message; the server sends nothing | WhatsApp not installed or not signed in on that computer: a bill still has "Copy link" and Print. A welcome or review message that cannot be prepared closes the tab opened for it and shows why |
 | GitHub Actions | CI and the 6-hourly uptime check | CI down: no merge (merge only on green). Uptime job late or skipped: a gap in monitoring only |
-| Secrets | `DATABASE_URL*` (Vercel env, set by the Neon integration), `HEALTH_KEY` and `DEMO_PW_*` (Vercel env, GitHub secret for the health key) | Rotation: set the new value on Vercel and GitHub, redeploy |
+| Secrets | `DATABASE_URL*` (Vercel env, set by the Neon integration), `HEALTH_KEY` (Vercel env and a GitHub secret) and, in a demo only, the five `DEMO_PW_*` (Vercel env) | Rotation: set the new value on Vercel and GitHub, redeploy |
 
 ## 2. Product rules
 
@@ -27,16 +27,17 @@ Who owns what, and how each part fails:
 - Amounts are integer paise in `bigint` columns (Drizzle `bigint({ mode: 'number' })`). Display with `Intl.NumberFormat('en-IN')`: whole rupees as `₹1,250`, otherwise two decimals.
 - Every price is tax-inclusive: what is typed is what the patient pays.
 - Line gross: `qty × unit price`; for medicines `Math.round(qty × pack_mrp_paise / pack_size)` so a full pack costs exactly its MRP.
-- One discount per bill, typed in rupees, with a mandatory reason when above zero; any staff member may give it; `0 ≤ discount ≤ sum of discountable gross`. It is spread across discountable lines pro rata: `floor(discount × gross_i / discountable_total)`, then the leftover paise go one each to the lines with the largest fractional remainder (ties: lower line number first).
+- One discount per bill, typed in rupees, with a mandatory reason when above zero; whoever makes the bill may give it; `0 ≤ discount ≤ sum of discountable gross`. It is spread across discountable lines pro rata: `floor(discount × gross_i / discountable_total)`, then the leftover paise go one each to the lines with the largest fractional remainder (ties: lower line number first).
 - `amount_i = gross_i − discount_i`. If the bill is taxed and the line rate is above zero: `taxable_i = Math.round(amount_i × 10000 / (10000 + rate_bp))`, `tax_i = amount_i − taxable_i`; printed as CGST `floor(tax_i / 2)` and SGST the rest. Otherwise `taxable_i = amount_i`, `tax_i = 0`.
 - A bill is "taxed" only when the seller has a GST number in Settings: `pharmacy_gstin` for pharmacy bills, `clinic_gstin` for OPD / IPD / lab. A pharmacy bill put on an IPD account is untaxed when `ipd_medicines_exempt` is true (default).
 - Bill total = sum of `amount_i` rounded to the nearest rupee (half up); the difference is stored as `round_off_paise` and printed as "Round off".
 - Payment modes: `cash`, `upi`, `card`, `bank`. A bill can be paid in several parts and several modes; each payment has an optional reference text. A payment may not exceed the balance (message: `Amount is more than the balance due (₹X).`).
 - Cash limit: refuse a cash payment that would bring cash from this patient today, on this bill, or on this admission (deposits plus its bills) to Rs 2,00,000 or more. Message: `Cash of ₹2,00,000 or more from one patient is not allowed by income-tax rules. Take the rest by UPI, card or bank transfer.`
 - Nothing is deleted. A bill is cancelled (owner, reason); a payment is undone by a refund entry (owner, reason). A cancelled bill keeps its number and prints with a CANCELLED mark.
-- Numbers come from `number_series`, gapless, allocated inside the same transaction as the record: `<SERIES>/<FY>/<6 digits>`, e.g. `OPD/26-27/000123` (16 characters). Series: `OPD`, `IPD`, `PH`, `LAB` (bills), `RCP` (payments and refunds), `ADM` (admissions). FY is April to March in IST: 2027-03-31 is `26-27`, 2027-04-01 is `27-28`.
+- Numbers come from `number_series`, gapless, allocated inside the same transaction as the record: `<SERIES>/<FY>/<6 digits>`, e.g. `OPD/26-27/000123` (16 characters). Series: `OPD`, `IPD`, `PH`, `LAB` (bills), `RCP` (payments and refunds), `ADM` (admissions). FY is April to March in IST: 2027-03-31 is `26-27`, 2027-04-01 is `27-28`. The count never starts again: a new year changes only the year in the number, so after `OPD/26-27/000089` comes `OPD/27-28/000090`.
+- **Only the owner bills** (a switch in Settings, Staff; off at first). With it on, front desk, pharmacy and lab cannot make OPD, pharmacy or lab bills (also none put on an IPD account) or take a payment on them; the buttons are hidden and a request sent anyway is refused with `Only the owner makes bills and takes payments here.`. They still book visits without a fee, and open, print and share bills. IPD charges, deposits, discharge with its final bill and payments on IPD bills stay with the front desk. The setting is read with the user on every request.
 - Double-click safety: every create-bill, discharge, payment, refund and stock-in form carries a client-generated UUID `requestId`; a repeat with the same `requestId` returns the first result. Submit buttons are disabled while a request is pending.
-- Document title: pharmacy with GST number: "Tax Invoice" (all lines taxed), "Bill of Supply" (none taxed), "Invoice-cum-Bill of Supply" (mixed); pharmacy without: "Cash Memo". OPD / IPD / lab with `clinic_gstin`: same three rules; without: "Bill cum Receipt". Payment and deposit slips: "Receipt"; refunds: "Refund Voucher". The title and seller GST number are stored on the bill when it is made.
+- Document title: pharmacy with GST number: "Tax Invoice" (all lines taxed), "Bill of Supply" (none taxed), "Invoice-cum-Bill of Supply" (mixed); pharmacy without: "Cash Memo". OPD / IPD / lab with `clinic_gstin`: same three rules; without: "Bill cum Receipt". Payment slips: "Receipt"; deposits: "Deposit receipt"; refunds: "Refund voucher". The title and seller GST number are stored on the bill when it is made.
 
 **Patients**
 - Required: name, sex, age. Optional: phone (10 digits starting 6 to 9), address, guardian name. Age is typed as years (0 to 120) plus optional months; stored as `dob` with `dob_estimated = true`, or an exact date of birth can be typed instead.
@@ -48,13 +49,19 @@ Who owns what, and how each part fails:
 - A screen that opens has the focus in its first box, or else on its content, so that Tab goes on from there. After a full page load the first Tab is "Skip to content".
 - Search: 2 to 60 characters; digits only matches phone prefix or the numeric part of the ID; text starting with the prefix matches the ID exactly; anything else is a case-insensitive name contains-match (`%` and `_` escaped); 20 results, by name.
 
+**Messages to patients**
+- A patient with a phone number, registered in the last 7 days and not yet welcomed, has "Send welcome on WhatsApp" on the patient page and on the visit-booked screen.
+- A visit dated today or earlier that is not cancelled, of a patient with a phone number, has "Ask for a Google review" when a review link is saved; afterwards it says "Review asked".
+- The buttons record that the message was opened (and in the audit log) and return a `wa.me` address with the text typed in. A person sends it in WhatsApp; the app cannot tell whether that happened.
+- The owner may write other texts in Settings, at most 600 characters; `{name}`, `{patient_id}`, `{clinic}`, `{phone}` and `{link}` are filled in. A review text needs `{link}`. A text that uses `{phone}` needs the clinic's phone number; the built-in welcome leaves the number out without one. The review link starts with `https://`.
+
 **Doctors and OPD**
 - A doctor has: name, speciality, qualification, registration number, new-visit fee, follow-up fee (default 0), follow-up window in days (default 7), share percentage, active flag.
 - A sitting is one weekly OPD session of a doctor: weekday, start time, end time, maximum patients. A doctor can have several a day. "Doctor away" marks one whole date as closed for a doctor.
 - Open sittings for a doctor and date: active sittings on that weekday, doctor not away, booked count below the maximum, date from today to today + 30 days. Today's sittings stay open until midnight. Full or closed sittings are listed greyed with the reason ("Full 20/20", "Doctor away") and cannot be chosen.
 - Booking gives the next token number for that sitting and date (starts at 1; cancelled tokens are not reused). A patient cannot be booked twice in the same sitting and date.
 - Visit type is `follow_up` when the patient's latest non-cancelled appointment of type `new` with the same doctor is dated within the doctor's follow-up window before the visit date, else `new`; staff can switch it, and a follow-up booked outside the window is in the audit log. The fee follows the type. A Rs 0 follow-up still makes a bill (the token slip).
-- "Book and collect fee" (default for today) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button. A visit that costs nothing shows "No fee" and is not counted as waiting. On a phone the amount and the payment mode stand above the main button that records them.
+- "Book and collect fee" (default for today; only for whoever may bill, else there is one "Book visit" button and the note `Fee not collected. The owner takes the fee.`) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button. A visit that costs nothing shows "No fee" and is not counted as waiting. On a phone the amount and the payment mode stand above the main button that records them.
 - OPD bill lines: the consultation, services from the OPD price list, and "Other item" (free text + amount).
 - A visit can be moved until its day (India time) is over, not later: it may have been used, and its bill would then pay for a second one. Someone who did not come gets a new visit, and the owner refunds the old bill or the desk gives a discount with a reason.
 
@@ -67,9 +74,17 @@ Who owns what, and how each part fails:
 - Owner cancelling a final bill reopens the admission, turns its payments back into deposits and frees the on-account bills. An on-account bill already inside a final bill cannot be cancelled on its own (`Cancel the IPD final bill first.`).
 - Room days are entered by hand as a quantity; the admission page shows "Days admitted: N" as a guide.
 
+**Discharge summary**
+- One per admission: date of discharge, vitals (temperature, pulse, BP, respiratory rate, SpO2), diagnosis, treatment given, medicines to take home (name, dose, when, for how long; at most 30) and follow-up. A new one starts with the owner's texts from Settings.
+- The front desk and the doctors write and save drafts. A doctor sees only the patients admitted under them; another patient's summary is "Admission not found.". Two people saving: the second is refused and keeps what was typed.
+- Only a login linked to an active doctor signs: a doctor for their own patients, an owner for any stay. Signing needs the date of discharge (not before the admission, not in the future), diagnosis, treatment and follow-up, and the signer's own password again (the public demo asks none). Five wrong tries in 15 minutes and it waits, apart from sign-in; a new password from the owner ends the wait.
+- Only a signed summary is a paper: A4, with "Signed by" name and qualification, registration number, date and time, as the doctor list had them then. A signed one is never changed: it also keeps the patient's name, sex and date of birth, the doctor of the stay and the clinic's details as they were at the signature. "Correct summary" (the signer or an owner) starts a new version, which takes the details of the day it is signed; the earlier ones stay and print marked as replaced.
+
 **Pharmacy**
 - Medicine: name, manufacturer, HSN (default `3004`), GST rate (default 5%), Schedule H1 flag, unit word (default `tablet`), reorder level.
-- Stock comes in as a batch: batch number, expiry (month and year, stored as the last day of that month), units per pack, pack MRP, packs received, supplier. Stock is counted in units.
+- Stock comes in as a batch: batch number, manufacturing date (month and year, stored as the first day of that month), expiry (month and year, stored as the last day of that month), units per pack, pack MRP, packs received, supplier. Stock is counted in units.
+- The forms ask for the manufacturing date; a month to come, or after the expiry, is refused. More of a batch already in stock must have the same expiry, manufacturing date, pack size and MRP. Batches received before the date was asked have none; it can be added or corrected on the medicine's page.
+- "Add medicine" on the medicine list takes the first stock too: both are saved, or neither. The list has one row for each batch in stock (batch, Mfg., expiry, MRP, in stock).
 - A sale line is a medicine and a quantity in units. The server picks batches earliest-expiry-first among non-expired batches with stock, splitting across batches into several bill lines when needed. Not enough stock: `Only N <unit> of <name> in stock.` Expired batches are never sold.
 - Each line prints batch, expiry, manufacturer and HSN. A bill with any H1 medicine requires the prescriber (a clinic doctor, or a typed name and address).
 - Pay at the counter, or put it on the IPD account (offered only when the patient is currently admitted, and then ticked already).
@@ -82,9 +97,10 @@ Who owns what, and how each part fails:
 - Each lab bill has a status: `sample_pending` → `sample_taken` → `report_ready`. The lab worklist shows bills not yet `report_ready`, oldest first, with one button for the next step. No result values are stored.
 
 **Receipts and sharing**
-- `/bills/[id]/print` and `/payments/[id]/print` are print layouts (single column, 148 mm wide, no `@page` size so A4 and A5 both work) with a "Print" button calling `window.print()`. Every further sheet of a bill, interim bill or statement begins with the patient's name and ID and the bill or admission number, and the total stays with all that is below it. Safari repeats nothing from sheet to sheet, so its prints say it once more at the end.
+- `/bills/[id]/print` and `/payments/[id]/print` are print layouts (single column) with a "Print" button calling `window.print()`. Every further sheet of a bill, interim bill or statement begins with the patient's name and ID and the bill or admission number, and the total stays with all that is below it. Safari repeats nothing from sheet to sheet, so its prints say it once more at the end.
+- Paper sizes. Receipts and refund vouchers of a stay, interim bills and IPD final bills (also from a share link) are a quarter of an A4 sheet, 105 × 148.5 mm, with 93 mm of text; the A4 is cut before it goes into the printer, and a long bill goes on onto further quarter sheets. The discharge summary is a full A4 (190 mm of text). Everything else is 148 mm wide with no `@page` size, so A4 and A5 both work. A browser that ignores the quarter page size prints the narrow column at the top left. Where a quarter sheet or a summary goes on, the bottom margin has "Page 1 of 3"; Safari leaves it out.
 - A bill print shows: seller name, address, phone, GST number and drug licence number (when set), document title, bill number, date and time, patient name, patient ID, age / sex, doctor, token number (OPD), lines, discount, tax summary by rate (when taxed), round off, total, amount in words (`to-words`, locale `en-IN`), each payment with mode and date, balance, "Billed by <staff name>", the footer text from Settings.
-- "Send on WhatsApp" creates a share link and opens `https://wa.me/91<phone>?text=<message>`; message: `<clinic name>: receipt <bill no> for ₹<total>. View: <appUrl>/r/<token>`. Shown only when the patient has a phone number. "Copy link" does the same without WhatsApp.
+- "Send bill on WhatsApp" creates a share link and opens `https://wa.me/91<phone>?text=<message>`; message: `<clinic name>: receipt <bill no> for ₹<total>. View: <appUrl>/r/<token>`. Shown only when the patient has a phone number. "Copy link" does the same without WhatsApp.
 - A share link is 32 random bytes (base64url); only its SHA-256 is stored; it expires after 30 days. `/r/<token>` shows that one bill's print layout without login, with `Cache-Control: private, no-store`. Unknown token: 404. Expired: a page saying `This link has expired. Please ask the clinic for a fresh copy.`
 
 **Statement and reports**
@@ -94,7 +110,7 @@ Who owns what, and how each part fails:
 - Day-end collection (`/reports/day-end`, date defaults to today): per staff member and mode, payments minus refunds; totals; bills made and their value per department (that of IPD is without the pharmacy and lab bills in the final bills, and says so); discounts given; cancelled bills. A non-owner sees only their own row ("My collection today").
 - Doctor-wise (`/reports/doctors`, date range): per doctor, count and amount of bill lines carrying that doctor on issued bills, doctor's share `Math.round(amount × share_bp / 10000)` using the share stored on the line at billing time, and the clinic's share.
 - Day-end, doctor-wise and dues each have a "Download CSV" link. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'`.
-- Audit log (`/reports/audit`, owner), newest first, 50 a page: logins, failed logins, user changes, settings changes, changed patient details (which ones, not what they say), cancellations, moved visits (old and new date, bill number), follow-ups that no new visit allows, refunds, added and changed medicines (Schedule H1 mark, GST rate and "no longer sold" with the old and new value), stock received (batch, units, MRP), stock adjustments, charge removals, share links. An entry leads to the page of its record.
+- Audit log (`/reports/audit`, owner), newest first, 50 a page: logins, failed logins, user changes, settings changes, changed patient details (which ones, not what they say), cancellations, moved visits (old and new date, bill number), follow-ups that no new visit allows, refunds, added and changed medicines (Schedule H1 mark, GST rate and "no longer sold" with the old and new value), stock received (batch, units, MRP), stock adjustments, manufacturing dates changed, bills made and payments taken (by anyone), admissions, charges added and removed, discharges, share links, summaries started, signed, reopened and wrong signing passwords, staff renamed or linked to a doctor, the "only the owner bills" switch, welcome and review messages opened. An entry holds no patient's name and no text of a summary or message. It leads to the page of its record; one that is no longer in the database is called "a removed record", without a link.
 
 **Login**
 - Username: 3 to 30 characters of `a-z 0-9 . _ -`, stored lower-case. Password: 10 to 128 characters and must not contain the username.
@@ -103,11 +119,13 @@ Who owns what, and how each part fails:
 - Strangers cannot lock staff out. A browser where that username signed in during the last 180 days has 5 tries of its own in 15 minutes, from all IPs together, whatever strangers do. Once they are used up, or in another browser, from an IP where that username signed in during the last 30 days, only that IP's failures count. Setup counts as a sign-in. A new browser at a new IP has to wait while strangers are guessing.
 - Such a browser is known by the device cookie: 32 random bytes, set at every right password and at setup, for 180 days, with the flags of the session cookie; name `__Host-clinic_device`, or `clinic_device` without https. A browser that has one keeps its value, also after signing out. It gives no access. Only its SHA-256 is stored, with the attempt. A password reset by the owner and deactivation make strangers of all browsers of that user; changing the own password does not. A sign-in deletes attempts that no longer count: failures after 15 minutes, the others after 180 days.
 - Session: 32 random bytes in the cookie, SHA-256 hex as the `sessions.id`; lifetime 12 hours from login; cookie `HttpOnly`, `SameSite=Lax`, `Path=/`, and when `appUrl()` is https: name `__Host-clinic_session` with `Secure`; otherwise name `clinic_session`. Logout, password change, password reset and deactivation delete that user's sessions. An `APP_URL` on the internet counts as https even when typed with `http://`; only `localhost`, a computer's name and private network addresses stay http.
+- After adding staff or making a new password the owner sees what to pass on, once: the sign-in address (from `appUrl()`, never from the request), the username, the temporary password and the step of choosing an own one, with "Copy the steps" and "Send on WhatsApp".
+- A doctor's login is linked to one active doctor, an owner's optionally; a doctor has one login. Only an owner sets the link or renames staff. While the doctor is off the list, the login signs for nobody and a doctor sees no summaries, from the next request on. Removing a login's access frees its doctor for another login; given back, it has no doctor until the owner chooses one, and Home says so.
 - The owner creates staff with a temporary password; `must_change_password` forces `/choose-password` at first login. Changing a password needs the current one. The owner resets passwords and deactivates staff; the last active owner cannot be deactivated or demoted. There is no self-service reset.
 - A banner `Demo. Do not enter real patient details.` shows on every screen when env `DEMO_BANNER=1`. In the public demo (`DEMO_PUBLIC=1` as well) it reads `Public demo. Everything here is made up and erased every night.`
 
 **Look and wording **
-- Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
+- Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, doctors who write and sign summaries, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
 - Light theme only, system font stack, 17 px base text, controls at least 44 px tall, one primary button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Unpaid, Cancelled, On IPD account), never colour alone.
 - Every list has an empty state that says what to do next; every section has `loading.tsx` and `error.tsx` (`Something went wrong. Nothing was saved. Please try again.`).
 
@@ -115,27 +133,28 @@ Who owns what, and how each part fails:
 
 All primary keys are `integer generated always as identity` unless stated. `→` is a foreign key. `*_paise` columns are `bigint`, not null, `>= 0`.
 
-Enums: `role` (owner, front_desk, pharmacy, lab); `sex` (male, female, other); `bill_type` (opd, ipd, pharmacy, lab); `bill_status` (issued, cancelled); `item_kind` (consultation, service, lab_test, medicine, custom, linked_bill); `payment_kind` (payment, refund); `payment_mode` (cash, upi, card, bank); `appointment_status` (booked, cancelled); `visit_type` (new, follow_up); `admission_status` (admitted, discharged); `service_dept` (opd, ipd, lab); `lab_status` (sample_pending, sample_taken, report_ready); `stock_kind` (stock_in, sale, sale_cancel, adjust).
+Enums: `role` (owner, front_desk, pharmacy, lab, doctor); `sex` (male, female, other); `bill_type` (opd, ipd, pharmacy, lab); `bill_status` (issued, cancelled); `item_kind` (consultation, service, lab_test, medicine, custom, linked_bill); `payment_kind` (payment, refund); `payment_mode` (cash, upi, card, bank); `appointment_status` (booked, cancelled); `visit_type` (new, follow_up); `admission_status` (admitted, discharged); `service_dept` (opd, ipd, lab); `lab_status` (sample_pending, sample_taken, report_ready); `stock_kind` (stock_in, sale, sale_cancel, adjust).
 
 | Table | Columns |
 |---|---|
-| `clinic_settings` | `id` (always 1, check), `clinic_name`, `address`, `phone`, `clinic_gstin` null, `registration_no` null, `pharmacy_name`, `pharmacy_gstin` null, `drug_licence_no` null, `uhid_prefix` (first value from `clinic.config.ts`), `receipt_footer`, `ipd_medicines_exempt` bool default true, `updated_at` |
-| `users` | `id`, `username` unique, `full_name`, `role`, `password_hash`, `must_change_password` default true, `is_active` default true, `created_at`, `last_login_at` null |
+| `clinic_settings` | `id` (always 1, check), `clinic_name`, `address`, `phone`, `clinic_gstin` null, `registration_no` null, `pharmacy_name`, `pharmacy_gstin` null, `drug_licence_no` null, `uhid_prefix` (first value from `clinic.config.ts`), `receipt_footer`, `ipd_medicines_exempt` bool default true, `staff_billing` bool default true (false: only the owner bills), `review_url` null, `welcome_message` null, `review_message` null, `summary_diagnosis_text` null, `summary_treatment_text` null, `summary_follow_up_text` null, `updated_at` |
+| `users` | `id`, `username` unique, `full_name`, `role`, `doctor_id` null → doctors, unique, `password_hash`, `must_change_password` default true, `is_active` default true, `created_at`, `last_login_at` null |
 | `sessions` | `id` text PK (SHA-256 hex), `user_id` → users (cascade), `created_at`, `expires_at`, `ip`, `user_agent` |
 | `login_attempts` | `id`, `username`, `ip`, `device_hash?` (SHA-256 hex of the device cookie), `succeeded` bool, `created_at`; indexes (`username`, `created_at`), (`ip`, `created_at`) |
 | `audit_log` | `id`, `at`, `user_id` null → users, `action`, `entity` null, `entity_id` null, `detail` jsonb (ids, document and batch numbers, amounts, dates and the names of changed fields; never names of people, what those fields say, or passwords) |
 | `doctors` | `id`, `name`, `speciality`, `qualification` null, `registration_no` null, `new_fee_paise`, `follow_up_fee_paise` default 0, `follow_up_days` default 7, `share_bp` 0 to 10000 default 0, `is_active`, `sort_order` |
 | `doctor_sittings` | `id`, `doctor_id` → doctors, `weekday` 0 to 6 (0 = Sunday), `start_time`, `end_time` (check end > start), `max_patients` > 0, `is_active` |
 | `doctor_leaves` | `id`, `doctor_id`, `date`, `reason` null, `created_by`; unique (`doctor_id`, `date`) |
-| `patients` | `id`, `uhid` unique, `name`, `sex`, `dob` date, `dob_estimated` bool, `phone` null, `address` null, `guardian_name` null, `created_by`, `created_at`, `updated_at`; indexes on `phone`, `lower(name)` |
-| `appointments` | `id`, `patient_id`, `doctor_id`, `sitting_id`, `date`, `token_no`, `visit_type`, `status`, `bill_id` null, `created_by`, `created_at`, `cancelled_by` null, `cancelled_at` null, `cancel_reason` null; unique (`sitting_id`, `date`, `token_no`); partial unique (`sitting_id`, `date`, `patient_id`) where status = booked; index (`date`, `doctor_id`) |
+| `patients` | `id`, `uhid` unique, `name`, `sex`, `dob` date, `dob_estimated` bool, `phone` null, `address` null, `guardian_name` null, `welcomed_at` null, `created_by`, `created_at`, `updated_at`; indexes on `phone`, `lower(name)` |
+| `appointments` | `id`, `patient_id`, `doctor_id`, `sitting_id`, `date`, `token_no`, `visit_type`, `status`, `bill_id` null, `review_asked_at` null, `created_by`, `created_at`, `cancelled_by` null, `cancelled_at` null, `cancel_reason` null; unique (`sitting_id`, `date`, `token_no`); partial unique (`sitting_id`, `date`, `patient_id`) where status = booked; index (`date`, `doctor_id`) |
 | `number_series` | `series`, `fy`, `last_no`; PK (`series`, `fy`) |
 | `services` | `id`, `name`, `dept`, `price_paise`, `gst_rate_bp` default 0, `sac` null, `is_doctor_fee` default false, `is_active` |
 | `medicines` | `id`, `name`, `manufacturer` null, `hsn` default `3004`, `gst_rate_bp` default 500, `schedule_h1` default false, `unit` default `tablet`, `reorder_level` default 0, `is_active` |
-| `medicine_batches` | `id`, `medicine_id`, `batch_no`, `expiry` date, `pack_size` > 0, `pack_mrp_paise` > 0, `qty_on_hand` (check >= 0), `supplier` null, `received_on`, `created_by`, `created_at`; unique (`medicine_id`, `batch_no`) |
+| `medicine_batches` | `id`, `medicine_id`, `batch_no`, `mfg_date` date null (check: not after `expiry`), `expiry` date, `pack_size` > 0, `pack_mrp_paise` > 0, `qty_on_hand` (check >= 0), `supplier` null, `received_on`, `created_by`, `created_at`; unique (`medicine_id`, `batch_no`) |
 | `stock_movements` | `id`, `batch_id`, `kind`, `qty_delta`, `bill_id` null, `reason` null, `request_id` uuid null (of the stock-in form, shared by the rows of one delivery), `created_by`, `created_at`; index (`request_id`) |
 | `admissions` | `id`, `ip_no` unique, `patient_id`, `doctor_id`, `room` null, `attendant_name` null, `attendant_phone` null, `notes` null, `status`, `admitted_at`, `discharged_at` null, `final_bill_id` null, `created_by`; partial unique (`patient_id`) where status = admitted |
 | `admission_charges` | `id`, `admission_id`, `service_id` null, `description`, `qty` > 0, `unit_price_paise`, `gst_rate_bp`, `doctor_id` null, `charged_on` date, `created_by`, `created_at`, `removed_by` null, `removed_at` null, `remove_reason` null |
+| `discharge_summaries` | `id`, `admission_id` → admissions, `version` > 0, `revision` default 1, `discharge_date` null, `vitals` jsonb, `diagnosis`, `treatment`, `medicines` jsonb, `follow_up`, `created_by`, `created_at`, `updated_by` → users, `updated_at`, `signed_by` null → users, `signed_at` null, `signer_name` null, `signer_qualification` null, `signer_registration_no` null, `patient_name` null, `patient_sex` null, `patient_dob` null, `doctor_name` null, `doctor_qualification` null, `seller` jsonb null (the last six are filled in at the signature; without them the paper shows what holds now); unique (`admission_id`, `version`); `signed_at`, `signed_by`, `signer_name` all null or all set |
 | `bills` | `id`, `bill_no` unique, `request_id` uuid unique, `type`, `status`, `doc_title`, `seller_gstin` null, `taxed` bool, `patient_id`, `doctor_id` null, `prescriber_name` null, `appointment_id` null, `admission_id` null, `on_ipd_account` default false, `settled_in_bill_id` null → bills, `lab_status` null, `subtotal_paise`, `discount_paise`, `discount_reason` null, `taxable_paise`, `tax_paise`, `round_off_paise` (signed), `total_paise`, `paid_paise` default 0, `created_by`, `created_at`, `cancelled_by` null, `cancelled_at` null, `cancel_reason` null; indexes (`patient_id`, `created_at`), (`type`, `created_at`), (`admission_id`) |
 | `bill_items` | `id`, `bill_id` (cascade), `line_no`, `kind`, `description`, `qty`, `unit_price_paise`, `gross_paise`, `discount_paise`, `amount_paise`, `gst_rate_bp`, `taxable_paise`, `tax_paise`, `hsn_sac` null, `service_id` null, `medicine_id` null, `batch_id` null, `batch_no` null, `expiry` null, `manufacturer` null, `schedule_h1` bool default false (as it was at the sale), `doctor_id` null, `share_bp` null, `linked_bill_id` null |
 | `payments` | `id`, `receipt_no` unique, `request_id` uuid unique, `kind`, `mode`, `amount_paise` > 0, `reference` null, `patient_id`, `bill_id` null, `admission_id` null, `reason` null, `received_by`, `created_at`; check (`bill_id` or `admission_id` not null); indexes (`bill_id`), (`admission_id`), (`created_at`) |
@@ -143,7 +162,7 @@ Enums: `role` (owner, front_desk, pharmacy, lab); `sex` (male, female, other); `
 
 Plus sequence `patient_uhid_seq`. `bills.paid_paise` = payments minus refunds attached to that bill, updated in the same transaction as each payment. A deposit is a `payments` row with `admission_id` set and `bill_id` null.
 
-Concurrency rules: number allocation is `insert into number_series ... on conflict (series, fy) do update set last_no = number_series.last_no + 1 returning last_no` inside the record's transaction. Booking locks the `doctor_sittings` row `for update`, counts booked rows, then inserts. Stock leaves with `update medicine_batches set qty_on_hand = qty_on_hand - $n where id = $id and qty_on_hand >= $n` and fails when no row changes. Payments lock the bill row `for update`.
+Concurrency rules: number allocation is `insert into number_series ... on conflict (series, fy) do update set last_no = number_series.last_no + 1 returning last_no` inside the record's transaction; the value inserted for a new year is one more than the highest `last_no` of that series in any year. Saving, signing and reopening a summary lock the admission row, and `revision` stops a save over someone else's. Booking locks the `doctor_sittings` row `for update`, counts booked rows, then inserts. Stock leaves with `update medicine_batches set qty_on_hand = qty_on_hand - $n where id = $id and qty_on_hand >= $n` and fails when no row changes. Payments lock the bill row `for update`.
 
 ## 4. Shared contracts
 
@@ -155,27 +174,29 @@ Concurrency rules: number allocation is `insert into number_series ... on confli
 
 `src/domain/billing.ts`: `computeBill(lines: { grossPaise: number; gstRateBp: number; discountable: boolean }[], discountPaise: number, taxed: boolean)` returning per-line `{ discountPaise, amountPaise, taxablePaise, taxPaise }` and `{ subtotalPaise, discountPaise, taxablePaise, taxPaise, roundOffPaise, totalPaise }`. Pure; used by the server and by the live total preview in forms.
 
-`src/auth/permissions.ts`: `type Actor = { id: number; role: Role; name: string }`, `can(actor, permission): boolean`, `assertCan(actor, permission): void` (throws `ForbiddenError`). Matrix (owner has all):
+`src/auth/permissions.ts`: `type Actor = { id: number; role: Role; name: string; doctorId?: number | null; staffBilling?: boolean }`, `toActor(user, settings)`, `can(actor, permission): boolean`, `assertCan(actor, permission): void` (throws `ForbiddenError`). Matrix (owner has all):
 
-| Permission | front_desk | pharmacy | lab |
-|---|---|---|---|
-| `patient.read`, `patient.create` | yes | yes | yes |
-| `patient.update` | yes | no | no |
-| `appointment.manage`, `leave.manage` | yes | no | no |
-| `bill.create.opd`, `bill.create.ipd`, `admission.manage` | yes | no | no |
-| `bill.create.pharmacy`, `stock.manage`, `report.h1` | no | yes | no |
-| `bill.create.lab`, `lab.status` | no | no | yes |
-| `bill.read.opd`, `bill.read.ipd` | yes | no | no |
-| `bill.read.pharmacy` | yes | yes | no |
-| `bill.read.lab` | yes | no | yes |
-| `admission.list` | yes | yes | yes |
-| `statement.read`, `dues.read` | yes | no | no |
-| `report.own` | yes | yes | yes |
-| `report.all`, `money.reverse`, `settings.manage`, `user.manage`, `audit.read` | no | no | no |
+| Permission | front_desk | pharmacy | lab | doctor |
+|---|---|---|---|---|
+| `patient.read`, `patient.create` | yes | yes | yes | no |
+| `patient.update` | yes | no | no | no |
+| `appointment.manage`, `leave.manage` | yes | no | no | no |
+| `bill.create.opd`, `bill.create.ipd`, `admission.manage` | yes | no | no | no |
+| `bill.create.pharmacy`, `stock.manage`, `report.h1` | no | yes | no | no |
+| `bill.create.lab`, `lab.status` | no | no | yes | no |
+| `bill.read.opd`, `bill.read.ipd`, `payment.take.opd`, `payment.take.ipd` | yes | no | no | no |
+| `bill.read.pharmacy`, `payment.take.pharmacy` | yes | yes | no | no |
+| `bill.read.lab`, `payment.take.lab` | yes | no | yes | no |
+| `summary.read`, `summary.write` | yes | no | no | yes |
+| `summary.sign` | no | no | no | yes |
+| `admission.list` | yes | yes | yes | no |
+| `statement.read`, `dues.read` | yes | no | no | no |
+| `report.own` | yes | yes | yes | no |
+| `report.all`, `money.reverse`, `settings.manage`, `user.manage`, `audit.read` | no | no | no | no |
 
-`bill.read.<type>` covers viewing, printing, sharing and taking a payment on that bill type.
+`bill.read.<type>` covers viewing, printing and sharing bills of that type; `payment.take.<type>` covers taking a payment on them. With `staffBilling` false, `bill.create.opd`, `.pharmacy`, `.lab` and the three matching `payment.take.*` (not IPD) are the owner's alone (`OWNER_ONLY_MONEY`, `OWNER_ONLY_MESSAGE`). A doctor is also limited to own patients, checked in `src/services/summaries.ts`.
 
-`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/choose-password` when `must_change_password`), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. Only the public actions are built without it, because nobody is signed in yet: `login`, `setUp` and `demoSignIn`.
+`src/auth/session.ts`: `requireUser(): Promise<Actor>` (reads the cookie, loads the session and user; redirects to `/login` when missing, expired or inactive; redirects to `/choose-password` when `must_change_password`), `loadActor(db, userId)` (the same actor without a session), `createSession`, `destroySession`. `src/auth/action.ts`: `authedAction(permission, zodSchema, handler)` builds every server action: it calls `requireUser`, `assertCan`, parses input, runs the handler, and maps domain errors to `type ActionState = { ok: boolean; message?: string; fieldErrors?: Record<string, string> }`; unexpected errors are logged with an error id (no patient data) and return the generic message. It marks the function with `__authed = true`. Only the public actions are built without it, because nobody is signed in yet: `login`, `setUp` and `demoSignIn`.
 
 Rule for every file in `src/services/`: each exported function takes `(db: Db, actor: Actor, input)` and calls `assertCan` first. A Drizzle transaction object is a valid `db`, so a caller can run several services inside one `db.transaction` (for example "Book and collect fee" = `bookAppointment` + `createBill`, all or nothing). Server actions live in `actions.ts` beside their pages and only validate, call a service, and `redirect` / `revalidatePath`.
 
@@ -186,37 +207,38 @@ Rule for every file in `src/services/`: each exported function takes `(db: Db, a
 `src/services/bills.ts`:
 - `createBill(db, actor, input)` → `{ billId, billNo }`. Input: `requestId`, `type` (opd, pharmacy or lab; IPD bills are made only by `dischargeAndBill`), `patientId`, `doctorId?`, `prescriberName?`, `appointmentId?`, `admissionId?`, `onIpdAccount?`, `lines`, `discountPaise`, `discountReason?`, `payments: { mode, amountPaise, reference? }[]`. Line inputs: `{ kind: 'consultation', doctorId, visitType }`; `{ kind: 'service', serviceId, qty, doctorId? }`; `{ kind: 'lab_test', serviceId }`; `{ kind: 'medicine', medicineId, qty }`; `{ kind: 'custom', description, amountPaise }` (OPD only here). Quantities 1 to 9999. Prices, tax rates, batches and totals are read from the database; the client never supplies them. `onIpdAccount` requires an open admission for that patient, type pharmacy or lab, and no payments. With `appointmentId`, the same transaction sets that appointment's `bill_id`.
 - `insertBill(tx, actor, prepared)`: the internal writer used by `createBill` and `dischargeAndBill`.
-- `recordPayment(db, actor, { requestId, billId?, admissionId?, mode, amountPaise, reference? })` → `{ paymentId, receiptNo }` (exactly one of `billId`, `admissionId`; an admission payment is a deposit).
+- `recordPayment(db, actor, { requestId, billId?, admissionId?, mode, amountPaise, reference? })` → `{ paymentId, receiptNo }` (exactly one of `billId`, `admissionId`; an admission payment is a deposit and needs `admission.manage`, a bill payment `payment.take.<type>`).
 - `refundPayment(db, actor, { requestId, billId?, admissionId?, mode, amountPaise, reason })` (permission `money.reverse`; at most the amount paid on the bill or the deposit balance).
 - `cancelBill(db, actor, { billId, reason, refundMode? })` (permission `money.reverse`; refunds the full paid amount in `refundMode` in the same transaction, returns pharmacy stock, clears the appointment's `bill_id`; for an IPD bill follows the reopening rule in section 2).
 - `getBill(db, actor, billId)` → `BillView` (bill, items, payments, patient, doctor, seller header, creator name), checking `bill.read.<type>`.
 - `listBills(db, actor, { patientId?, type?, fromDate?, toDate?, limit })` → bill rows, limited to the types the actor may read.
 - `createShareLink(db, actor, billId)` → `{ url }`; `getSharedBill(db, token)` → `BillView`, `'expired'` or `null`.
 
-Module-owned services (signatures chosen by their owner, following the rule above): `appointments.ts` (`openSittings`, `bookAppointment`, `cancelAppointment`, `listOpd`, `setDoctorAway`), `admissions.ts` (`admitPatient`, `addCharge`, `removeCharge`, `getAdmission`, `listAdmitted`, `dischargeAndBill`), `stock.ts` (`saveMedicine`, `receiveStock`, `adjustStock`, `searchMedicines`, `lowStock`, `expiringSoon`, `h1Register`), `lab.ts` (`labWorklist`, `setLabStatus`), `settings.ts`, `doctors.ts`, `catalog.ts`, `users.ts` (`createUser`, `resetPassword`, `setActive`, `setRole`, `changeOwnPassword`), `reports.ts` (`dayEnd`, `doctorWise`, `dues`, `statement`, `auditTrail`).
+Module-owned services (signatures chosen by their owner, following the rule above): `appointments.ts` (`openSittings`, `bookAppointment`, `cancelAppointment`, `listOpd`, `setDoctorAway`), `admissions.ts` (`admitPatient`, `addCharge`, `removeCharge`, `getAdmission`, `listAdmitted`, `dischargeAndBill`), `stock.ts` (`saveMedicine`, `receiveStock`, `addMedicineWithStock`, `setBatchMfgDate`, `adjustStock`, `searchMedicines`, `lowStock`, `expiringSoon`, `h1Register`), `lab.ts` (`labWorklist`, `setLabStatus`), `summaries.ts` (`getSummary`, `summaryStates`, `listSummaryWork`, `saveSummaryDraft`, `signSummary`, `reopenSummary`), `patients.ts` (`markWelcomed`), `appointments.ts` (`markReviewAsked`), `settings.ts` (`updateSettings`, `setStaffBilling`), `doctors.ts`, `catalog.ts`, `users.ts` (`createUser`, `resetPassword`, `setActive`, `setRole`, `setUserDoctor`, `renameUser`, `changeOwnPassword`), `reports.ts` (`dayEnd`, `doctorWise`, `dues`, `statement`, `auditTrail`).
 
 ## 5. Screens and routes
 
 | Desk | Route | Screen |
 |---|---|---|
 | All | `/login`, `/choose-password`, `/change-password` | Sign in; replace a temporary password; change password |
-| All | `/` | Home for the signed-in role: search box, big buttons for that desk's jobs, today's numbers |
+| All | `/` | Home for the signed-in role: today's numbers and short lists; a doctor sees summaries to sign, patients admitted now and what was signed |
 | Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, visits, bills, admissions, buttons: New visit, Admit, Statement), edit |
 | Front desk | `/opd`, `/opd/new` | Today's OPD by doctor and sitting with tokens and fee status, date picker, "Doctor away"; new visit (patient, doctor, sitting, visit type, extra items, payment) |
 | Front desk | `/opd/[id]/move` | Move a booked visit, until its day is over, to another open sitting of the same doctor; the bill moves along |
 | Front desk | `/opd/sittings/[id]/print` | A sitting's list on paper: token, name, age and fee status |
 | Front desk | `/opd/bill/new` | OPD bill without a visit (services only) |
 | Front desk | `/ipd`, `/ipd/new`, `/ipd/[id]`, `/ipd/[id]/interim`, `/ipd/[id]/discharge` | Admitted patients; admit; admission page (charges, deposits, on-account bills, running total); interim bill print; discharge and final bill |
+| Front desk, doctor | `/ipd/[id]/summary` | Discharge summary: the form until a doctor signs, then the paper; a doctor opens only their own patients |
 | Front desk | `/dues` | Pending payments |
 | Front desk | `/statement/[patientId]` | Patient statement |
 | Pharmacy | `/pharmacy`, `/pharmacy/sale/new`, `/pharmacy/bills` | Home (New sale, Running low, Expired or expiring soon); new sale; bills list |
 | Pharmacy | `/pharmacy/medicines`, `/pharmacy/medicines/[id]`, `/pharmacy/h1-register` | Medicines and stock on hand; one medicine (batches, add stock, adjust); H1 register |
 | Pharmacy | `/pharmacy/stock-in` | Add stock: one delivery with its supplier, one row per medicine and batch |
 | Lab | `/lab`, `/lab/bill/new`, `/lab/bills` | Worklist; new lab bill; bills list |
-| All (by permission) | `/bills/[id]`, `/bills/[id]/print`, `/payments/[id]/print` | Bill with Take payment, Print, Send on WhatsApp, Copy link, and for the owner Cancel and Refund; print layouts |
+| All (by permission) | `/bills/[id]`, `/bills/[id]/print`, `/payments/[id]/print` | Bill with Take payment, Print, Send bill on WhatsApp, Copy link, and for the owner Cancel and Refund; print layouts |
 | All | `/reports/day-end` | Day-end collection (own row, or everyone for the owner) |
 | Owner | `/reports`, `/reports/doctors`, `/reports/audit` | Reports index; doctor-wise; audit log |
-| Owner | `/settings/clinic`, `/settings/doctors`, `/settings/doctors/[id]`, `/settings/services`, `/settings/staff` | Clinic details and GST numbers; doctors, fees, share, sittings; price lists (OPD, IPD, lab); staff logins |
+| Owner | `/settings/clinic`, `/settings/doctors`, `/settings/doctors/[id]`, `/settings/services`, `/settings/staff` | Clinic details, GST numbers, messages and summary texts; doctors, fees, share, sittings; price lists (OPD, IPD, lab); staff logins and who may bill |
 | Public | `/r/[token]` | One shared receipt |
 | Public | `/setup` | Name the clinic and make the first owner, with the setup code; leads to `/login` once anyone has a login |
 | Public | `/style-guide` | The design system; no clinic data |
@@ -235,12 +257,21 @@ Each row gets a test that attempts the abuse and is refused.
 | `/login` (public) | Guessing on purpose to lock staff out | Browsers and IPs where the user signed in have limits of their own |
 | Device cookie | Making one up; stealing one | Counts only when its hash is stored with a right password of that user; gives no access, only 5 tries in 15 minutes; forgotten at reset and deactivation |
 | `/setup` (public until the first login exists) | A stranger making themselves the owner; guessing the setup code; two setups at once | `SETUP_CODE` of at least 8 characters that is not easy to guess, else nobody gets in; checked before all other fields, in constant time; 5 wrong codes in 15 minutes for the whole site; one setup at a time, refused once anyone has a login |
-| Demo sign-in (public action in every build) | Opening a real clinic without a password; filling the demo's database; locking visitors out | Needs `DEMO_PUBLIC=1` and `DEMO_BANNER=1`, and that every login is one of the four made-up people by username and full name, else "Not found."; 20 in 15 minutes per IP; logins and clinic details cannot be changed |
+| Demo sign-in (public action in every build) | Opening a real clinic without a password; filling the demo's database; locking visitors out | Needs `DEMO_PUBLIC=1` and `DEMO_BANNER=1`, and that every login is one of the five made-up people by username and full name, else "Not found."; 20 in 15 minutes per IP; logins and clinic details cannot be changed |
 | Session cookie | Theft, fixation, use after logout or deactivation | HttpOnly, Secure, `__Host-` prefix, SameSite=Lax; fresh token at login; hashed in the database; deleted on logout, password change, reset, deactivation; 12-hour expiry |
 | Every server action and typeahead route | Calling without login or with the wrong role | `authedAction` on every action (a test loads every `actions.ts` and fails on an export without `__authed`, allow-list `login`, `setUp`, `demoSignIn`); every service calls `assertCan` |
 | Cross-site form post | Making a signed-in browser submit an action | Next's Origin check, SameSite=Lax, no state-changing GET routes |
 | Bill and payment forms | Tampered price, total, quantity, discount; overpaying; double submit | Server reads prices from the database and recomputes; bounds on quantity, discount, payment; `requestId` uniqueness |
 | Cancel, refund, staff, settings | Staff reversing money, creating users, raising their own role | Owner-only permissions in the service; last-owner guard |
+| Bills and payments with "only the owner bills" on | A desk sends the request from a page left open or by hand | `assertCan` in the service, not only hidden buttons |
+| The switch | A desk turns it off | `setStaffBilling` needs `user.manage`; logged |
+| `/ipd/[id]/summary` | A doctor opens another doctor's patient by number | Record check in `summaries.ts`: "Admission not found." |
+| A doctor login | Reading patients, bills, reports, search | `doctor` has `summary.*` only |
+| Signing a summary | Someone signs at a computer left signed in; guessing the password | Own password each time; 5 tries in 15 minutes; failures logged |
+| Signed and unsigned summaries | Changing a signed one; printing an unsigned one | Saving refuses a signed version; reopening only by the signer or an owner, keeping the old one; only a signed version is shown as a paper |
+| Staff screen | Linking a desk login to a doctor so that it can sign | Only `doctor` and `owner` can be linked; owner-only; logged |
+| Text boxes and messages | Script or link injection | React escaping; WhatsApp text through `encodeURIComponent`; the review link must start with `https://` and is never an `href` |
+| New-login steps | An address taken from a forged Host header | The address is `appUrl()`, from the environment |
 | Bills of other desks | Pharmacy or lab reading OPD / IPD bills or statements | `bill.read.<type>` and `statement.read` checks in `getBill` and `statement` |
 | `/r/[token]` (public) | Guessing links; old links; search engines | 256-bit token, hash at rest, 30-day expiry, noindex, no-store, same-origin referrer; shows one bill only |
 | Search boxes, text fields | SQL injection, script injection | Drizzle parameters; Zod length limits; React escaping; no `dangerouslySetInnerHTML`; nonce CSP |
@@ -248,4 +279,4 @@ Each row gets a test that attempts the abuse and is refused.
 | Concurrent requests | Two bookings for the last place; selling the same last strip twice; duplicate bill numbers | Row lock, guarded stock update, number-series upsert |
 | Logs and error pages | Patient details or secrets leaking | Generic error page; logs carry an error id and ids only; audit detail holds ids and amounts |
 | Free-tier quota | Hammering public routes to exhaust database hours | Only `/login`, `/setup`, `/r/*`, `/style-guide`, `/api/health`, `/robots.txt` and, in the demo, `/welcome` are public; outside the demo a server asks the database for the sign-in page once a minute at most; health touches the database only with the key; login limits |
-| Secrets | Keys in the repo | `DATABASE_URL`, `HEALTH_KEY` and `DEMO_PW_*` only in the Vercel environment and GitHub Actions secrets |
+| Secrets | Keys in the repo | `DATABASE_URL`, `HEALTH_KEY` and `DEMO_PW_*` only in the Vercel environment, `HEALTH_KEY` also as a GitHub Actions secret |

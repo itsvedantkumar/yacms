@@ -85,15 +85,35 @@ export function unitWord(qty: number, unit: string): string {
 
 /** Reads the month and year printed on a pack, and returns the last day of that month. */
 export function parseExpiry(text: string): string {
-  const [, month = '', year = ''] =
-    /^(\d{1,2})\s*[/.-]?\s*(\d{4}|\d{2})$/.exec(text.trim()) ?? [];
-  if (Number(month) < 1 || Number(month) > 12) {
+  const printed = parseMonth(text);
+  if (!printed) {
     throw new ValidationError('Enter the month and year, like 02/2027.', 'expiry');
   }
-  const fullYear = year.length === 2 ? 2000 + Number(year) : Number(year);
   // Day 0 of the next month.
-  return new Date(Date.UTC(fullYear, Number(month), 0)).toISOString().slice(0, 10);
+  return isoDay(printed.year, printed.month, 0);
 }
+
+/** The same for the month a pack was made in, as its first day. */
+export function parseMfgMonth(text: string): string {
+  const printed = parseMonth(text);
+  // Unlike a wrong expiry, a year such as 0225 would pass as long ago.
+  if (!printed || printed.year < 2000) {
+    throw new ValidationError('Enter the month and year, like 02/2025.', 'mfgDate');
+  }
+  return isoDay(printed.year, printed.month - 1, 1);
+}
+
+function parseMonth(text: string): { month: number; year: number } | null {
+  const [, typedMonth, typedYear = ''] =
+    /^(\d{1,2})\s*[/.-]?\s*(\d{4}|\d{2})$/.exec(text.trim()) ?? [];
+  const month = Number(typedMonth);
+  if (!(month >= 1 && month <= 12)) return null;
+  return { month, year: Number(typedYear) + (typedYear.length === 2 ? 2000 : 0) };
+}
+
+/** `monthIndex` counts from 0, as in `Date`. */
+const isoDay = (year: number, monthIndex: number, day: number) =>
+  new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
 
 /** `2027-02-28` as `02/2027`, the way packs and bills show it. */
 export function formatExpiry(isoDate: string): string {

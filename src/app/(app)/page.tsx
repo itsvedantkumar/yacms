@@ -4,6 +4,7 @@ import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { FrontDeskHome, LabHome, PharmacyHome } from './desk-homes';
+import { DoctorHome } from './doctor-home';
 import type { Home } from './home-parts';
 import { OwnerHome } from './owner-home';
 
@@ -12,6 +13,7 @@ const HOMES: Record<Role, Home> = {
   front_desk: FrontDeskHome,
   pharmacy: PharmacyHome,
   lab: LabHome,
+  doctor: DoctorHome,
 };
 
 const dayText = new Intl.DateTimeFormat('en-IN', {

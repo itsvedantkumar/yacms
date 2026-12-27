@@ -6,20 +6,30 @@ import { WholeNumbers } from './whole-numbers';
 /** Whose paper it is, and what: "Bill IPD/26-27/000001". */
 type About = { patient: PatientSummary; paper: string };
 type SheetProps = {
+  /** A quarter of an A4 sheet, or all of it. Without it, A5. */
+  size?: 'quarter' | 'full';
   about?: About;
   children: ReactNode;
 };
 
+const WIDTHS = {
+  a5: 'max-w-paper',
+  // At the left, for a browser that prints it on a larger sheet.
+  quarter: 'max-w-sheet-quarter print:mx-0 print:max-w-paper-quarter',
+  full: 'max-w-sheet-full print:max-w-paper-full',
+};
+
 /**
- * One column as wide as A5 paper. Everything is black on white, for any printer. With
+ * One column as wide as its paper. Everything is black on white, for any printer. With
  * `about`, every further sheet of a long paper says whose it is. Safari cannot do that:
  * there the end of the paper says it, so give it to `PaperFooter` as well.
  */
-export function PaperSheet({ about, children }: SheetProps) {
+export function PaperSheet({ size, about, children }: SheetProps) {
+  const paper = size ?? 'a5';
   return (
     <article
-      data-paper
-      className="relative mx-auto w-full max-w-paper border border-line bg-surface p-4 text-paper-body text-black md:p-8 print:border-0 print:p-0"
+      data-paper={paper}
+      className={`relative mx-auto w-full border border-line bg-surface p-4 text-paper-body text-black md:p-8 print:border-0 print:p-0 ${WIDTHS[paper]}`}
     >
       {about ? <EverySheet about={about}>{children}</EverySheet> : children}
     </article>
@@ -30,7 +40,7 @@ export function PaperSheet({ about, children }: SheetProps) {
  * Browsers repeat only the head of a table on every sheet, so on paper all of it stands in
  * one. The first sheet has the full details: there the paper begins on top of that line.
  */
-function EverySheet({ about, children }: Required<SheetProps>) {
+function EverySheet({ about, children }: { about: About; children: ReactNode }) {
   const { patient, paper } = about;
   return (
     <table role="presentation" className="block w-full print:table print:table-fixed">
@@ -64,8 +74,9 @@ function EverySheet({ about, children }: Required<SheetProps>) {
 export function PaperDay({ children }: { children: string }) {
   return (
     <>
-      {' '}
-      <span className="ml-1 inline-block text-paper-small text-paper-quiet">
+      {/* The small sheet often has the day on a line of its own, which must not be set in. */}
+      <span className="quarter:pr-1"> </span>
+      <span className="ml-1 inline-block text-paper-small text-paper-quiet quarter:ml-0">
         {children}
       </span>
     </>
@@ -129,6 +140,7 @@ export function patientFacts(patient: PatientSummary): Fact[] {
   ];
 }
 
+/** Never alone on the last sheet: what stands before it goes there with it. */
 export function PaperFooter({
   by,
   seller,
@@ -139,7 +151,7 @@ export function PaperFooter({
   about?: About;
 }) {
   return (
-    <footer className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-t border-black pt-3 text-paper-small">
+    <footer className="mt-6 flex break-before-avoid flex-wrap items-end justify-between gap-x-6 gap-y-2 border-t border-black pt-3 text-paper-small">
       <p>{by}</p>
       <p className="whitespace-pre-line">{seller.footer}</p>
       {about && (

@@ -126,6 +126,40 @@ test('the owner signs in with the new login, and out again', async ({ page }) =>
   await expect(page).toHaveURL(/\/login$/);
 });
 
+// Here, because in the clinic of the other specs it would stop the desks they work at.
+test('only the owner takes the money once the question is answered', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/settings/staff');
+  const box = page.getByRole('checkbox', { name: /^Only the owner makes bills/ });
+  await expect(box).not.toBeChecked();
+  await expect(main(page).getByText('Staff may bill')).toBeVisible();
+
+  await box.click();
+  const stop = page.getByRole('dialog', { name: 'Stop staff from making bills?' });
+  await stop.getByRole('button', { name: 'Go back' }).click();
+  await page.reload();
+  await expect(box).not.toBeChecked();
+
+  await box.click();
+  await stop.getByRole('button', { name: 'Only the owner from now on' }).click();
+  await expect(stop).toBeHidden();
+  await expect(box).toBeChecked();
+  await expect(main(page).getByText('Only the owner bills')).toBeVisible();
+  await expectGoodScreen(page, 'settings-staff-locked');
+  await page.reload();
+  await expect(box).toBeChecked();
+
+  await box.click();
+  const allow = page.getByRole('dialog', { name: 'Let staff make bills again?' });
+  await allow.getByRole('button', { name: 'Let staff make bills' }).click();
+  await expect(box).not.toBeChecked();
+  await page.goto('/reports/audit');
+  for (const who of ['only the owner', 'the staff']) {
+    const entry = `Let ${who} make bills and take payments in OPD, lab and pharmacy`;
+    await expect(main(page).getByText(entry)).toBeVisible();
+  }
+});
+
 for (const screen of SETUP_SCREENS.filter(({ role }) => role)) {
   test(`${screen.name} works for a clinic without any records`, async ({ page }) => {
     await signIn(page);

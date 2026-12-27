@@ -60,6 +60,7 @@ export default async function BillPage({ params, searchParams }: Props) {
         paneFirst
         pane={
           <BillPane
+            actor={actor}
             view={view}
             notice={<BillNotice view={view} mayReverse={mayReverse} />}
             isOwnPage

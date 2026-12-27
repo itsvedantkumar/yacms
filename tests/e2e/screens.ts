@@ -38,16 +38,20 @@ export async function openPath(page: Page, path: string) {
   await page.locator('h1:not(:text-is("Loading…"))').first().waitFor();
 }
 
+async function linksOn(page: Page, pattern: RegExp, path: string): Promise<string[]> {
+  await openPath(page, path);
+  // Not by role, which leaves out a list that is still closed.
+  const links = page.locator('a[href]');
+  const addresses = await links.evaluateAll((all) =>
+    all.map((link) => link.getAttribute('href')!)
+  );
+  return addresses.filter((address) => pattern.test(address));
+}
+
 /** The first link that looks like this on the first of these screens that has one. */
 async function linkOn(page: Page, pattern: RegExp, ...paths: string[]): Promise<string> {
   for (const path of paths) {
-    await openPath(page, path);
-    // Not by role, which leaves out a list that is still closed.
-    const links = page.locator('a[href]');
-    const addresses = await links.evaluateAll((all) =>
-      all.map((link) => link.getAttribute('href')!)
-    );
-    const found = addresses.find((address) => pattern.test(address));
+    const [found] = await linksOn(page, pattern, path);
     if (found) return found;
   }
   throw new Error(`No link like ${pattern} on ${paths.join(' or ')}`);
@@ -63,6 +67,12 @@ const dueBill = async (page: Page) =>
 /** The seeds have a visit on this day, with their second doctor. */
 const opdDay = `/opd?date=${inDays(20)}&doctor=2`;
 const visit = (page: Page) => linkOn(page, /^\/opd\?.*visit=\d+/, opdDay);
+/**
+ * On the home of the doctor. First what has waited longest for a signature, last what was
+ * signed first: the seeds', whatever other tests write and sign meanwhile.
+ */
+const SUMMARY = /^\/ipd\/\d+\/summary$/;
+const signedSummary = async (page: Page) => (await linksOn(page, SUMMARY, '/')).at(-1)!;
 
 export const SCREENS: Screen[] = [
   { name: 'login', route: '/login', role: null, path: '/login' },
@@ -73,6 +83,7 @@ export const SCREENS: Screen[] = [
   { name: 'home-pharmacy', route: '/', role: 'pharmacy', path: '/' },
   { name: 'home-lab', route: '/', role: 'lab', path: '/' },
   { name: 'home-owner', route: '/', role: 'owner', path: '/' },
+  { name: 'home-doctor', route: '/', role: 'doctor', path: '/' },
   {
     name: 'change-password',
     route: '/change-password',
@@ -153,6 +164,18 @@ export const SCREENS: Screen[] = [
     route: '/ipd/[id]/discharge',
     role: 'front_desk',
     path: async (page) => `${await stay(page)}/discharge`,
+  },
+  {
+    name: 'summary-draft',
+    route: '/ipd/[id]/summary',
+    role: 'doctor',
+    path: (page) => linkOn(page, SUMMARY, '/'),
+  },
+  {
+    name: 'summary-signed',
+    route: '/ipd/[id]/summary',
+    role: 'doctor',
+    path: signedSummary,
   },
 
   { name: 'dues', route: '/dues', role: 'front_desk', path: '/dues' },

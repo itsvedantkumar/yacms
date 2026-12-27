@@ -159,6 +159,7 @@ export async function makeBatch(
     .insert(medicineBatches)
     .values({
       batchNo: `B${next()}`,
+      mfgDate: '2024-01-01',
       expiry: '2099-12-31',
       packSize: 10,
       packMrpPaise: 10_000,

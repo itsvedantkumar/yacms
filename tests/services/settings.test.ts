@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
+import { saveClinic } from '@/app/(app)/settings/clinic/actions';
 import type { Actor, Role } from '@/auth/permissions';
 import type { Db } from '@/db/client';
-import { appointments, auditLog } from '@/db/schema';
+import { appointments, auditLog, clinicSettings } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { DEFAULT_REVIEW, DEFAULT_WELCOME } from '@/domain/messages';
 import { openSittings } from '@/services/appointments';
 import { createBill, getBill } from '@/services/bills';
 import {
@@ -25,7 +27,13 @@ import {
   updateDoctor,
   updateSitting,
 } from '@/services/doctors';
-import { type ClinicDetails, getSettings, updateSettings } from '@/services/settings';
+import {
+  type ClinicDetails,
+  getMessageSettings,
+  getSettings,
+  setStaffBilling,
+  updateSettings,
+} from '@/services/settings';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -36,6 +44,14 @@ import {
   makePatient,
   makeSitting,
 } from '../helpers/fixtures';
+
+const request = vi.hoisted(() => ({
+  db: undefined as unknown,
+  actor: undefined as unknown,
+}));
+vi.mock('@/db/client', () => ({ getDb: async () => request.db }));
+vi.mock('@/auth/session', () => ({ requireUser: async () => request.actor }));
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
 
 /** A valid number published as an example. */
 const GSTIN = '27AAPFU0939F1ZV';
@@ -64,6 +80,20 @@ const CLINIC: ClinicDetails = {
   uhidPrefix: 'TST',
   receiptFooter: '',
   ipdMedicinesExempt: true,
+  reviewUrl: null,
+  welcomeMessage: null,
+  reviewMessage: null,
+  summaryDiagnosisText: null,
+  summaryTreatmentText: null,
+  summaryFollowUpText: null,
+};
+const TEXTS = {
+  reviewUrl: 'https://example.com/review',
+  welcomeMessage: 'Hello {name}',
+  reviewMessage: 'Tell others: {link}',
+  summaryDiagnosisText: 'Diagnosed with',
+  summaryTreatmentText: 'Treated with',
+  summaryFollowUpText: 'Come back in a week',
 };
 
 let testDb: TestDb;
@@ -74,8 +104,10 @@ beforeAll(async () => {
   testDb = await createTestDb();
   db = testDb.db;
   owner = await makeActor(db, 'owner');
+  Object.assign(request, { db, actor: owner });
 });
 afterAll(() => testDb.close());
+afterEach(() => vi.unstubAllEnvs());
 
 async function lastAudit() {
   const rows = await db.select().from(auditLog).orderBy(auditLog.id);
@@ -133,6 +165,160 @@ test('the ID prefix is 2 to 5 letters and is stored in capitals', async () => {
   }
   await updateSettings(db, owner, { ...CLINIC, uhidPrefix: 'tst' });
   expect(await getSettings(db, owner)).toMatchObject({ uhidPrefix: 'TST' });
+});
+
+const isStaffBilling = async () =>
+  (await db.select().from(clinicSettings))[0]!.staffBilling;
+
+test('only the owner decides whether the staff make bills, and it is logged', async () => {
+  for (const staffBilling of [false, true]) {
+    await setStaffBilling(db, owner, staffBilling);
+    expect(await isStaffBilling()).toBe(staffBilling);
+    expect(await lastAudit()).toEqual({
+      ...{ userId: owner.id, action: 'settings.staff_billing', entityId: 1 },
+      detail: { staffBilling },
+    });
+  }
+  const logged = await db.$count(auditLog);
+  await setStaffBilling(db, owner, true);
+
+  for (const role of ['front_desk', 'pharmacy', 'lab', 'doctor'] as const) {
+    const actor = await makeActor(db, role);
+    await expect(setStaffBilling(db, actor, false)).rejects.toThrow(ForbiddenError);
+  }
+  vi.stubEnv('DEMO_PUBLIC', '1');
+  await expect(setStaffBilling(db, owner, false)).rejects.toThrow(
+    'This is switched off in the public demo.'
+  );
+  expect(await isStaffBilling()).toBe(true);
+  expect(await db.$count(auditLog)).toBe(logged);
+});
+
+test('details read before billing was locked do not unlock it when they are saved', async () => {
+  const details = await getSettings(db, owner);
+  await setStaffBilling(db, owner, false);
+  await updateSettings(db, owner, { ...details, address: '2 Test Road' });
+  expect(await isStaffBilling()).toBe(false);
+  expect(await lastAudit()).toMatchObject({ detail: { changed: ['address'] } });
+  await setStaffBilling(db, owner, true);
+});
+
+test('the texts for patients are trimmed, and null when empty or built in', async () => {
+  const padded = Object.entries(TEXTS).map(([name, text]) => [name, `  ${text}\n`]);
+  await updateSettings(db, owner, { ...CLINIC, ...Object.fromEntries(padded) });
+  expect(await getSettings(db, owner)).toEqual({ ...CLINIC, ...TEXTS });
+  expect(await getMessageSettings(db)).toEqual({
+    ...{ clinicName: 'Test Clinic', phone: '' },
+    ...{ reviewUrl: 'https://example.com/review', welcomeMessage: 'Hello {name}' },
+    reviewMessage: 'Tell others: {link}',
+  });
+
+  const empty = Object.fromEntries(Object.keys(TEXTS).map((name) => [name, ' ']));
+  const builtIn = {
+    welcomeMessage: ` ${DEFAULT_WELCOME} `,
+    reviewMessage: `${DEFAULT_REVIEW}\n`,
+  };
+  for (const typed of [empty, { ...empty, ...builtIn }]) {
+    await updateSettings(db, owner, { ...CLINIC, ...TEXTS });
+    await updateSettings(db, owner, { ...CLINIC, ...typed });
+    expect(await getSettings(db, owner)).toEqual(CLINIC);
+  }
+  expect(await getMessageSettings(db)).toMatchObject({
+    ...{ reviewUrl: null, reviewMessage: DEFAULT_REVIEW },
+    // The clinic has no phone number to give.
+    welcomeMessage: DEFAULT_WELCOME.replace(' Phone: {phone}', ''),
+  });
+  await updateSettings(db, owner, { ...CLINIC, phone: '020 5550 0100' });
+  expect(await getMessageSettings(db)).toMatchObject({ welcomeMessage: DEFAULT_WELCOME });
+});
+
+test('a text that gives the phone number of the clinic needs one', async () => {
+  const withPhone = { phone: '020 5550 0100', welcomeMessage: 'Hello, call {phone}' };
+  await updateSettings(db, owner, { ...CLINIC, ...withPhone });
+  for (const field of ['welcomeMessage', 'reviewMessage'] as const) {
+    const texts = { [field]: 'Call {phone} {link}' };
+    const saving = updateSettings(db, owner, { ...CLINIC, ...texts });
+    await expect(saving).rejects.toMatchObject({
+      field,
+      message:
+        'Enter the phone number of the clinic above, or take {phone} out of this text.',
+    });
+  }
+  expect(await getSettings(db, owner)).toMatchObject(withPhone);
+  await updateSettings(db, owner, CLINIC);
+});
+
+test('texts of the greatest length are saved', async () => {
+  const longest = {
+    reviewUrl: `https://${'x'.repeat(292)}`,
+    welcomeMessage: 'x'.repeat(600),
+    reviewMessage: `{link}${'x'.repeat(594)}`,
+    summaryDiagnosisText: 'x'.repeat(4000),
+    summaryTreatmentText: 'x'.repeat(4000),
+    summaryFollowUpText: 'x'.repeat(4000),
+  };
+  await updateSettings(db, owner, { ...CLINIC, ...longest });
+  expect(await getSettings(db, owner)).toMatchObject(longest);
+});
+
+const BAD_LINK = 'Enter a link that starts with https://';
+test.each<[keyof typeof TEXTS, string, string]>([
+  ['reviewUrl', BAD_LINK, 'http://example.com/review'],
+  ['reviewUrl', BAD_LINK, 'javascript:alert(1)//https://example.com'],
+  ['reviewUrl', BAD_LINK, 'https://example.com/a review'],
+  ['reviewUrl', BAD_LINK, `https://${'x'.repeat(293)}`],
+  ['reviewMessage', 'Put {link} where the review link goes.', 'Please review us'],
+  ['reviewMessage', 'Use at most 600 characters.', `{link}${'x'.repeat(595)}`],
+  ['welcomeMessage', 'Use at most 600 characters.', 'x'.repeat(601)],
+  ['summaryDiagnosisText', 'Use at most 4000 characters.', 'x'.repeat(4001)],
+  ['summaryTreatmentText', 'Use at most 4000 characters.', 'x'.repeat(4001)],
+  ['summaryFollowUpText', 'Use at most 4000 characters.', 'x'.repeat(4001)],
+])('a wrong %s is refused: %s', async (field, message, text) => {
+  const saving = updateSettings(db, owner, { ...CLINIC, [field]: text });
+  await expect(saving).rejects.toMatchObject({ name: 'ValidationError', field, message });
+});
+
+/** What the browser sends for the form: every line of a large box ends in two characters. */
+function formOf(change: Partial<Record<keyof ClinicDetails, string>> = {}): FormData {
+  const form = new FormData();
+  const boxes = {
+    ...{ clinicName: 'Test Clinic', address: '', phone: '', uhidPrefix: 'TST' },
+    ...{ registrationNo: '', clinicGstin: '', receiptFooter: '' },
+    ...{ pharmacyName: 'Test Pharmacy', drugLicenceNo: '', pharmacyGstin: '' },
+    ...{ ipdMedicinesExempt: 'on', ...TEXTS, ...change },
+  };
+  for (const [name, value] of Object.entries(boxes)) {
+    form.set(name, value.replaceAll('\n', '\r\n'));
+  }
+  return form;
+}
+
+test('the texts are saved with the form, and stay when it is saved again', async () => {
+  const welcomeMessage = 'Hello {name}\nYour patient ID is {patient_id}';
+  expect(await saveClinic({ ok: false }, formOf({ welcomeMessage }))).toEqual({
+    ok: true,
+  });
+  const saved = { ...CLINIC, ...TEXTS, welcomeMessage };
+  expect(await getSettings(db, owner)).toEqual(saved);
+
+  const again = formOf({ welcomeMessage, address: '3 Test Road' });
+  expect(await saveClinic({ ok: false }, again)).toEqual({ ok: true });
+  expect(await getSettings(db, owner)).toEqual({ ...saved, address: '3 Test Road' });
+  expect(await lastAudit()).toMatchObject({ detail: { changed: ['address'] } });
+});
+
+test('what the form cannot save is said at its box, and nothing is saved', async () => {
+  await updateSettings(db, owner, CLINIC);
+  for (const [field, typed, message] of [
+    ['reviewUrl', 'www.example.com', 'Enter a link that starts with https://'],
+    ['reviewMessage', 'Thank you', 'Put {link} where the review link goes.'],
+    ['welcomeMessage', 'x'.repeat(601), 'Use at most 600 characters.'],
+    ['summaryFollowUpText', 'x'.repeat(4001), 'Use at most 4000 characters.'],
+  ] as const) {
+    const answer = await saveClinic({ ok: false }, formOf({ [field]: typed }));
+    expect(answer).toMatchObject({ ok: false, fieldErrors: { [field]: message } });
+  }
+  expect(await getSettings(db, owner)).toEqual(CLINIC);
 });
 
 test('with a pharmacy GST number the next pharmacy bill is a tax invoice', async () => {
@@ -382,6 +568,7 @@ test.each<Role>(['front_desk', 'pharmacy', 'lab'])(
     const calls = [
       getSettings(db, actor),
       updateSettings(db, actor, CLINIC),
+      setStaffBilling(db, actor, false),
       getDoctor(db, actor, 1),
       listDoctorsWithSittings(db, actor),
       createDoctor(db, actor, DOCTOR),

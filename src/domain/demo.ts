@@ -11,6 +11,8 @@ export const DEMO_STAFF = {
   front_desk: { username: 'frontdesk', fullName: 'Meera Example' },
   pharmacy: { username: 'pharmacy', fullName: 'Farah Example' },
   lab: { username: 'lab', fullName: 'Lalit Example' },
+  // One of the doctors in `scripts/demo/catalog.ts`.
+  doctor: { username: 'doctor', fullName: 'Dr Demo One' },
 } as const satisfies Record<Role, { username: string; fullName: string }>;
 
 /**

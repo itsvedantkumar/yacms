@@ -4,6 +4,7 @@ import type { Db } from '@/db/client';
 import { admissionCharges, doctors, services } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { ConflictError, ValidationError } from '@/domain/errors';
+import { logAudit } from '../audit';
 import { lockOpenStay } from './admit';
 import { pricedItem } from './charges';
 
@@ -81,6 +82,9 @@ export async function repeatCharges(
         createdBy: actor.id,
       }))
     );
+    await logAudit(tx, actor, 'charge.repeat', 'admission', admissionId, {
+      count: items.length,
+    });
     return {
       count: items.length,
       amountPaise: items.reduce(

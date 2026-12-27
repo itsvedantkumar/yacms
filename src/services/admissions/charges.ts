@@ -34,11 +34,12 @@ export async function addCharge(
         createdBy: actor.id,
       })
       .returning({ id: admissionCharges.id });
-    return {
-      chargeId: row!.id,
-      description: charge.description,
-      amountPaise: charge.qty * charge.unitPricePaise,
-    };
+    const amountPaise = charge.qty * charge.unitPricePaise;
+    await logAudit(tx, actor, 'charge.add', 'admission_charge', row!.id, {
+      admissionId: input.admissionId,
+      amountPaise,
+    });
+    return { chargeId: row!.id, description: charge.description, amountPaise };
   });
 }
 
