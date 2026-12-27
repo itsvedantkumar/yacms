@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { checkContent, missingForSigning, type SummaryContent } from '@/domain/summary';
+import {
+  checkContent,
+  checkDraft,
+  missingForSigning,
+  signingProblems,
+  type SummaryContent,
+} from '@/domain/summary';
 
 const FULL: SummaryContent = {
   dischargeDate: '2026-12-27',
@@ -94,4 +100,46 @@ test('signing needs the date, the diagnosis, the treatment and the follow-up', (
     })
   ).toEqual(['dischargeDate', 'diagnosis', 'treatment', 'followUp']);
   expect(missingForSigning({ ...FULL, treatment: '' })).toEqual(['treatment']);
+});
+
+const problems = (content: Partial<SummaryContent>, today = '2026-12-27') =>
+  signingProblems({ ...FULL, ...content }, '2026-12-24', today);
+
+test('every box that stops the signature is named at once', () => {
+  expect(problems({})).toEqual({});
+  expect(
+    problems({ dischargeDate: null, diagnosis: '', treatment: '', followUp: '' })
+  ).toEqual({
+    dischargeDate: 'Enter the date of discharge.',
+    diagnosis: 'Write the diagnosis.',
+    treatment: 'Write the treatment given.',
+    followUp: 'Write what happens next.',
+  });
+  // What cannot be saved cannot be signed either.
+  expect(problems({ vitals: { bp: 'x'.repeat(21) } })).toEqual({
+    'vitals.bp': 'Use at most 20 characters.',
+  });
+});
+
+test('the discharge is on or after the day of admission, and signed not before it', () => {
+  const before = 'The date of discharge is before the admission.';
+  const future = 'The date of discharge is in the future.';
+  expect(problems({ dischargeDate: '2026-12-23' })).toEqual({ dischargeDate: before });
+  expect(problems({ dischargeDate: '2026-12-24' })).toEqual({});
+  expect(problems({ dischargeDate: '2026-12-28' })).toEqual({ dischargeDate: future });
+  const planned = { ...FULL, dischargeDate: '2026-12-28' };
+  expect(checkDraft(planned, '2026-12-24')).toEqual(planned);
+});
+
+test('a row with a dose but no medicine is refused, and an empty one dropped', () => {
+  const empty = { name: '', dose: ' ', when: '', days: '' };
+  expect(
+    checkDraft({ ...FULL, medicines: [empty, row] }, '2026-12-24').medicines
+  ).toEqual([row]);
+  for (const name of ['dose', 'when', 'days']) {
+    const medicines = [empty, { ...empty, [name]: '1' }];
+    expect(() => checkDraft({ ...FULL, medicines }, '2026-12-24')).toThrow(
+      refused('medicines.1.name')
+    );
+  }
 });

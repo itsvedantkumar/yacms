@@ -1,5 +1,5 @@
 import { EmptyState } from '@/components/empty-state';
-import { formatDateTime, formatDay } from '@/components/format';
+import { formatDay } from '@/components/format';
 import { Split } from '@/components/split';
 import { istDate } from '@/domain/dates';
 import { listSummaryWork, type SummaryStay } from '@/services/summaries';
@@ -7,10 +7,11 @@ import { type Home, ShortList } from './home-parts';
 
 const rowOf = ({ admissionId, patientName, uhid, ipNo, room }: SummaryStay) => ({
   key: admissionId,
+  href: `/ipd/${admissionId}/summary`,
   name: patientName,
   below: [uhid, ipNo, room].filter(Boolean).join(', '),
 });
-const admittedRow = (stay: SummaryStay) => ({
+export const admittedRow = (stay: SummaryStay) => ({
   ...rowOf(stay),
   end: `Admitted ${formatDay(istDate(stay.admittedAt))}`,
 });
@@ -34,7 +35,7 @@ export const DoctorHome: Home = async ({ db, actor }) => {
           empty="Nothing was signed in the last 30 days."
           rows={signed.map((stay) => ({
             ...rowOf(stay),
-            end: formatDateTime(stay.signedAt),
+            end: formatDay(istDate(stay.signedAt)),
           }))}
         />
       }

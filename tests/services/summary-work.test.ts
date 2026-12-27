@@ -121,7 +121,7 @@ test('whoever is linked to no doctor gets nothing, and other desks are refused',
   }
 });
 
-test('the home of a doctor has the three lists, without a link and without money', async () => {
+test('the home of a doctor has the three lists, which open the summaries, without money', async () => {
   const html = await htmlOf(doctor(doctorId));
   const captions = [...html.matchAll(/<caption[^>]*>([^<]+)</g)].map(
     ([, title]) => title
@@ -131,6 +131,12 @@ test('the home of a doctor has the three lists, without a link and without money
   expect(html).toContain('Room 2');
   expect(html).not.toContain('Not Mine');
   expect(html).not.toContain('No patients admitted under you');
-  expect(html).not.toContain('href=');
+  const links = [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href!);
+  const { toSign, admitted, signed } = await listSummaryWork(db, doctor(doctorId));
+  expect(links).toEqual(
+    [...toSign, ...admitted, ...signed].map(
+      ({ admissionId }) => `/ipd/${admissionId}/summary`
+    )
+  );
   expect(html).not.toContain('₹');
 });

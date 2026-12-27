@@ -55,5 +55,8 @@ export type SeededBills = {
    * yesterday: room, nursing at Rs 400 (Rs 500 today) and a doctor visit.
    */
   roundStay: number;
+  /** The stays of `Summary Sample <browser>`, with a draft, and `Signed Sample <browser>`. */
+  draftStay: number;
+  signedStay: number;
 };
 export const SEEDED_BILLS_FILE = '.data/e2e-bills.json';

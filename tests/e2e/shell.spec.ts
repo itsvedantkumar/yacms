@@ -36,6 +36,8 @@ const PLACES: Record<string, string | RegExp> = {
 /** What the menu marks on this screen: one entry, or none where no entry fits. */
 function placesOf({ name, route, role }: Screen) {
   if (route === '/not-allowed' || name === 'bill-unknown') return [];
+  // Whose menu is Home only.
+  if (role === 'doctor' && route !== '/') return [];
   const section = route.split('/')[1]!;
   if (section === 'reports') return [role === 'owner' ? 'Reports' : 'My collection'];
   return [PLACES[section]!];
@@ -80,7 +82,9 @@ for (const screen of SCREENS) {
     await expect(currentEntry(page)).toHaveText(placesOf(screen));
     for (const size of sizes) {
       await page.setViewportSize(size);
-      expect(await page.evaluate(blueButtons), `${size.width} px`).toHaveLength(1);
+      // A doctor starts from the lists on Home, and the header has no button to give.
+      const count = screen.name === 'home-doctor' ? 0 : 1;
+      expect(await page.evaluate(blueButtons), `${size.width} px`).toHaveLength(count);
     }
   });
 }
