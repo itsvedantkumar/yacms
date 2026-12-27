@@ -37,6 +37,8 @@ No new library or service was added.
 - **A drawn or uploaded signature instead of the password:** it proves nothing about who signed.
 - **A second print route for the summary:** one route with two faces is enough.
 - **Numbers without the year:** the year is how the clinic's accountant reads them.
+- **One row for each medicine in the list, with the batch to sell next:** shorter, but batch, expiry and MRP of the rest of the shelf are a click away ([picture](../design/0006-medicines-ab.png)).
+- **The signature at the left of the summary:** at the right it stands apart from the text ([picture](../design/0006-summary-ab.png)).
 
 ## Consequences
 

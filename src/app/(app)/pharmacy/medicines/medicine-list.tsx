@@ -126,7 +126,7 @@ export function MedicineList({
             isNumber: true,
             cell: ({ medicine, batch }) =>
               batch ? (
-                countUnits(batch.qtyOnHand, medicine.unit)
+                <StockCell batch={batch} unit={medicine.unit} today={today} />
               ) : (
                 <StatusBadge tone="bad">Out of stock</StatusBadge>
               ),
@@ -164,6 +164,21 @@ function findMedicines(medicines: ListedMedicine[], text: string): Found[] {
 function toRows({ medicine, batches }: Found): Row[] {
   if (batches.length === 0) return [{ medicine, batch: null, isFirst: true }];
   return batches.map((batch, i) => ({ medicine, batch, isFirst: i === 0 }));
+}
+
+/** Says that expired packs are not for sale: the total beside the name leaves them out. */
+function StockCell({
+  batch,
+  unit,
+  today,
+}: {
+  batch: StockBatch;
+  unit: string;
+  today: string;
+}) {
+  const count = countUnits(batch.qtyOnHand, unit);
+  if (batch.expiry >= today) return count;
+  return <span className="text-quiet">{count}, not for sale</span>;
 }
 
 function MedicineCell({ medicine, today }: { medicine: ListedMedicine; today: string }) {
