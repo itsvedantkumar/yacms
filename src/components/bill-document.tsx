@@ -17,7 +17,7 @@ export function BillDocument({ view }: { view: BillView }) {
   const isCancelled = bill.status === 'cancelled';
   const about = { patient, paper: `Bill ${bill.billNo}` };
   return (
-    <PaperSheet about={about}>
+    <PaperSheet size={bill.type === 'ipd' ? 'quarter' : undefined} about={about}>
       {/* Only a mark, drawn by the style sheet; the words are at the end of the bill. */}
       {isCancelled && <div className="watermark" />}
       <SellerHeader seller={seller} title={bill.docTitle} />
@@ -244,7 +244,7 @@ function PaymentList({ view: { bill, payments, ipNo } }: { view: BillView }) {
       {payments.map((payment) => {
         const isRefund = payment.kind === 'refund';
         return (
-          <div key={payment.id} className="flex justify-between gap-4">
+          <div key={payment.id} className="flex break-inside-avoid justify-between gap-4">
             <span className="min-w-0 wrap-anywhere">
               {isRefund ? 'Refund' : 'Paid'} by {MODE_LABELS[payment.mode]},{' '}
               {formatDateTime(payment.createdAt)},{' '}
@@ -258,7 +258,7 @@ function PaymentList({ view: { bill, payments, ipNo } }: { view: BillView }) {
         );
       })}
       {bill.status !== 'cancelled' && (
-        <p className="mt-1 flex justify-between gap-4 text-paper-strong font-bold">
+        <p className="mt-1 flex break-before-avoid justify-between gap-4 text-paper-strong font-bold">
           <span>{balancePaise < 0 ? 'Refund due' : 'Balance due'}</span>
           <span className="tabular-nums">{formatINR(Math.abs(balancePaise))}</span>
         </p>

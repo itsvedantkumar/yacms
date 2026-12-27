@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react';
 import { BillDocument } from '@/components/bill-document';
+import {
+  Facts,
+  PaperFooter,
+  PaperSheet,
+  patientFacts,
+  SellerHeader,
+} from '@/components/document';
 import { PaymentDocument } from '@/components/payment-document';
-import { BILL, CANCELLED_BILL, RECEIPT } from './samples';
+import { BILL, CANCELLED_BILL, DEPOSIT, RECEIPT, STAY_BILL } from './samples';
 import { Specimen } from './specimen';
 
 const TEMPLATES: { name: string; code: string; use: string; drawing: ReactNode }[] = [
@@ -238,6 +245,39 @@ export function Paper() {
         <PaperTable>
           <BillDocument view={BILL} />
           <PaymentDocument view={RECEIPT} />
+        </PaperTable>
+      </Specimen>
+      <Specimen
+        name="Papers of a stay"
+        code="PaperSheet, quarter"
+        use="Deposit receipt, refund voucher, interim bill and final bill. The A4 sheet is cut in four before printing, and a long bill goes on with the next small sheet."
+      >
+        <PaperTable>
+          <PaymentDocument view={DEPOSIT} />
+          <BillDocument view={STAY_BILL} />
+        </PaperTable>
+      </Specimen>
+      <Specimen
+        name="Whole sheet"
+        code="PaperSheet, full"
+        use="For the discharge summary, which is read by the next doctor and needs the room."
+      >
+        <PaperTable>
+          <PaperSheet size="full">
+            <SellerHeader seller={STAY_BILL.seller} title="Discharge summary" />
+            <Facts facts={patientFacts(STAY_BILL.patient)} />
+            <h3 className="border-t border-black pt-4 text-paper-strong font-bold">
+              Diagnosis
+            </h3>
+            <p className="mt-1">
+              What the patient takes home stands here, in the words of the doctor. The
+              lines are longer than on other papers, and the text is as large.
+            </p>
+            <PaperFooter
+              by={`Printed by ${STAY_BILL.createdByName}`}
+              seller={STAY_BILL.seller}
+            />
+          </PaperSheet>
         </PaperTable>
       </Specimen>
       <Specimen

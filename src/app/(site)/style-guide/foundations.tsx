@@ -306,9 +306,13 @@ export function Type() {
         <SizeList sizes={SIZES} />
       </Specimen>
       <Specimen name="Sizes on paper" use="For bills, receipts and other prints.">
-        <div data-paper>
-          <SizeList sizes={PAPER_SIZES} />
-        </div>
+        <SizeList sizes={PAPER_SIZES} paper="a5" />
+      </Specimen>
+      <Specimen
+        name="Sizes on a quarter sheet"
+        use="The same four, smaller, for the papers of a stay. Nothing on paper is smaller than these."
+      >
+        <SizeList sizes={PAPER_SIZES} paper="quarter" />
       </Specimen>
       <Specimen name="Weights" use="Heavier text is what to read first.">
         <ul className="grid grid-cols-2 gap-6 md:grid-cols-4">
@@ -327,7 +331,8 @@ export function Type() {
   );
 }
 
-function SizeList({ sizes }: { sizes: typeof SIZES }) {
+function SizeList({ sizes, paper }: { sizes: typeof SIZES; paper?: 'a5' | 'quarter' }) {
+  const within = paper && `[data-paper='${paper}']`;
   return (
     <ul className="border-t border-line">
       {sizes.map(({ token, look, sample, use }) => (
@@ -335,13 +340,15 @@ function SizeList({ sizes }: { sizes: typeof SIZES }) {
           key={token}
           className="gap-x-6 border-b border-line-soft py-4 md:grid md:grid-cols-5 md:items-center"
         >
-          <p className={`min-w-0 md:col-span-3 ${look}`}>{sample}</p>
+          <p data-paper={paper} className={`min-w-0 md:col-span-3 ${look}`}>
+            {sample}
+          </p>
           <p className="text-small text-quiet max-md:mt-2 md:col-span-2">
             <span className="block text-body font-medium text-ink">{token}</span>
             {use}
             <span className="block tabular-nums">
-              <TokenValue name={`--text-${token}`} /> on a line of{' '}
-              <TokenValue name={`--text-${token}--line-height`} />
+              <TokenValue name={`--text-${token}`} within={within} /> on a line of{' '}
+              <TokenValue name={`--text-${token}--line-height`} within={within} />
             </span>
           </p>
         </li>
@@ -418,9 +425,21 @@ function BarList({
 /** The bars are drawn to scale: the widest page fills the picture. */
 const WIDTHS = [
   { token: 'site', bar: 'w-site', use: 'This page and the front page' },
+  {
+    token: 'sheet-full',
+    bar: 'w-sheet-full',
+    use: 'Discharge summary, as wide as A4',
+    text: 'paper-full',
+  },
   { token: 'form', bar: 'w-form', use: 'Forms, left under the title' },
   { token: 'paper', bar: 'w-paper', use: 'Bills and receipts, as wide as A5' },
   { token: 'auth', bar: 'w-auth', use: 'Sign in' },
+  {
+    token: 'sheet-quarter',
+    bar: 'w-sheet-quarter',
+    use: 'Papers of a stay, as wide as a quarter of A4',
+    text: 'paper-quarter',
+  },
 ];
 const SCREENS = [
   {
@@ -471,7 +490,7 @@ export function Layout() {
         use="What is read line by line has a widest size; drawn to scale."
       >
         <ul className="border-t border-line">
-          {WIDTHS.map(({ token, bar, use }) => (
+          {WIDTHS.map(({ token, bar, use, text }) => (
             <li
               key={token}
               className="grid grid-cols-3 items-center gap-x-4 border-b border-line-soft py-3"
@@ -491,7 +510,15 @@ export function Layout() {
                 >
                   <rect height="10" className={`fill-accent ${bar}`} />
                 </svg>
-                <p className="text-small text-quiet">{use}</p>
+                <p className="text-small text-quiet">
+                  {use}
+                  {text && (
+                    <>
+                      . Between its margins: {text},{' '}
+                      <TokenValue name={`--container-${text}`} />
+                    </>
+                  )}
+                </p>
               </div>
             </li>
           ))}

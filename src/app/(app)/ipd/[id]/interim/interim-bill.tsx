@@ -30,7 +30,7 @@ export function InterimBill({
   const charges = view.charges.filter((charge) => charge.removedAt === null);
   const about = { patient, paper: `Interim bill, ${admission.ipNo}` };
   return (
-    <PaperSheet about={about}>
+    <PaperSheet size="quarter" about={about}>
       <SellerHeader seller={seller} title="Interim bill" />
       <Facts
         facts={[
@@ -43,38 +43,42 @@ export function InterimBill({
           { label: 'Days admitted', value: admission.days },
         ]}
       />
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="border-y border-black text-left text-paper-small">
-            <th className="py-1.5 font-semibold">Service</th>
-            <th className={`font-semibold ${NUMBER}`}>Qty</th>
-            <th className={`font-semibold ${NUMBER}`}>Rate</th>
-            <th className={`font-semibold ${NUMBER}`}>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {charges.map((charge) => (
-            <Item
-              key={charge.id}
-              name={charge.description}
-              date={formatDay(charge.chargedOn)}
-              qty={charge.qty}
-              ratePaise={charge.unitPricePaise}
-              paise={charge.amountPaise}
-            />
-          ))}
-          {view.accountBills.map((bill) => (
-            <Item
-              key={bill.billNo}
-              name={`${BILL_TYPE_LABELS[bill.type]} bill ${bill.billNo}`}
-              date={formatDay(istDate(bill.createdAt))}
-              qty={1}
-              ratePaise={bill.totalPaise}
-              paise={bill.totalPaise}
-            />
-          ))}
-        </tbody>
-      </table>
+      {charges.length + view.accountBills.length === 0 ? (
+        <p className="border-y border-black py-1.5">No charges yet.</p>
+      ) : (
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="border-y border-black text-left text-paper-small">
+              <th className="py-1.5 font-semibold">Service</th>
+              <th className={`font-semibold ${NUMBER}`}>Qty</th>
+              <th className={`font-semibold ${NUMBER}`}>Rate</th>
+              <th className={`font-semibold ${NUMBER}`}>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {charges.map((charge) => (
+              <Item
+                key={charge.id}
+                name={charge.description}
+                date={formatDay(charge.chargedOn)}
+                qty={charge.qty}
+                ratePaise={charge.unitPricePaise}
+                paise={charge.amountPaise}
+              />
+            ))}
+            {view.accountBills.map((bill) => (
+              <Item
+                key={bill.billNo}
+                name={`${BILL_TYPE_LABELS[bill.type]} bill ${bill.billNo}`}
+                date={formatDay(istDate(bill.createdAt))}
+                qty={1}
+                ratePaise={bill.totalPaise}
+                paise={bill.totalPaise}
+              />
+            ))}
+          </tbody>
+        </table>
+      )}
       {/* On one sheet, so that no line of it stands alone on the next. */}
       <div className="break-inside-avoid">
         <div className="mt-3 grid gap-1">
@@ -93,18 +97,20 @@ export function InterimBill({
             </Line>
           ))}
           {depositsPaise > 0 && (
-            <Line paise={depositsPaise} className="mt-1 font-semibold">
+            <Line paise={depositsPaise} className="mt-1 break-before-avoid font-semibold">
               Total deposits
             </Line>
           )}
           <Line
             paise={Math.abs(balancePaise)}
-            className="mt-1 text-paper-strong font-bold"
+            className="mt-1 break-before-avoid text-paper-strong font-bold"
           >
             {balancePaise < 0 ? 'Deposit left' : 'To pay so far'}
           </Line>
         </div>
-        <p className="mt-3">This is not the final bill. More charges may be added.</p>
+        <p className="mt-3 break-before-avoid">
+          This is not the final bill. More charges may be added.
+        </p>
         <PaperFooter by={`Printed by ${printedBy}`} seller={seller} about={about} />
       </div>
     </PaperSheet>
@@ -143,7 +149,7 @@ function Line({
   children: ReactNode;
 }) {
   return (
-    <p className={`flex justify-between gap-4 ${className}`}>
+    <p className={`flex break-inside-avoid justify-between gap-4 ${className}`}>
       <span className="min-w-0 wrap-anywhere">{children}</span>
       <span className="tabular-nums">{formatINR(paise)}</span>
     </p>

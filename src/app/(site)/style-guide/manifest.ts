@@ -130,7 +130,7 @@ export const SECTIONS = [
     id: 'paper',
     group: 'Screens',
     title: 'Paper',
-    text: 'Bills and receipts are black on white, for any printer, and fit on A5 and A4.',
+    text: 'Black on white, for any printer. The papers of a stay fit on a quarter of an A4 sheet, the discharge summary on a whole one, and all others on A5 and A4.',
   },
 ] as const;
 
