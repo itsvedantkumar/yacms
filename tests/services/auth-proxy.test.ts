@@ -42,6 +42,8 @@ test.each([
   '/style-guide',
   '/welcome',
   '/api/health',
+  '/api/assistant/token/mcp',
+  '/api/assistant/token%2Fmcp',
   '/robots.txt',
 ])('%s is public', (path) => {
   expect(visit(path).headers.get('location')).toBeNull();
@@ -55,7 +57,6 @@ test.each([
   '/r',
   '/api/health/x',
   '/api/assistants',
-  '/api/assistant/x/y',
   '/api/patients/search',
   '/change-password',
   '/choose-password',

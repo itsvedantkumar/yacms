@@ -11,7 +11,8 @@ const PUBLIC_PATHS = [
   '/api/health',
   '/robots.txt',
 ];
-const PUBLIC_PREFIXES = ['/r/'];
+// Below an assistant link there is nothing, but a redirect would repeat its token.
+const PUBLIC_PREFIXES = ['/r/', '/api/assistant/'];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the

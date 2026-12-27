@@ -215,6 +215,52 @@ test('the message with the link is shown once, and not lost by a slip', async ({
   await turnOff(page, label, 'Meera Example');
 });
 
+test('the link of a person without access can be turned off, and stays off', async ({
+  page,
+  playwright,
+  unique,
+}) => {
+  const person = unique('Tarun');
+  const label = unique('Gemini');
+  const dialog = page.getByRole('dialog');
+  await page.goto('/settings/staff');
+  await page.getByRole('button', { name: 'Add staff' }).click();
+  await dialog.getByLabel('Full name').fill(person);
+  await dialog.getByLabel('Username').fill(`t${person.slice(-6)}`);
+  await dialog.getByText('Pharmacy: medicine sales').click();
+  await dialog.getByRole('button', { name: 'Add staff' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  const { ready, url } = await makeLink(page, `${person} (pharmacy)`, label);
+  await ready.getByRole('button', { name: 'Done' }).click();
+  const assistant = await playwright.request.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  const status = async () => (await send(assistant, url, 'tools/list', {})).status();
+  expect(await status()).toBe(200);
+
+  await page.goto('/settings/staff');
+  await page.getByRole('button', { name: person }).click();
+  await dialog.getByRole('button', { name: 'Remove access' }).click();
+  await page
+    .getByRole('dialog', { name: `Remove access for ${person}?` })
+    .getByRole('button', { name: 'Remove access' })
+    .click();
+  await expect(rowOf(page, person)).toContainText('No access');
+  expect(await status()).toBe(404);
+
+  await page.goto('/settings/assistants');
+  await expect(rowOf(page, label)).toContainText('No access');
+  await turnOff(page, label, person);
+
+  await page.goto('/settings/staff');
+  await page.getByRole('button', { name: person }).click();
+  await dialog.getByRole('button', { name: 'Give access back' }).click();
+  await expect(rowOf(page, person)).not.toContainText('No access');
+  expect(await status()).toBe(404);
+  await assistant.dispose();
+});
+
 test('nobody but the owner opens the assistant links', async ({ openAs }) => {
   const desk = await openAs('front_desk');
   await desk.goto('/settings/assistants');
