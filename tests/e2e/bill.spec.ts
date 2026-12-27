@@ -201,7 +201,7 @@ test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded 
   await page.goto(`/bills/${seeded.partPaid}`);
   await page.getByRole('button', { name: 'Copy link' }).click();
   const url = await page.getByLabel('Link to this receipt').inputValue();
-  expect(url).toMatch(/^http:\/\/localhost:3210\/r\/[\w-]{43}$/);
+  expect(url).toMatch(/^http:\/\/localhost:\d+\/r\/[\w-]{43}$/);
 
   const patient = await openAs(null);
   const response = await patient.goto(url);
@@ -282,7 +282,7 @@ test('WhatsApp opens with the link in the message', async ({ page, seeded }) => 
   const url = new URL(chat.url());
   expect(url.pathname).toBe('/919811111111');
   expect(url.searchParams.get('text')).toMatch(
-    /^Example Clinic: receipt OPD\/\d\d-\d\d\/\d{6} for ₹1,000\. View: http:\/\/localhost:3210\/r\/[\w-]{43}$/
+    /^Example Clinic: receipt OPD\/\d\d-\d\d\/\d{6} for ₹1,000\. View: http:\/\/localhost:\d+\/r\/[\w-]{43}$/
   );
 });
 

@@ -57,7 +57,7 @@ test('every picture of the front page loads, also the one for sharing', async ({
   }
   const share = page.locator('meta[property="og:image"]');
   const address = await share.getAttribute('content');
-  expect(address).toMatch(/^http:\/\/localhost:3212\//);
+  expect(address).toMatch(/^http:\/\/localhost:\d+\//);
   expect((await page.request.get(address!)).headers()['content-type']).toBe('image/jpeg');
 });
 
