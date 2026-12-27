@@ -1,4 +1,4 @@
-# 0006. A private link for a staff member's AI assistant
+# 0007. A private link for a staff member's AI assistant
 
 Date: 2026-12-27. Status: accepted.
 
