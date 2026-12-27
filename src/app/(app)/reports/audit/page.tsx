@@ -35,7 +35,7 @@ export default async function AuditPage({ searchParams }: Props) {
         }
         columns={[
           { header: 'What happened', cell: (entry) => <WhatHappened entry={entry} /> },
-          { header: 'Who', cell: (entry) => entry.byName },
+          { header: 'Who', cell: (entry) => entry.byName && <Who entry={entry} /> },
           {
             header: 'When',
             cell: (entry) => (
@@ -56,6 +56,19 @@ export default async function AuditPage({ searchParams }: Props) {
         </nav>
       )}
     </Page>
+  );
+}
+
+function Who({ entry: { byName, viaLink } }: { entry: AuditEntry }) {
+  return (
+    <>
+      {byName}
+      {viaLink && (
+        <div className="text-small font-normal text-quiet">
+          through the assistant link {viaLink}
+        </div>
+      )}
+    </>
   );
 }
 

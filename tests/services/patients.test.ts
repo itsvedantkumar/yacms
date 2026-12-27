@@ -4,8 +4,9 @@ import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { auditLog, patients } from '@/db/schema';
 import { ageLabel } from '@/domain/dates';
-import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors';
 import {
+  checkPatient,
   createPatient,
   findDuplicates,
   getPatient,
@@ -30,6 +31,24 @@ afterAll(() => testDb.close());
 afterEach(() => vi.useRealTimers());
 
 const asha = { name: 'Asha Rao', sex: 'female', birth: { years: 34 } } as const;
+const BAD_DETAILS = [
+  ['name', { name: '  ' }],
+  ['phone', { phone: '5876543210' }],
+  ['phone', { phone: '98765' }],
+  ['age', { birth: { years: 121 } }],
+  ['age', { birth: { years: 1.5 } }],
+  ['age', { birth: { years: 1, months: 12 } }],
+  ['dob', { birth: { dob: '2025-02-30' } }],
+  ['dob', { birth: { dob: '2999-01-01' } }],
+  ['dob', { birth: { dob: '1850-01-01' } }],
+] as const;
+/** The entries about one patient, oldest first. */
+const loggedFor = (patientId: number) =>
+  db
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.entity, 'patient'), eq(auditLog.entityId, patientId)))
+    .orderBy(asc(auditLog.id));
 
 describe('createPatient', () => {
   test('gives running IDs and stores a typed age as an estimated birth date', async () => {
@@ -56,23 +75,52 @@ describe('createPatient', () => {
     expect(row).toMatchObject({ dob: '2000-02-29', dobEstimated: false });
   });
 
-  test.each([
-    ['name', { name: '  ' }],
-    ['phone', { phone: '5876543210' }],
-    ['phone', { phone: '98765' }],
-    ['age', { birth: { years: 121 } }],
-    ['age', { birth: { years: 1.5 } }],
-    ['age', { birth: { years: 1, months: 12 } }],
-    ['dob', { birth: { dob: '2025-02-30' } }],
-    ['dob', { birth: { dob: '2999-01-01' } }],
-    ['dob', { birth: { dob: '1850-01-01' } }],
-  ])('refuses a bad %s: %j', async (field, change) => {
+  test('is in the audit log, without a word about the patient', async () => {
+    const row = await createPatient(db, lab, { ...asha, phone: '9811111110' });
+    const logged = await loggedFor(row.id);
+    expect(logged).toMatchObject([
+      { userId: lab.id, assistantLinkId: null, action: 'patient.create', detail: {} },
+    ]);
+    expect(JSON.stringify(logged)).not.toMatch(/Asha|98111/);
+  });
+
+  test('that is rolled back leaves no entry in the audit log', async () => {
+    let id = 0;
+    const undone = db.transaction(async (tx) => {
+      id = (await createPatient(tx, front, asha)).id;
+      throw new Error('stop');
+    });
+    await expect(undone).rejects.toThrow('stop');
+    expect(await loggedFor(id)).toEqual([]);
+  });
+
+  test.each(BAD_DETAILS)('refuses a bad %s: %j', async (field, change) => {
     const before = await db.$count(patients);
     await expect(createPatient(db, front, { ...asha, ...change })).rejects.toMatchObject({
       name: 'ValidationError',
       field,
     });
     expect(await db.$count(patients)).toBe(before);
+  });
+});
+
+describe('checkPatient', () => {
+  test.each(BAD_DETAILS)('refuses a bad %s: %j', (field, change) => {
+    const refusal = vi.fn();
+    try {
+      checkPatient({ ...asha, ...change });
+    } catch (error) {
+      refusal(error);
+    }
+    expect(refusal).toHaveBeenCalledExactlyOnceWith(expect.any(ValidationError));
+    expect(refusal.mock.calls[0]![0]).toMatchObject({ field });
+  });
+
+  test('accepts what can be registered', () => {
+    expect(() => checkPatient(asha)).not.toThrow();
+    expect(() =>
+      checkPatient({ ...asha, phone: '9811111119', birth: { dob: '2000-02-29' } })
+    ).not.toThrow();
   });
 });
 
@@ -104,16 +152,12 @@ describe('updatePatient', () => {
   test('is in the audit log with the changed fields, never with what they say', async () => {
     const row = await createPatient(db, front, { ...asha, phone: '9811111112' });
     const same = { ...asha, birth: undefined, patientId: row.id, phone: row.phone };
-    const logged = () =>
-      db
-        .select()
-        .from(auditLog)
-        .where(and(eq(auditLog.entity, 'patient'), eq(auditLog.entityId, row.id)))
-        .orderBy(asc(auditLog.id));
+    const logged = () => loggedFor(row.id);
+    const registered = { userId: front.id, action: 'patient.create', detail: {} };
     // Only spaces, and the same date of birth.
     await updatePatient(db, front, { ...same, name: ' Asha Rao ' });
     await updatePatient(db, front, { ...same, birth: { years: 34 } });
-    expect(await logged()).toEqual([]);
+    expect(await logged()).toMatchObject([registered]);
 
     // For someone else's receipt, and back again.
     const other = { ...same, name: 'Binu Das', sex: 'male' as const };
@@ -122,6 +166,7 @@ describe('updatePatient', () => {
     await updatePatient(db, front, { ...same, phone: null, address: 'MG Road' });
     const entry = { userId: front.id, action: 'patient.update' };
     expect(await logged()).toMatchObject([
+      registered,
       { ...entry, detail: { fields: ['name', 'sex', 'dob'] } },
       { ...entry, detail: { fields: ['name', 'sex', 'dob'] } },
       { ...entry, detail: { fields: ['phone', 'address'] } },

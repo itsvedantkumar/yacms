@@ -46,8 +46,15 @@ export async function createPatient(
       .insert(patients)
       .values({ ...values, uhid, createdBy: actor.id })
       .returning();
+    await logAudit(tx, actor, 'patient.create', 'patient', row!.id);
     return row!;
   });
+}
+
+/** Refuses what `createPatient` would refuse, without using up a patient number. */
+export function checkPatient(input: PatientDetails & { birth: Birth }): void {
+  cleanDetails(input);
+  birthColumns(input.birth);
 }
 
 /**

@@ -14,6 +14,7 @@ import type { Db } from '@/db/client';
 import * as schema from '@/db/schema';
 import { financialYear, istDate } from '@/domain/dates';
 import { listOpd } from '@/services/appointments';
+import { logAudit } from '@/services/audit';
 import { createPatient } from '@/services/patients';
 import { dues } from '@/services/patient-history';
 import { expiringSoon, listMedicines, lowStock } from '@/services/stock';
@@ -21,6 +22,7 @@ import { getSummary, listSummaryWork } from '@/services/summaries';
 import { copyRows } from '../../scripts/demo/copy';
 import { seedDemo } from '../../scripts/demo/seed';
 import { createTestDb } from '../helpers/db';
+import { makeActor } from '../helpers/fixtures';
 
 const passwords = {
   owner: 'demo-password-1',
@@ -31,6 +33,34 @@ const passwords = {
 };
 const actor = { id: 1, role: 'owner', name: 'Test' } as const;
 const TABLES = Object.values(schema).filter((value) => is(value, PgTable));
+
+test('an assistant link is copied with its drafts and what was done through it', async () => {
+  const [source, target] = [await createTestDb(), await createTestDb()];
+  try {
+    const { id: userId } = await makeActor(source.db, 'owner');
+    const [link] = await source.db
+      .insert(schema.assistantLinks)
+      .values({ tokenHash: 'x', userId, label: 'Helper', createdBy: userId })
+      .returning();
+    await source.db.insert(schema.assistantDrafts).values({
+      ...{ id: crypto.randomUUID(), linkId: link!.id, content: { changes: [] } },
+      ...{ items: 1, patients: 0, lookAlikes: ['TST-000001'], expiresAt: new Date() },
+    });
+    await logAudit(source.db, { id: userId, assistantLinkId: link!.id }, 'test');
+    await target.db.transaction((tx) => copyRows(source.db, tx));
+    const rowsOf = async (db: Db) => [
+      await db.select().from(schema.assistantLinks),
+      await db.select().from(schema.assistantDrafts),
+      await db.select().from(schema.auditLog),
+    ];
+    const copied = await rowsOf(target.db);
+    expect(copied.map(({ length }) => length)).toEqual([1, 1, 1]);
+    expect(copied).toEqual(await rowsOf(source.db));
+  } finally {
+    await source.close();
+    await target.close();
+  }
+});
 
 test.each([
   ['now', new Date()],
