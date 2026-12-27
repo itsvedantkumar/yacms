@@ -10,4 +10,3 @@ artifacts
 next-env.d.ts
 *.tsbuildinfo
 .DS_Store
-.omp/plans

@@ -9,9 +9,11 @@ Keep the same order inside each change, so that rules are tested before a screen
 3. Pure rules (money, dates) in `src/domain`, with a unit test.
 4. Database writes in `src/services`, checking permission first, with a service test.
 5. New permission, if needed, in `src/auth/permissions.ts`.
-6. Screen: `page.tsx` with `requirePermission`, actions with `authedAction`, and the route in `src/app/(app)/nav.ts`.
+6. Screen: `page.tsx` with `requirePermission`, actions with `authedAction`, the route in `src/app/(app)/nav.ts`, and the screen in `tests/e2e/screens.ts`.
 7. End-to-end test in `tests/e2e`, then `npm run check` and `npm run build && npm run test:e2e`.
 8. Update [screens](screens.md) and [data model](data-model.md).
+
+A worked example, a new field on a patient, is in [AGENTS.md](../AGENTS.md).
 
 ## What to do next
 
