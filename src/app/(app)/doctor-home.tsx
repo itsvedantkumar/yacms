@@ -22,7 +22,13 @@ export const DoctorHome: Home = async ({ db, actor }) => {
   if (toSign.length + admitted.length + signed.length === 0) {
     return (
       <div className="page-blocks">
-        <EmptyState title="No patients admitted under you" />
+        {actor.doctorId ? (
+          <EmptyState title="No patients admitted under you" />
+        ) : (
+          <EmptyState title="Your login is not linked to a doctor">
+            The owner links it in Settings, Staff, to a doctor who is on the list.
+          </EmptyState>
+        )}
       </div>
     );
   }

@@ -54,11 +54,14 @@ type Detail = {
   count?: number;
   /** Of a discharge summary. */
   version?: number;
+  /** Of a login: the doctor it signs for. */
+  doctorId?: number | null;
   /** Whether the staff may make bills from then on. */
   staffBilling?: boolean;
 } & MedicineRules;
 type MedicineRules = { scheduleH1?: boolean; gstRateBp?: number; isActive?: boolean };
 
+/** The log outlives its records: what was read from one that is gone is null. */
 export type AuditEntry = {
   id: number;
   at: Date;
@@ -66,6 +69,8 @@ export type AuditEntry = {
   byName: string | null;
   action: string;
   detail: Detail;
+  /** Null for no record at all, as when nobody has the username of a failed login. */
+  entityId: number | null;
   /** The record it is about, when that has a page of its own. */
   billId: number | null;
   paymentId: number | null;
@@ -109,6 +114,7 @@ export async function auditTrail(
       byName: users.fullName,
       action: auditLog.action,
       detail: sql<Detail>`${auditLog.detail}`,
+      entityId: auditLog.entityId,
       billId: bills.id,
       paymentId: payments.id,
       admissionId: admissions.id,

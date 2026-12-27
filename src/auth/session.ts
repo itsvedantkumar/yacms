@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { type Db, getDb } from '@/db/client';
-import { clinicSettings, sessions, users } from '@/db/schema';
+import { clinicSettings, doctors, sessions, users } from '@/db/schema';
 import { cookieFlags, SESSION_HOURS, sessionCookieName } from './cookie';
 import { type Actor, toActor } from './permissions';
 
@@ -36,16 +36,23 @@ export async function loadActor(db: Db, userId: number): Promise<Actor | undefin
   const [user] = await db
     .select(actorColumns)
     .from(users)
+    .leftJoin(doctors, isActiveDoctor)
     .where(and(eq(users.id, userId), eq(users.isActive, true)));
   return user && toActor(user, user);
 }
 
-/** What `toActor` needs, in one query: the setting must hold from the next request on. */
+/** A doctor taken off the list gives the login nothing any more, from the next request on. */
+const isActiveDoctor = and(eq(doctors.id, users.doctorId), eq(doctors.isActive, true));
+
+/**
+ * What `toActor` needs, in one query with `doctors` joined by `isActiveDoctor`: the setting
+ * must hold from the next request on.
+ */
 const actorColumns = {
   id: users.id,
   role: users.role,
   fullName: users.fullName,
-  doctorId: users.doctorId,
+  doctorId: doctors.id,
   staffBilling: sql<boolean>`(select ${clinicSettings.staffBilling} from ${clinicSettings})`,
 };
 
@@ -58,6 +65,7 @@ const loadUser = cache(async () => {
     .select({ ...actorColumns, mustChangePassword: users.mustChangePassword })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .leftJoin(doctors, isActiveDoctor)
     .where(
       and(
         eq(sessions.id, sessionId(token)),

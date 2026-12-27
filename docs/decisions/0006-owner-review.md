@@ -9,8 +9,8 @@ A clinic owner used the app and asked for changes. Money should be the owner's a
 ## Decision
 
 - **A switch, "only the owner bills".** In Settings, Staff, off at first. With it on, OPD, pharmacy and lab bills and payments are the owner's; IPD stays with the front desk. Looking at bills (`bill.read.*`) and taking money (`payment.take.*`) are separate permissions, and the lock lives in `can` and `assertCan` only. The column has a default, so old code running during a release is safe.
-- **A doctor role.** A doctor's login is linked to one doctor and sees only that doctor's admitted patients and their summaries. An owner can be linked too and then signs.
-- **Signed with the own password.** The front desk or a doctor writes the summary; only a linked login signs, typing its password again. Only a signed version is a paper. A signed one is never changed: a correction is a new version that is signed again.
+- **A doctor role.** A doctor's login is linked to one doctor and sees only that doctor's admitted patients and their summaries. An owner can be linked too and then signs. A doctor taken off the list loses the summaries at once. Removing a login's access frees its doctor for another login, so a login that gets its access back has none until the owner chooses one.
+- **Signed with the own password.** The front desk or a doctor writes the summary; only a linked login signs, typing its password again. Only a signed version is a paper. A signed one is never changed: a correction is a new version that is signed again. The patient's name, sex and date of birth, the doctor of the stay and the clinic's details are stored with the signature, because each of them can be edited later.
 - **One route for the summary.** `/ipd/[id]/summary` is the form until it is signed, then the paper.
 - **Batches show what is printed on them.** The manufacturing date is stored (empty for older stock), and "Add medicine" takes the first stock.
 - **Quarter papers for a stay.** Receipts, refunds, interim and final bills of a stay are 105 × 148.5 mm, with a named `@page` on the body. The summary is A4.

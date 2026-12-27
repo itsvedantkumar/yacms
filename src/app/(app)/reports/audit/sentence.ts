@@ -5,10 +5,9 @@ import { countUnits, formatExpiry } from '@/domain/stock';
 import type { PaymentMode } from '@/services/bills';
 import type { AuditEntry } from '@/services/reports';
 
-type Said = Pick<
-  AuditEntry,
-  'action' | 'detail' | 'subject' | 'ipNo' | 'unit' | 'batchNo' | 'signsFor'
->;
+/** With words for what is no longer in the database. */
+type Said = Pick<AuditEntry, 'detail' | 'entityId' | 'signsFor'> &
+  Record<'subject' | 'ipNo' | 'unit' | 'batchNo', string>;
 
 const amount = (paise = 0) => formatINR(paise);
 const modeOf = (mode?: string) => MODE_LABELS[mode as PaymentMode];
@@ -46,10 +45,10 @@ function followUpTime(days: number): string {
   return days === 1 ? 'in the day before' : `in the ${days} days before`;
 }
 
-const SENTENCES: Record<string, (entry: Said) => string> = {
+export const SENTENCES: Record<string, (entry: Said) => string> = {
   login: () => 'Signed in',
-  'login.failed': ({ subject }) =>
-    subject
+  'login.failed': ({ entityId, subject }) =>
+    entityId
       ? `Wrong password for ${subject}`
       : 'Someone tried to sign in with a username that does not exist',
   setup: () => 'Set up the clinic',
@@ -121,13 +120,11 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
     `Changed the medicine ${subject}: ${medicineChanges(detail)}`,
   'stock.receive': ({ subject, unit, detail }) => {
     const { units = 0, batchNo, packSize = 1, packMrpPaise } = detail;
-    // Like a correction, it is about a batch.
-    const [count, pack] = [units, packSize].map((qty) => countUnits(qty, unit!));
+    const [count, pack] = [units, packSize].map((qty) => countUnits(qty, unit));
     return `Added ${count} of ${subject} to the stock, batch ${batchNo}, MRP ${amount(packMrpPaise)} for ${pack}`;
   },
   'stock.adjust': ({ subject, unit, detail: { qtyDelta = 0 } }) => {
-    // The entry is about a batch, so it always has the unit of its medicine.
-    const count = countUnits(Math.abs(qtyDelta), unit!);
+    const count = countUnits(Math.abs(qtyDelta), unit);
     return qtyDelta < 0
       ? `Took ${count} of ${subject} out of stock`
       : `Added ${count} of ${subject} to the stock`;
@@ -157,10 +154,22 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
   'service.deactivate': ({ subject }) => `Took ${subject} off the price list`,
 };
 
+const REMOVED = 'a removed record';
+
 /** What was done, in words that go with the name of the person. */
-export function auditSentence(entry: Said): string {
-  const say = SENTENCES[entry.action];
-  return say ? say(entry) : `${entry.action} ${entry.subject ?? ''}`.trim();
+export function auditSentence(entry: AuditEntry): string {
+  const { action, detail, subject, ipNo, unit, batchNo, signsFor } = entry;
+  const say = SENTENCES[action];
+  if (!say) return `${action} ${subject ?? ''}`.trim();
+  return say({
+    ...entry,
+    subject: subject ?? REMOVED,
+    ipNo: ipNo ?? REMOVED,
+    unit: unit ?? 'unit',
+    batchNo: batchNo ?? 'no longer known',
+    // Without a doctor in the log it is right that there is none.
+    signsFor: signsFor ?? (detail.doctorId ? REMOVED : null),
+  });
 }
 
 /** The page of the record it is about, if there is one. */

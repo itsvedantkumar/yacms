@@ -121,6 +121,7 @@ export type Signature = {
   registrationNo: string | null;
   at: Date;
 };
+/** Of a signed version, `patient`, `doctor` and `seller` are what they were when it was signed. */
 export type SummaryView = {
   admission: Pick<Stay, 'id' | 'ipNo' | 'room' | 'admittedAt' | 'dischargedAt'>;
   patient: PatientSummary;
@@ -170,8 +171,16 @@ export async function getSummary(
   const signer = can(actor, 'summary.sign') ? await findSigner(db, actor) : undefined;
   return {
     admission,
-    patient,
-    doctor,
+    // The columns are empty in a draft, and in what was signed before there were any.
+    patient: {
+      ...patient,
+      name: shown?.patientName ?? patient.name,
+      sex: shown?.patientSex ?? patient.sex,
+      dob: shown?.patientDob ?? patient.dob,
+    },
+    doctor: shown?.doctorName
+      ? { name: shown.doctorName, qualification: shown.doctorQualification }
+      : doctor,
     version: shown?.version ?? 1,
     revision: shown?.revision ?? null,
     content: shown ? contentOf(shown, admission) : await startOf(db, admission),
@@ -194,7 +203,7 @@ export async function getSummary(
       shown.signedAt !== null &&
       !isReplaced &&
       mayCorrect(actor, shown),
-    seller: await loadSeller(db, null),
+    seller: shown?.seller ?? (await loadSeller(db, null)),
   };
 }
 
@@ -279,12 +288,20 @@ export async function signSummary(
     const current = await findSigner(tx, actor);
     if (current?.passwordHash !== signer.passwordHash) throw wrongPassword();
     const { name, qualification, registrationNo } = current.doctor;
+    // For the same reason not those of the stay as it was found above.
+    const { patient, doctor } = await findStay(tx, actor, admissionId);
     const { version } = await writeSummary(tx, actor, admissionId, before, content, {
       signedBy: actor.id,
       signedAt: new Date(),
       signerName: name,
       signerQualification: qualification,
       signerRegistrationNo: registrationNo,
+      patientName: patient.name,
+      patientSex: patient.sex,
+      patientDob: patient.dob,
+      doctorName: doctor.name,
+      doctorQualification: doctor.qualification,
+      seller: await loadSeller(tx, null),
     });
     await logAudit(tx, actor, 'summary.sign', 'admission', admissionId, { version });
     return { version };

@@ -20,6 +20,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { TakeHomeMedicine, Vitals } from '@/domain/summary';
+import type { Seller } from '@/services/bills/views';
 
 export const role = pgEnum('role', ['owner', 'front_desk', 'pharmacy', 'lab', 'doctor']);
 export const sex = pgEnum('sex', ['male', 'female', 'other']);
@@ -111,7 +112,10 @@ export const users = pgTable('users', {
   username: text('username').notNull().unique(),
   fullName: text('full_name').notNull(),
   role: role('role').notNull(),
-  /** Whom this login signs for: always set for a doctor, sometimes for an owner. */
+  /**
+   * Whom this login signs for, sometimes also for an owner. Removing its access empties it,
+   * so a doctor whose access was given back has none until the owner chooses one.
+   */
   doctorId: integer('doctor_id')
     .unique()
     .references(() => doctors.id),
@@ -465,6 +469,18 @@ export const dischargeSummaries = pgTable(
     signerName: text('signer_name'),
     signerQualification: text('signer_qualification'),
     signerRegistrationNo: text('signer_registration_no'),
+    /**
+     * What else the paper says that can change later, also as it was then. Null in a draft,
+     * and in a version signed before these columns were there.
+     */
+    patientName: text('patient_name'),
+    patientSex: sex('patient_sex'),
+    patientDob: date('patient_dob'),
+    /** The doctor of the stay, who need not be the signer. */
+    doctorName: text('doctor_name'),
+    doctorQualification: text('doctor_qualification'),
+    /** The clinic, for the head and the foot of the paper. */
+    seller: jsonb('seller').$type<Seller>(),
   },
   (t) => [
     unique('discharge_summaries_admission_version_unique').on(t.admissionId, t.version),

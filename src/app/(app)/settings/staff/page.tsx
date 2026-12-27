@@ -56,6 +56,7 @@ export default async function StaffPage() {
               </span>
             )}
             {doctor && <span className="block">Doctor: {doctor.name}</span>}
+            {role === 'doctor' && !doctor && 'Doctor: not chosen'}
           </>
         );
       },

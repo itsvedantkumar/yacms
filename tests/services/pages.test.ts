@@ -14,6 +14,7 @@ import MedicinesPage from '@/app/(app)/pharmacy/medicines/page';
 import PharmacyPage from '@/app/(app)/pharmacy/page';
 import DayEndPage from '@/app/(app)/reports/day-end/page';
 import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
+import StaffPage from '@/app/(app)/settings/staff/page';
 import StatementPage from '@/app/(app)/statement/[patientId]/page';
 import type { Actor } from '@/auth/permissions';
 import { formatDateTime, formatDay } from '@/components/format';
@@ -35,7 +36,7 @@ import {
   recordPayment,
 } from '@/services/bills';
 import { reopenSummary, saveSummaryDraft, signSummary } from '@/services/summaries';
-import { insertUser } from '@/services/users';
+import { insertUser, setActive } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -198,6 +199,23 @@ test('a long medicine list starts with 100 medicines, each with all its batches'
     ['Aaa 099', 'TWO'],
   ]);
   expect(textOf(html)).toContain(`the first 100 of ${all} medicines`);
+});
+
+test('the staff list says when a doctor login has no doctor', async () => {
+  const { id: signsFor } = await makeDoctor(db, { name: 'Dr Listed' });
+  const userId = await insertUser(db, null, {
+    ...{ username: 'listed', fullName: 'Login Listed', password: 'correct horse 1' },
+    ...{ role: 'doctor', doctorId: signsFor },
+  });
+  const worksAs = async () =>
+    rowsOf(await htmlOf(StaffPage, owner), 'Staff logins').find(([name]) =>
+      name!.startsWith('Login Listed')
+    )![2];
+  expect(await worksAs()).toBe('Doctor: Dr Listed');
+  await setActive(db, owner, { userId, isActive: false });
+  expect(await worksAs()).toBe('Doctor: not chosen');
+  await setActive(db, owner, { userId, isActive: true });
+  expect(await worksAs()).toBe('Doctor: not chosen');
 });
 
 // Papers

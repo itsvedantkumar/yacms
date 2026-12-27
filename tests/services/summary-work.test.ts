@@ -64,6 +64,12 @@ test('a doctor without patients is told so', async () => {
   expect(html).not.toContain('<table');
 });
 
+test('a login without a doctor is told that, not that there are no patients', async () => {
+  const html = await htmlOf(doctor(null));
+  expect(html).toContain('Your login is not linked to a doctor');
+  expect(html).not.toContain('No patients admitted under you');
+});
+
 test('a doctor sees the own stays by what waits for the signature', async () => {
   const draft = await stay('Asha Draft', { versions: [null] });
   await stay('Bina Open', { isOpen: true, since: 2 });

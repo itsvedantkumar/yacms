@@ -196,6 +196,8 @@ test('the copy has every row and every column', { timeout: 60_000 }, async () =>
       schema.patients.welcomedAt,
       schema.appointments.reviewAskedAt,
       schema.dischargeSummaries.signedAt,
+      schema.dischargeSummaries.patientDob,
+      schema.dischargeSummaries.seller,
     ]) {
       const filled = await target.db.$count(column.table, isNotNull(column));
       expect(filled, column.name).toBeGreaterThan(0);
