@@ -5,6 +5,8 @@ import { PrintButton } from './print-button';
 type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters' | 'menu'> & {
   /** A `PaperSheet`, such as `BillDocument`. */
   children: ReactNode;
+  /** Buttons before "Print". */
+  more?: ReactNode;
 };
 
 /**
@@ -35,9 +37,15 @@ export function PrintHead({
 }
 
 /** A print page: the paper, and around it what stays off the paper. */
-export function PrintPage({ children, ...page }: Props) {
+export function PrintPage({ children, more, ...page }: Props) {
+  const actions = (
+    <>
+      {more}
+      <PrintButton variant="primary" />
+    </>
+  );
   return (
-    <Page {...page} actions={<PrintButton variant="primary" />} flush>
+    <Page {...page} actions={actions} flush>
       <div className="flex-1 bg-page px-gutter py-5 print:bg-surface print:p-0">
         {children}
       </div>

@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { DEMO_PASSWORDS, SETUP_CODE } from './tests/e2e/seed-data';
 
-const PORT = 3210;
-const SETUP_URL = 'http://localhost:3211';
-const DEMO_URL = 'http://localhost:3212';
+// The first of the ports used, for a second copy of the project that is tested meanwhile.
+const PORT = Number(process.env.E2E_PORT || 3210);
+const SETUP_URL = `http://localhost:${PORT + 1}`;
+const DEMO_URL = `http://localhost:${PORT + 2}`;
 const { DATABASE_URL = '', LIVE_BASE_URL, SHOTS } = process.env;
 const baseURL = LIVE_BASE_URL || `http://localhost:${PORT}`;
 
@@ -79,31 +80,31 @@ export default defineConfig({
   webServer: LIVE_BASE_URL
     ? undefined
     : [
-        server(
-          baseURL,
-          ['rm -rf .data/e2e', 'tsx scripts/migrate.ts', 'tsx scripts/seed-e2e.ts'],
-          {
-            DATABASE_URL,
-            PGLITE_DIR: DATABASE_URL ? '' : '.data/e2e',
-            DEMO_BANNER: '1',
-          }
-        ),
-        server(SETUP_URL, ['rm -rf .data/e2e-setup', 'tsx scripts/migrate.ts'], {
+      server(
+        baseURL,
+        ['rm -rf .data/e2e', 'tsx scripts/migrate.ts', 'tsx scripts/seed-e2e.ts'],
+        {
+          DATABASE_URL,
+          PGLITE_DIR: DATABASE_URL ? '' : '.data/e2e',
+          DEMO_BANNER: '1',
+        }
+      ),
+      server(SETUP_URL, ['rm -rf .data/e2e-setup', 'tsx scripts/migrate.ts'], {
+        DATABASE_URL: '',
+        PGLITE_DIR: '.data/e2e-setup',
+        DEMO_BANNER: '',
+        SETUP_CODE,
+      }),
+      server(
+        DEMO_URL,
+        ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
+        {
           DATABASE_URL: '',
-          PGLITE_DIR: '.data/e2e-setup',
-          DEMO_BANNER: '',
-          SETUP_CODE,
-        }),
-        server(
-          DEMO_URL,
-          ['rm -rf .data/e2e-demo', 'tsx scripts/migrate.ts', 'tsx scripts/seed-demo.ts'],
-          {
-            DATABASE_URL: '',
-            PGLITE_DIR: '.data/e2e-demo',
-            DEMO_BANNER: '1',
-            DEMO_PUBLIC: '1',
-            ...DEMO_PASSWORDS,
-          }
-        ),
-      ],
+          PGLITE_DIR: '.data/e2e-demo',
+          DEMO_BANNER: '1',
+          DEMO_PUBLIC: '1',
+          ...DEMO_PASSWORDS,
+        }
+      ),
+    ],
 });

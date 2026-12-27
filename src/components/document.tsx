@@ -6,6 +6,8 @@ import { WholeNumbers } from './whole-numbers';
 /** Whose paper it is, and what: "Bill IPD/26-27/000001". */
 type About = { patient: PatientSummary; paper: string };
 type SheetProps = {
+  /** A quarter of an A4 sheet, or all of it. Without it, A5. */
+  size?: 'quarter' | 'full';
   about?: About;
   children: ReactNode;
 };
@@ -15,10 +17,10 @@ type SheetProps = {
  * `about`, every further sheet of a long paper says whose it is. Safari cannot do that:
  * there the end of the paper says it, so give it to `PaperFooter` as well.
  */
-export function PaperSheet({ about, children }: SheetProps) {
+export function PaperSheet({ size, about, children }: SheetProps) {
   return (
     <article
-      data-paper
+      data-paper={size ?? 'a5'}
       className="relative mx-auto w-full max-w-paper border border-line bg-surface p-4 text-paper-body text-black md:p-8 print:border-0 print:p-0"
     >
       {about ? <EverySheet about={about}>{children}</EverySheet> : children}
@@ -30,7 +32,7 @@ export function PaperSheet({ about, children }: SheetProps) {
  * Browsers repeat only the head of a table on every sheet, so on paper all of it stands in
  * one. The first sheet has the full details: there the paper begins on top of that line.
  */
-function EverySheet({ about, children }: Required<SheetProps>) {
+function EverySheet({ about, children }: { about: About; children: ReactNode }) {
   const { patient, paper } = about;
   return (
     <table role="presentation" className="block w-full print:table print:table-fixed">

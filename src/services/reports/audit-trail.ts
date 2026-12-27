@@ -37,14 +37,25 @@ type Detail = {
   followUpDays?: number;
   /** The names of the changed columns. */
   fields?: string[];
-  /** Before and after a change of a medicine; only what was changed. */
-  from?: MedicineRules;
-  to?: MedicineRules;
+  /** Before and after a change of a medicine or a batch; only what was changed. */
+  from?: MedicineRules & { mfgDate?: string | null };
+  to?: MedicineRules & { mfgDate?: string | null };
   /** Of a delivery. */
   batchNo?: string;
   units?: number;
   packSize?: number;
   packMrpPaise?: number;
+  /** Of a new bill. */
+  discountPaise?: number;
+  paidPaise?: number;
+  /** Of a payment that is a deposit. */
+  admissionId?: number | null;
+  /** How many charges were added again. */
+  count?: number;
+  /** Of a discharge summary. */
+  version?: number;
+  /** Whether the staff may make bills from then on. */
+  staffBilling?: boolean;
 } & MedicineRules;
 type MedicineRules = { scheduleH1?: boolean; gstRateBp?: number; isActive?: boolean };
 
@@ -67,6 +78,10 @@ export type AuditEntry = {
   ipNo: string | null;
   /** For stock: what is counted, such as tablets. */
   unit: string | null;
+  /** For stock. */
+  batchNo: string | null;
+  /** For a login: the doctor it was made to sign for. */
+  signsFor: string | null;
   /** The name or number of the record. */
   subject: string | null;
   /** What was written at the time. */
@@ -83,6 +98,7 @@ export async function auditTrail(
 ): Promise<{ entries: AuditEntry[]; hasMore: boolean }> {
   assertCan(actor, 'audit.read');
   const staff = alias(users, 'staff');
+  const signer = alias(doctors, 'signer');
   const isAbout = (entity: string, id: PgColumn) =>
     and(eq(auditLog.entity, entity), eq(id, auditLog.entityId));
 
@@ -100,6 +116,8 @@ export async function auditTrail(
       medicineId: medicines.id,
       ipNo: admissions.ipNo,
       unit: medicines.unit,
+      batchNo: medicineBatches.batchNo,
+      signsFor: signer.name,
       subject: sql<string | null>`coalesce(${bills.billNo}, ${payments.receiptNo},
         ${admissionCharges.description}, ${patients.uhid}, ${staff.fullName},
         ${doctors.name}, ${services.name}, ${medicines.name})`,
@@ -111,6 +129,13 @@ export async function auditTrail(
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.userId))
     .leftJoin(staff, isAbout('user', staff.id))
+    .leftJoin(
+      signer,
+      and(
+        eq(auditLog.entity, 'user'),
+        sql`${signer.id} = (${auditLog.detail} ->> 'doctorId')::int`
+      )
+    )
     .leftJoin(bills, isAbout('bill', bills.id))
     .leftJoin(payments, isAbout('payment', payments.id))
     .leftJoin(admissionCharges, isAbout('admission_charge', admissionCharges.id))

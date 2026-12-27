@@ -65,6 +65,22 @@ test.each(Object.keys(pages))('%s lets in only who may see it', async (file) => 
   }
 });
 
+test.each<[role: Role, staffBilling: boolean, label: string | undefined]>([
+  ['pharmacy', true, 'New sale'],
+  ['pharmacy', false, 'Add stock'],
+  ['lab', true, 'New lab bill'],
+  ['lab', false, undefined],
+  // Books visits also where only the owner takes the fees.
+  ['front_desk', true, 'New visit'],
+  ['front_desk', false, 'New visit'],
+  ['owner', false, 'New visit'],
+  ['doctor', true, undefined],
+  ['doctor', false, undefined],
+])('the button of the %s with staff billing %s is %s', (role, staffBilling, label) => {
+  const actor = { id: 1, role, name: 'Test', staffBilling };
+  expect(headerActions(actor).primary?.label).toBe(label);
+});
+
 test('a doctor may open only Home and the pages about the own login', () => {
   const doctor = { id: 1, role: 'doctor', name: 'Test', doctorId: 1 } as const;
   const open = Object.entries(ROUTES).filter(

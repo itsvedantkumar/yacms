@@ -8,21 +8,26 @@ import { ValidationError } from '@/domain/errors';
 import { insertUser } from '@/services/users';
 
 const USAGE = `Usage: NEW_USER_PASSWORD=... npm run user:create -- \\
-  --username <name> --name "<full name>" --role <${roleEnum.enumValues.join('|')}> [--no-force-change]`;
+  --username <name> --name "<full name>" --role <${roleEnum.enumValues.join('|')}> \\
+  [--doctor-id <n>] [--no-force-change]
+A doctor needs --doctor-id: the number in the address of the doctor's page in Settings.`;
 
 const { values } = parseArgs({
   options: {
     username: { type: 'string' },
     name: { type: 'string' },
     role: { type: 'string' },
+    'doctor-id': { type: 'string' },
     'no-force-change': { type: 'boolean', default: false },
   },
 });
 const { username, name: fullName } = values;
 const role = roleEnum.enumValues.find((value): value is Role => value === values.role);
 const password = process.env.NEW_USER_PASSWORD;
+const doctorId = values['doctor-id'] ? Number(values['doctor-id']) : null;
+const isWrongId = doctorId !== null && !Number.isSafeInteger(doctorId);
 
-if (!username || !fullName || !role || !password) {
+if (!username || !fullName || !role || !password || isWrongId) {
   console.error(USAGE);
   process.exit(1);
 }
@@ -30,7 +35,8 @@ if (!username || !fullName || !role || !password) {
 const db = await getDb();
 try {
   const mustChangePassword = !values['no-force-change'];
-  await insertUser(db, null, { username, fullName, role, password, mustChangePassword });
+  const login = { username, fullName, role, doctorId, password, mustChangePassword };
+  await insertUser(db, null, login);
   console.log(`user:create: ${username} can sign in as ${role}`);
 } catch (error) {
   if (!(error instanceof ValidationError)) throw error;

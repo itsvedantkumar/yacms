@@ -1,27 +1,57 @@
+import { ne } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { type Actor, assertCan } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { clinicSettings } from '@/db/schema';
 import { assertNotPublicDemo } from '@/domain/demo';
 import { ValidationError } from '@/domain/errors';
-import { logAudit } from './audit';
+import { DEFAULT_REVIEW, DEFAULT_WELCOME } from '@/domain/messages';
+import { changedFields, logAudit } from './audit';
 
-/** What the form "Clinic details" has a box for. */
+/** Without `staffBilling`: saving a form opened earlier must not turn that back. */
 export type ClinicDetails = Omit<
   typeof clinicSettings.$inferSelect,
-  | 'id'
-  | 'updatedAt'
-  | 'staffBilling'
-  | 'reviewUrl'
-  | 'welcomeMessage'
-  | 'reviewMessage'
-  | 'summaryDiagnosisText'
-  | 'summaryTreatmentText'
-  | 'summaryFollowUpText'
+  'id' | 'updatedAt' | 'staffBilling'
 >;
+const DETAILS = {
+  clinicName: clinicSettings.clinicName,
+  address: clinicSettings.address,
+  phone: clinicSettings.phone,
+  clinicGstin: clinicSettings.clinicGstin,
+  registrationNo: clinicSettings.registrationNo,
+  pharmacyName: clinicSettings.pharmacyName,
+  pharmacyGstin: clinicSettings.pharmacyGstin,
+  drugLicenceNo: clinicSettings.drugLicenceNo,
+  uhidPrefix: clinicSettings.uhidPrefix,
+  receiptFooter: clinicSettings.receiptFooter,
+  ipdMedicinesExempt: clinicSettings.ipdMedicinesExempt,
+  reviewUrl: clinicSettings.reviewUrl,
+  welcomeMessage: clinicSettings.welcomeMessage,
+  reviewMessage: clinicSettings.reviewMessage,
+  summaryDiagnosisText: clinicSettings.summaryDiagnosisText,
+  summaryTreatmentText: clinicSettings.summaryTreatmentText,
+  summaryFollowUpText: clinicSettings.summaryFollowUpText,
+} satisfies Record<keyof ClinicDetails, PgColumn>;
+
+const MAX_MESSAGE = 600;
+const MAX_SUMMARY_TEXT = 4000;
 
 export async function getSettings(db: Db, actor: Actor): Promise<ClinicDetails> {
   assertCan(actor, 'settings.manage');
-  return readRow(db);
+  return readDetails(db);
+}
+
+/** For the messages to patients. Checks no permission: the message services do. */
+export async function getMessageSettings(db: Db) {
+  const { clinicName, phone, reviewUrl, welcomeMessage, reviewMessage } =
+    await readDetails(db);
+  return {
+    clinicName,
+    phone,
+    reviewUrl,
+    welcomeMessage: welcomeMessage ?? DEFAULT_WELCOME,
+    reviewMessage: reviewMessage ?? DEFAULT_REVIEW,
+  };
 }
 
 /** Bills already made keep the title and GST number they were made with. */
@@ -37,22 +67,77 @@ export async function updateSettings(
     clinicGstin: cleanGstin(input.clinicGstin, 'clinicGstin'),
     pharmacyGstin: cleanGstin(input.pharmacyGstin, 'pharmacyGstin'),
     uhidPrefix: cleanPrefix(input.uhidPrefix),
+    reviewUrl: cleanLink(input.reviewUrl),
+    welcomeMessage: cleanMessage(input, 'welcomeMessage', DEFAULT_WELCOME),
+    reviewMessage: cleanMessage(input, 'reviewMessage', DEFAULT_REVIEW),
+    summaryDiagnosisText: cleanText(input, 'summaryDiagnosisText', MAX_SUMMARY_TEXT),
+    summaryTreatmentText: cleanText(input, 'summaryTreatmentText', MAX_SUMMARY_TEXT),
+    summaryFollowUpText: cleanText(input, 'summaryFollowUpText', MAX_SUMMARY_TEXT),
   };
+  if (details.reviewMessage?.includes('{link}') === false) {
+    throw new ValidationError('Put {link} where the review link goes.', 'reviewMessage');
+  }
   await db.transaction(async (tx) => {
-    const current = await readRow(tx);
-    const fields = Object.keys(details) as (keyof ClinicDetails)[];
-    const changed = fields.filter((field) => details[field] !== current[field]);
+    const changed = changedFields(await readDetails(tx), details);
     if (changed.length === 0) return;
-    await tx.update(clinicSettings).set(details);
-    await logAudit(tx, actor, 'settings.update', 'clinic_settings', current.id, {
-      changed,
+    const [row] = await tx
+      .update(clinicSettings)
+      .set(details)
+      .returning({ id: clinicSettings.id });
+    await logAudit(tx, actor, 'settings.update', 'clinic_settings', row!.id, { changed });
+  });
+}
+
+/** Whether the staff make bills and take payments in OPD, lab and pharmacy. */
+export async function setStaffBilling(
+  db: Db,
+  actor: Actor,
+  staffBilling: boolean
+): Promise<void> {
+  assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
+  await db.transaction(async (tx) => {
+    const [changed] = await tx
+      .update(clinicSettings)
+      .set({ staffBilling })
+      .where(ne(clinicSettings.staffBilling, staffBilling))
+      .returning({ id: clinicSettings.id });
+    if (!changed) return;
+    await logAudit(tx, actor, 'settings.staff_billing', 'clinic_settings', changed.id, {
+      staffBilling,
     });
   });
 }
 
-async function readRow(db: Db) {
-  const [row] = await db.select().from(clinicSettings);
-  return row!;
+async function readDetails(db: Db): Promise<ClinicDetails> {
+  const [details] = await db.select(DETAILS).from(clinicSettings);
+  return details!;
+}
+
+function cleanLink(typed: string | null): string | null {
+  const link = typed?.trim();
+  if (!link) return null;
+  if (!/^https:\/\/\S+$/.test(link) || link.length > 300) {
+    throw new ValidationError('Enter a link that starts with https://', 'reviewUrl');
+  }
+  return link;
+}
+
+type TextField = Exclude<keyof ClinicDetails, 'ipdMedicinesExempt'>;
+
+/** The built-in text is not stored, so that a better one reaches every clinic. */
+function cleanMessage(input: ClinicDetails, field: TextField, builtIn: string) {
+  const text = cleanText(input, field, MAX_MESSAGE);
+  return text === builtIn ? null : text;
+}
+
+function cleanText(input: ClinicDetails, field: TextField, max: number): string | null {
+  const text = input[field]?.trim();
+  if (!text) return null;
+  if (text.length > max) {
+    throw new ValidationError(`Use at most ${max} characters.`, field);
+  }
+  return text;
 }
 
 function cleanPrefix(typed: string): string {

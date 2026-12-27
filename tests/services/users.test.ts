@@ -2,22 +2,36 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { signIn } from '@/auth/login';
+import { drizzle } from 'drizzle-orm/pglite';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
+import { signIn, startAttempt } from '@/auth/login';
 import { hashPassword, verifyPassword } from '@/auth/password';
 import type { Actor, Role } from '@/auth/permissions';
 import { createSession } from '@/auth/session';
 import type { Db } from '@/db/client';
+import * as schema from '@/db/schema';
 import { auditLog, loginAttempts, sessions, users } from '@/db/schema';
 import { ConflictError, ForbiddenError, NotFoundError } from '@/domain/errors';
 import {
   changeOwnPassword,
   createUser,
   listUsers,
+  renameUser,
   resetPassword,
   setActive,
   setRole,
+  setUserDoctor,
 } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
 import { makeDoctor } from '../helpers/fixtures';
@@ -44,6 +58,7 @@ beforeEach(async () => {
   owner = await addUser('boss', 'owner');
   staff = await addUser('meera', 'front_desk');
 });
+afterEach(() => vi.unstubAllEnvs());
 
 async function addUser(username: string, role: Role): Promise<Actor> {
   const [{ id }] = await db
@@ -157,6 +172,98 @@ describe('a login for a doctor', () => {
     ).rejects.toMatchObject(NO_DOCTOR);
     expect(await getUser(owner.id)).toMatchObject({ doctorId: null });
   });
+
+  test('can be moved to another doctor, but not to nobody', async () => {
+    const { id: first } = await makeDoctor(db);
+    const { id: second } = await makeDoctor(db);
+    const { id: removed } = await makeDoctor(db, { isActive: false });
+    const userId = await createUser(db, owner, { ...login, doctorId: first });
+    await setUserDoctor(db, owner, { userId, doctorId: second });
+    for (const doctorId of [null, removed, 999_999]) {
+      await expect(setUserDoctor(db, owner, { userId, doctorId })).rejects.toMatchObject(
+        NO_DOCTOR
+      );
+    }
+    expect(await getUser(userId)).toMatchObject({ role: 'doctor', doctorId: second });
+  });
+
+  test('an owner is given a doctor and then nobody, and both are logged', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const userId = owner.id;
+    await setUserDoctor(db, owner, { userId, doctorId });
+    expect(await getUser(userId)).toMatchObject({ role: 'owner', doctorId });
+    await setUserDoctor(db, owner, { userId, doctorId: null });
+    expect(await getUser(userId)).toMatchObject({ role: 'owner', doctorId: null });
+    const entry = { userId, action: 'user.set_doctor', entity: 'user', entityId: userId };
+    expect(await db.select().from(auditLog).orderBy(auditLog.id)).toMatchObject([
+      { ...entry, detail: { doctorId } },
+      { ...entry, detail: { doctorId: null } },
+    ]);
+  });
+
+  test('a doctor who has a login is not given to a second one', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    await createUser(db, owner, { ...login, doctorId });
+    await expect(
+      setUserDoctor(db, owner, { userId: owner.id, doctorId })
+    ).rejects.toMatchObject(TAKEN);
+    expect(await getUser(owner.id)).toMatchObject({ doctorId: null });
+  });
+
+  test.each(['front_desk', 'pharmacy', 'lab'] as const)(
+    'one for the %s signs for no doctor',
+    async (role) => {
+      const { id: userId } = await addUser('desk', role);
+      const { id: doctorId } = await makeDoctor(db);
+      await expect(setUserDoctor(db, owner, { userId, doctorId })).rejects.toMatchObject({
+        field: 'doctorId',
+        message: 'Only a doctor or an owner can sign for a doctor.',
+      });
+      expect(await getUser(userId)).toMatchObject({ role, doctorId: null });
+      expect(await actions()).toEqual([]);
+    }
+  );
+});
+
+test('the owner corrects the name of a login', async () => {
+  await renameUser(db, owner, { userId: staff.id, fullName: '  Meera Rao ' });
+  expect(await getUser(staff.id)).toMatchObject({
+    ...{ fullName: 'Meera Rao', username: 'meera', role: 'front_desk' },
+  });
+  // The log keeps no names.
+  expect(await db.select().from(auditLog)).toMatchObject([
+    {
+      ...{ userId: owner.id, action: 'user.rename', entity: 'user' },
+      ...{ entityId: staff.id, detail: {} },
+    },
+  ]);
+  const longest = 'x'.repeat(100);
+  await renameUser(db, owner, { userId: staff.id, fullName: longest });
+  expect(await getUser(staff.id)).toMatchObject({ fullName: longest });
+});
+
+test.each([
+  ['  ', 'Enter the full name.'],
+  ['x'.repeat(101), 'Use at most 100 characters.'],
+])('the name %j is refused', async (fullName, message) => {
+  await expect(
+    renameUser(db, owner, { userId: staff.id, fullName })
+  ).rejects.toMatchObject({ field: 'fullName', message });
+  expect(await getUser(staff.id)).toMatchObject({ fullName: 'meera' });
+  expect(await actions()).toEqual([]);
+});
+
+test('in the public demo no login gets another name or doctor', async () => {
+  const { id: doctorId } = await makeDoctor(db);
+  vi.stubEnv('DEMO_PUBLIC', '1');
+  const userId = owner.id;
+  for (const attempt of [
+    renameUser(db, owner, { userId, fullName: 'Rude' }),
+    setUserDoctor(db, owner, { userId, doctorId }),
+  ]) {
+    await expect(attempt).rejects.toThrow('This is switched off in the public demo.');
+  }
+  expect(await getUser(userId)).toMatchObject({ fullName: 'boss', doctorId: null });
 });
 
 test('passwords are stored as salted scrypt', async () => {
@@ -188,6 +295,8 @@ test('only the owner manages staff', async () => {
     resetPassword(db, staff, { userId, password: 'temporary pass' }),
     setActive(db, staff, { userId, isActive: false }),
     setRole(db, staff, { userId: staff.id, role: 'owner' }),
+    renameUser(db, staff, { userId: staff.id, fullName: 'Boss' }),
+    setUserDoctor(db, staff, { userId, doctorId: null }),
     listUsers(db, staff),
   ];
   for (const attempt of attempts) await expect(attempt).rejects.toThrow(ForbiddenError);
@@ -275,6 +384,17 @@ test('a reset by the owner ends the lock of the change form too', async () => {
   await expect(changePassword('temporary pass', 'a better secret')).resolves.toBeTruthy();
 });
 
+test('a reset by the owner ends the lock of signing too', async () => {
+  const sign = (username: string) => startAttempt(db, `sign:${username}`, CLIENT.ip);
+  for (let i = 0; i < 5; i++) {
+    await sign('meera');
+    await sign('boss');
+  }
+  await resetPassword(db, owner, { userId: staff.id, password: 'temporary pass' });
+  await expect(sign('meera')).resolves.toBeGreaterThan(0);
+  await expect(sign('boss')).rejects.toThrow('Too many wrong tries.');
+});
+
 test('strangers failing at sign-in cannot stop someone changing their password', async () => {
   const stranger = { username: 'meera', password: 'nope', ip: '6.6.6.6', userAgent: '' };
   for (let i = 0; i < 5; i++) await expect(signIn(db, stranger)).rejects.toThrow();
@@ -333,9 +453,15 @@ test('an unknown staff member is reported', async () => {
   await expect(
     resetPassword(db, owner, { userId, password: 'temporary pass' })
   ).rejects.toThrow(NotFoundError);
+  await expect(renameUser(db, owner, { userId, fullName: 'Nobody' })).rejects.toThrow(
+    NotFoundError
+  );
+  await expect(setUserDoctor(db, owner, { userId, doctorId: null })).rejects.toThrow(
+    NotFoundError
+  );
 });
 
-test('user:create works on a new database and refuses a weak password', async () => {
+test('user:create works on a new database and refuses what the service refuses', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'clinic-user-'));
   const run = (password: string, ...extra: string[]) =>
     spawnSync(
@@ -363,7 +489,22 @@ test('user:create works on a new database and refuses a weak password', async ()
     expect(good.stdout).toContain('first');
     expect(good.status).toBe(0);
     expect(run('long enough pass').stderr).toContain('already taken');
+
+    const client = await PGlite.create(path.join(dir, 'db'));
+    const { id: doctorId } = await makeDoctor(drizzle({ client, schema }));
+    await client.close();
+    const asDoctor = ['--username', 'dr.new', '--role', 'doctor'];
+    const unlinked = run('long enough pass', ...asDoctor);
+    expect(unlinked.stderr).toContain('Choose which doctor this login is for.');
+    expect(unlinked.status).toBe(1);
+    const typo = run('long enough pass', ...asDoctor, '--doctor-id', `${doctorId}x`);
+    expect(typo.stderr).toContain('Usage:');
+    expect(typo.status).toBe(1);
+    const linked = run('long enough pass', ...asDoctor, '--doctor-id', `${doctorId}`);
+    expect(linked.stderr).toBe('');
+    expect(linked.stdout).toContain('dr.new can sign in as doctor');
+    expect(linked.status).toBe(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}, 60_000);
+}, 90_000);

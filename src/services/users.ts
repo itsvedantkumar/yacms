@@ -61,8 +61,7 @@ export async function insertUser(
       'username'
     );
   }
-  const fullName = input.fullName.trim();
-  if (!fullName) throw new ValidationError('Enter the full name.', 'fullName');
+  const fullName = cleanName(input.fullName);
   assertPasswordRules(password, username, 'password');
   const passwordHash = await hashPassword(password);
 
@@ -79,6 +78,15 @@ export async function insertUser(
     await logAudit(tx, by, 'user.create', 'user', user.id, { role, doctorId });
     return user.id;
   });
+}
+
+function cleanName(typed: string): string {
+  const fullName = typed.trim();
+  if (!fullName) throw new ValidationError('Enter the full name.', 'fullName');
+  if (fullName.length > 100) {
+    throw new ValidationError('Use at most 100 characters.', 'fullName');
+  }
+  return fullName;
 }
 
 /** The doctor that a login with this role is saved with, or an error for the form. */
@@ -130,7 +138,7 @@ export async function listUsers(db: Db, actor: Actor) {
 
 /**
  * Sets a temporary password, signs the user out, forgets the user's browsers and ends a
- * "too many tries" lock.
+ * "too many tries" lock, also that of signing a discharge summary (`sign:`).
  */
 export async function resetPassword(
   db: Db,
@@ -153,7 +161,11 @@ export async function resetPassword(
       .delete(loginAttempts)
       .where(
         and(
-          inArray(loginAttempts.username, [username, changeFormKey(username)]),
+          inArray(loginAttempts.username, [
+            username,
+            changeFormKey(username),
+            `sign:${username}`,
+          ]),
           eq(loginAttempts.succeeded, false)
         )
       );
@@ -203,6 +215,47 @@ export async function setRole(
   });
 }
 
+/** Whom this login signs for: a doctor always has one, an owner may have nobody. */
+export async function setUserDoctor(
+  db: Db,
+  actor: Actor,
+  input: { userId: number; doctorId: number | null }
+): Promise<void> {
+  assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
+  await db.transaction(async (tx) => {
+    const { userId } = input;
+    const { role } = await findUser(tx, userId);
+    if (role !== 'doctor' && role !== 'owner') {
+      throw new ValidationError(
+        'Only a doctor or an owner can sign for a doctor.',
+        'doctorId'
+      );
+    }
+    const doctorId = await doctorOf(tx, role, input.doctorId);
+    await refuseTakenDoctor(
+      tx.update(users).set({ doctorId }).where(eq(users.id, userId))
+    );
+    await logAudit(tx, actor, 'user.set_doctor', 'user', userId, { doctorId });
+  });
+}
+
+export async function renameUser(
+  db: Db,
+  actor: Actor,
+  input: { userId: number; fullName: string }
+): Promise<void> {
+  assertCan(actor, 'user.manage');
+  assertNotPublicDemo();
+  const { userId } = input;
+  const fullName = cleanName(input.fullName);
+  await db.transaction(async (tx) => {
+    await findUser(tx, userId);
+    await tx.update(users).set({ fullName }).where(eq(users.id, userId));
+    await logAudit(tx, actor, 'user.rename', 'user', userId);
+  });
+}
+
 /**
  * For any signed-in user, so there is no permission to check. Ends all of the user's
  * sessions and returns the token of a new one. Wrong tries are limited as at sign-in:
@@ -249,6 +302,7 @@ async function findUser(db: Db, userId: number) {
     .select({
       username: users.username,
       passwordHash: users.passwordHash,
+      role: users.role,
       doctorId: users.doctorId,
     })
     .from(users)

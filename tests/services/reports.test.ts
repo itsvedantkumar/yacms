@@ -11,6 +11,7 @@ import type { Db } from '@/db/client';
 import {
   admissionCharges,
   admissions,
+  auditLog,
   bills,
   doctors,
   stockMovements,
@@ -654,13 +655,152 @@ test('the log says what was changed about a medicine and what stock came in', as
   ]);
 });
 
+test('the log says who may sign for whom, and who may take money', async () => {
+  const { id: signerId } = await makeDoctor(db, { name: 'Dr Rao' });
+  const about = ['user', lab.id] as const;
+  await logAudit(db, owner, 'user.rename', ...about);
+  await logAudit(db, owner, 'user.set_doctor', ...about, { doctorId: signerId });
+  await logAudit(db, owner, 'user.set_doctor', ...about, { doctorId: null });
+  for (const staffBilling of [false, true]) {
+    await logAudit(db, owner, 'settings.staff_billing', 'clinic_settings', 1, {
+      staffBilling,
+    });
+  }
+  const sentences = [
+    `Changed the name of ${lab.name}`,
+    `Let ${lab.name} sign discharge summaries as Dr Rao`,
+    `Stopped ${lab.name} from signing discharge summaries`,
+    'Let only the owner make bills and take payments in OPD, lab and pharmacy',
+    'Let the staff make bills and take payments in OPD, lab and pharmacy',
+  ];
+  expect(await lastSaid(5)).toEqual(sentences.map((said) => [said, null, null]));
+});
+
+test('the log says which manufacturing date of a batch was changed', async () => {
+  const batch = { createdBy: owner.id, medicineId, batchNo: 'MFG-7' };
+  const { id } = await makeBatch(db, batch);
+  for (const [from, to] of [
+    [null, '2026-01-01'],
+    ['2026-01-01', '2026-02-01'],
+  ]) {
+    const detail = { from: { mfgDate: from }, to: { mfgDate: to } };
+    await logAudit(db, pharm, 'batch.update', 'batch', id, detail);
+  }
+  const what = 'Changed the manufacturing date of Paracetamol, batch MFG-7,';
+  const href = `/pharmacy/medicines/${medicineId}`;
+  expect(await lastSaid(2)).toEqual([
+    [`${what} from empty to 01/2026`, href, null],
+    [`${what} from 01/2026 to 02/2026`, href, null],
+  ]);
+});
+
+test('the log says what happened to a stay and to its discharge summary', async () => {
+  const admissionId = await admit();
+  const [stay] = await db.select().from(admissions).where(eq(admissions.id, admissionId));
+  const { ipNo } = stay!;
+  for (const [action, detail] of [
+    ['admission.create', {}],
+    ['charge.repeat', { count: 1 }],
+    ['charge.repeat', { count: 3 }],
+    ['summary.create', { version: 1 }],
+    ['summary.sign_failed', { version: 1 }],
+    ['summary.sign', { version: 1 }],
+    ['summary.reopen', { version: 2 }],
+    ['summary.sign', { version: 2 }],
+    ['admission.discharge', { billId: 1 }],
+  ] as const) {
+    await logAudit(db, front, action, 'admission', admissionId, detail);
+  }
+  const [charge] = await db
+    .insert(admissionCharges)
+    .values({
+      ...{ admissionId, description: 'Oxygen', qty: 1, unitPricePaise: 40_000 },
+      ...{ gstRateBp: 0, chargedOn: istDate(), createdBy: front.id },
+      // Why it was removed later belongs to that entry only.
+      ...{ removedAt: new Date(), removedBy: front.id, removeReason: 'Not given' },
+    })
+    .returning();
+  await logAudit(db, front, 'charge.add', 'admission_charge', charge!.id);
+
+  const summary = `the discharge summary of admission ${ipNo}`;
+  const sentences = [
+    `Admitted a patient, admission ${ipNo}`,
+    `Added 1 charge of the last day again to admission ${ipNo}`,
+    `Added 3 charges of the last day again to admission ${ipNo}`,
+    `Started ${summary}`,
+    `Wrong password for signing ${summary}`,
+    `Signed ${summary}`,
+    `Opened ${summary} again to correct it, now version 2`,
+    `Signed ${summary}, version 2`,
+    `Discharged the patient of admission ${ipNo}`,
+    `Added the charge Oxygen to admission ${ipNo}`,
+  ];
+  const href = `/ipd/${admissionId}`;
+  expect(await lastSaid(10)).toEqual(sentences.map((said) => [said, href, null]));
+});
+
+test('the log says which messages to patients were opened', async () => {
+  const sitting = await makeSitting(db, { doctorId });
+  const { uhid } = await getPatient(db, front, patientId);
+  const { appointmentId } = await bookVisit(db, front, {
+    ...{ patientId, sittingId: sitting.id, date: istDate(), visitType: 'new' },
+    ...{ openedAt: new Date(), fee: null },
+  });
+  await cancelAppointment(db, front, { appointmentId, reason: 'Did not come' });
+  await logAudit(db, front, 'patient.welcome', 'patient', patientId);
+  await logAudit(db, front, 'appointment.review_ask', 'appointment', appointmentId);
+  const sentences = [
+    `Opened the welcome message for patient ${uhid} in WhatsApp`,
+    `Opened the Google review request for patient ${uhid} in WhatsApp`,
+  ];
+  const href = `/patients/${patientId}`;
+  expect(await lastSaid(2)).toEqual(sentences.map((said) => [said, href, null]));
+});
+
+test('the log says who made a bill and who took money', async () => {
+  const { billId, billNo } = await visit({
+    payments: [{ mode: 'cash', amountPaise: 40_000 }],
+  });
+  await cancelBill(db, owner, { billId, reason: 'Entered twice', refundMode: 'cash' });
+  const made = { type: 'opd', totalPaise: 90_000 };
+  for (const paise of [
+    { discountPaise: 10_000, paidPaise: 40_000 },
+    { discountPaise: 0, paidPaise: 0 },
+  ]) {
+    await logAudit(db, front, 'bill.create', 'bill', billId, { ...made, ...paise });
+  }
+  const admissionId = await admit();
+  const taken = { mode: 'upi', amountPaise: 200_000 } as const;
+  const { paymentId, receiptNo } = await recordPayment(db, front, {
+    ...{ requestId: randomUUID(), admissionId, ...taken },
+  });
+  for (const target of [
+    { billId: null, admissionId },
+    { billId, admissionId: null },
+  ]) {
+    const detail = { ...taken, ...target };
+    await logAudit(db, front, 'payment.take', 'payment', paymentId, detail);
+  }
+  const receipt = `/payments/${paymentId}/print`;
+  expect(await lastSaid(4)).toEqual([
+    [
+      `Made bill ${billNo} of ₹900 after a discount of ₹100, ₹400 paid`,
+      ...[`/bills/${billId}`, null],
+    ],
+    [`Made bill ${billNo} of ₹900`, `/bills/${billId}`, null],
+    [`Took a deposit of ₹2,000 (UPI), receipt ${receiptNo}`, receipt, null],
+    [`Took ₹2,000 (UPI), receipt ${receiptNo}`, receipt, null],
+  ]);
+});
+
 test('a long log comes in pages of 50 that do not overlap', async () => {
+  await db.delete(auditLog);
   for (let i = 0; i < 60; i++) await logAudit(db, owner, 'login', 'user', owner.id);
   const first = await auditTrail(db, owner, { page: 1 });
   const second = await auditTrail(db, owner, { page: 2 });
   expect(first.entries).toHaveLength(50);
   expect(first.hasMore).toBe(true);
-  expect(second.entries.length).toBeGreaterThanOrEqual(10);
+  expect(second.entries).toHaveLength(10);
   expect(second.hasMore).toBe(false);
   expect(second.entries[0]!.id).toBeLessThan(first.entries.at(-1)!.id);
 });

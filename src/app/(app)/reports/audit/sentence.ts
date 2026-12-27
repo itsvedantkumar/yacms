@@ -1,11 +1,14 @@
 import type { Role } from '@/auth/permissions';
 import { formatDay, MODE_LABELS, ROLE_LABELS } from '@/components/format';
 import { formatINR } from '@/domain/money';
-import { countUnits } from '@/domain/stock';
+import { countUnits, formatExpiry } from '@/domain/stock';
 import type { PaymentMode } from '@/services/bills';
 import type { AuditEntry } from '@/services/reports';
 
-type Said = Pick<AuditEntry, 'action' | 'detail' | 'subject' | 'ipNo' | 'unit'>;
+type Said = Pick<
+  AuditEntry,
+  'action' | 'detail' | 'subject' | 'ipNo' | 'unit' | 'batchNo' | 'signsFor'
+>;
 
 const amount = (paise = 0) => formatINR(paise);
 const modeOf = (mode?: string) => MODE_LABELS[mode as PaymentMode];
@@ -56,19 +59,51 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
   'user.change_password': () => 'Changed their own password',
   'user.activate': ({ subject }) => `Let ${subject} sign in again`,
   'user.deactivate': ({ subject }) => `Stopped ${subject} from signing in`,
+  'user.rename': ({ subject }) => `Changed the name of ${subject}`,
+  'user.set_doctor': ({ subject, signsFor }) =>
+    signsFor
+      ? `Let ${subject} sign discharge summaries as ${signsFor}`
+      : `Stopped ${subject} from signing discharge summaries`,
 
+  'bill.create': ({ subject, detail: { totalPaise, discountPaise, paidPaise } }) =>
+    [
+      `Made bill ${subject} of ${amount(totalPaise)}`,
+      discountPaise && ` after a discount of ${amount(discountPaise)}`,
+      paidPaise && `, ${amount(paidPaise)} paid`,
+    ]
+      .filter(Boolean)
+      .join(''),
   'bill.cancel': ({ subject, detail }) =>
     `Cancelled bill ${subject} of ${amount(detail.totalPaise)}`,
+  'payment.take': ({ subject, detail: { amountPaise, mode, admissionId } }) =>
+    `Took ${admissionId ? 'a deposit of ' : ''}${amount(amountPaise)} (${modeOf(mode)}), receipt ${subject}`,
   'payment.refund': ({ subject, detail }) =>
     `Refunded ${amount(detail.amountPaise)} (${modeOf(detail.mode)}), voucher ${subject}`,
   'payment.correct_mode': ({ subject, detail }) =>
     `Corrected ${amount(detail.amountPaise)} on receipt ${subject} from ${modeOf(detail.fromMode)} to ${modeOf(detail.mode)}`,
   'share_link.create': ({ subject }) => `Made a link to share bill ${subject}`,
+  'admission.create': ({ ipNo }) => `Admitted a patient, admission ${ipNo}`,
   'admission.update': ({ ipNo }) => `Changed the stay details of admission ${ipNo}`,
+  'admission.discharge': ({ ipNo }) => `Discharged the patient of admission ${ipNo}`,
+  'charge.add': ({ subject, ipNo }) => `Added the charge ${subject} to admission ${ipNo}`,
+  'charge.repeat': ({ ipNo, detail: { count } }) =>
+    `Added ${count} ${count === 1 ? 'charge' : 'charges'} of the last day again to admission ${ipNo}`,
   'charge.remove': ({ subject, detail, ipNo }) =>
     `Removed the charge ${subject} of ${amount(detail.amountPaise)} from admission ${ipNo}`,
+  'summary.create': ({ ipNo }) => `Started the discharge summary of admission ${ipNo}`,
+  'summary.sign': ({ ipNo, detail: { version = 1 } }) =>
+    `Signed the discharge summary of admission ${ipNo}${version > 1 ? `, version ${version}` : ''}`,
+  'summary.sign_failed': ({ ipNo }) =>
+    `Wrong password for signing the discharge summary of admission ${ipNo}`,
+  'summary.reopen': ({ ipNo, detail: { version } }) =>
+    `Opened the discharge summary of admission ${ipNo} again to correct it, now version ${version}`,
   'patient.update': ({ subject, detail: { fields = [] } }) =>
     `Changed the ${wordsFor(fields)} of patient ${subject}`,
+  // Whether it was then sent, WhatsApp does not tell.
+  'patient.welcome': ({ subject }) =>
+    `Opened the welcome message for patient ${subject} in WhatsApp`,
+  'appointment.review_ask': ({ subject }) =>
+    `Opened the Google review request for patient ${subject} in WhatsApp`,
   'appointment.cancel': ({ subject }) => `Cancelled an OPD visit of patient ${subject}`,
   'appointment.move': ({ subject, detail: { fromDate, toDate, billNo } }) =>
     [
@@ -97,8 +132,16 @@ const SENTENCES: Record<string, (entry: Said) => string> = {
       ? `Took ${count} of ${subject} out of stock`
       : `Added ${count} of ${subject} to the stock`;
   },
+  'batch.update': ({ subject, batchNo, detail: { from, to } }) => {
+    const [before, after] = [from?.mfgDate, to?.mfgDate].map((mfgDate) =>
+      mfgDate ? formatExpiry(mfgDate) : 'empty'
+    );
+    return `Changed the manufacturing date of ${subject}, batch ${batchNo}, from ${before} to ${after}`;
+  },
 
   'settings.update': () => 'Changed the clinic details',
+  'settings.staff_billing': ({ detail: { staffBilling } }) =>
+    `Let ${staffBilling ? 'the staff' : 'only the owner'} make bills and take payments in OPD, lab and pharmacy`,
   'doctor.create': ({ subject }) => `Added ${subject} to the doctors`,
   'doctor.update': ({ subject }) => `Changed the details of ${subject}`,
   'doctor.activate': ({ subject }) => `Put ${subject} back on the list of doctors`,
@@ -132,7 +175,13 @@ export function auditHref(entry: AuditEntry): string | null {
 }
 
 /** About records whose reason was written later, for being cancelled. */
-const WITHOUT_REASON = ['share_link.create', 'appointment.follow_up_override'];
+const WITHOUT_REASON = [
+  'bill.create',
+  'share_link.create',
+  'charge.add',
+  'appointment.follow_up_override',
+  'appointment.review_ask',
+];
 
 /** What was written at the time, unless the sentence says it already. */
 export function auditReason({ action, detail, reason }: AuditEntry): string | null {

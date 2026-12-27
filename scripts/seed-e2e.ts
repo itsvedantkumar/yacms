@@ -56,6 +56,10 @@ try {
     throw new Error('seed-e2e: refused, the database already has users');
   }
   const bills = await db.transaction(seed);
+  // After the bills, which the staff make.
+  if (process.env.E2E_STAFF_BILLING === 'off') {
+    await db.update(clinicSettings).set({ staffBilling: false });
+  }
   await mkdir(path.dirname(SEEDED_BILLS_FILE), { recursive: true });
   await writeFile(SEEDED_BILLS_FILE, JSON.stringify(bills, null, 2));
   console.log('seed-e2e: created');
