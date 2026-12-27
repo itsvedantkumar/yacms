@@ -8,8 +8,9 @@ This file is for coding agents, in the template or in a clinic's own copy of it.
 
 ## Start here
 
-- Node 24. `npm ci`, then `npm run dev`: the app on port 3000, with its database inside the app (nothing to install).
-- Done means `npm run check` passes. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
+- Node 24. No `node_modules` folder yet? Run `npm ci` before anything else: every command here needs it.
+- `npm run dev`: the app on port 3000, with its database inside the app (nothing to install).
+- Done means that you ran `npm run check` and it passes; never hand that over to the person. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
 - Never put real patient details in a test, a picture, an issue or a commit.
 
 | Path                                        | Holds                                              |
@@ -55,7 +56,7 @@ Before real patients: [docs/going-live.md](docs/going-live.md).
 
 ## Add a field to a record
 
-The order is that of [docs/build-order.md](docs/build-order.md). For an optional text field on a patient:
+Do every step, in the order of [docs/build-order.md](docs/build-order.md), and finish with the checks under "Start here". For an optional text field on a patient:
 
 1. `src/db/schema.ts`: a nullable column in `patients`, like `guardianName`. Then `npm run db:generate -- --name <what>` writes the migration; never write or edit one by hand.
 2. `src/components/patients/patient-schema.ts`: the rule in `patientSchema`.
