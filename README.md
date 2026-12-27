@@ -5,9 +5,11 @@
 <h1 align="center">YACMS</h1>
 
 <p align="center">
-  <b>Yet Another Clinic Management System.</b> Clinic software your front desk can use on day one.<br>
-  Patients, OPD tokens, admissions, bills, pharmacy stock and lab work for a small Indian clinic,<br>
-  on a phone, tablet or computer. Free and open source.
+  <b>Yet Another Clinic Management System.</b> Clinic software your front desk can use on day one.
+</p>
+
+<p align="center">
+  Patients, OPD tokens, admissions, bills, pharmacy stock and lab work for a small Indian clinic, on a phone, tablet or computer. Free and open source.
 </p>
 
 <p align="center">
@@ -15,13 +17,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/itsvedantkumar/yacms?label=licence" alt="MIT licence"></a>
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="33%"><b><a href="https://yacms.vercel.app">Try the demo</a></b><br>No sign-up, made-up patients</td>
-    <td align="center" width="33%"><b><a href="#put-it-online">Put it online</a></b><br>Your clinic's own site, from the browser</td>
-    <td align="center" width="33%"><b><a href="#build-on-it">Build on it</a></b><br>Run it, change it, or hand it to a coding agent</td>
-  </tr>
-</table>
+<p align="center">
+  <b><a href="https://yacms.vercel.app">Try the demo</a></b>
+  &nbsp;|&nbsp;
+  <b><a href="#put-it-online">Put it online</a></b>
+  &nbsp;|&nbsp;
+  <b><a href="#build-on-it">Build on it</a></b>
+</p>
 
 <p align="center">
   <img src="docs/images/banner.png" width="880" alt="The OPD screen on a computer with a fee about to be collected, and the owner's home screen on a phone">
