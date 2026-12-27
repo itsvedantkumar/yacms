@@ -105,7 +105,7 @@ const MISSING = {
   dischargeDate: 'Enter the date of discharge.',
   diagnosis: 'Write the diagnosis.',
   treatment: 'Write the treatment given.',
-  followUp: 'Write what happens next.',
+  followUp: 'Write the follow-up.',
 };
 
 /** Why this cannot be signed today: a message for each field, in the order of the form. */

@@ -151,14 +151,14 @@ export function BillPane({
       </div>
       <BillCard bill={bill} isOwnPage={isOwnPage} />
       <div className="grid grid-cols-1 gap-5 print:hidden">
-        <div className="flex flex-wrap gap-2 *:grow">
+        {/* Two in a row, those at the right as wide as each other. */}
+        <div className="grid grid-cols-wide-auto gap-2">
           {canPay && (
             <TakePaymentButton
               target={target}
               duePaise={bill.balancePaise}
               startsOpen={startsPaying}
               variant={mustCall ? 'secondary' : 'primary'}
-              className="basis-full"
             />
           )}
           {mustRefund && (
@@ -167,14 +167,13 @@ export function BillPane({
               maxPaise={bill.paidPaise}
               suggestedPaise={-bill.balancePaise}
               variant={mustCall ? 'danger' : 'primary'}
-              className="basis-full"
             />
           )}
           <LinkButton
             href={`/bills/${bill.id}/print`}
             variant={isPrintNext ? 'primary' : 'secondary'}
             icon={isPrintNext ? 'print' : undefined}
-            className={isPrintNext ? 'basis-full' : ''}
+            className={canPay || mustRefund ? '' : 'col-span-full'}
           >
             Print
           </LinkButton>

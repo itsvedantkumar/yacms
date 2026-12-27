@@ -117,6 +117,15 @@ test('an owner linked to a doctor sees the stays of that doctor', async () => {
   expect(toSign.map(({ patientName }) => patientName)).toEqual(['Not Mine']);
 });
 
+test('with nothing to sign, the list of the stays is called Admitted now', async () => {
+  const { id } = await makeDoctor(db);
+  await stay('Ira Open', { of: id, isOpen: true });
+  const html = await htmlOf(doctor(id));
+  expect(html).toContain('No summary is waiting for you.');
+  expect(html).toMatch(/<caption[^>]*>Admitted now</);
+  expect(html).not.toContain('Also admitted');
+});
+
 test('whoever is linked to no doctor gets nothing, and other desks are refused', async () => {
   for (const actor of [desk, doctor(null), doctor(undefined)]) {
     expect(await listSummaryWork(db, actor)).toEqual(NONE);
@@ -132,15 +141,18 @@ test('the home of a doctor has the three lists, which open the summaries, withou
   const captions = [...html.matchAll(/<caption[^>]*>([^<]+)</g)].map(
     ([, title]) => title
   );
-  expect(captions).toEqual(['To sign', 'Admitted now', 'Signed']);
+  expect(captions).toEqual(['To sign', 'Also admitted', 'Signed']);
   expect(html).toContain('Asha Draft');
   expect(html).toContain('Room 2');
   expect(html).not.toContain('Not Mine');
   expect(html).not.toContain('No patients admitted under you');
   const links = [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href!);
   const { toSign, admitted, signed } = await listSummaryWork(db, doctor(doctorId));
+  // Who is admitted and waits for the signature stands in the first list only.
+  const others = admitted.filter(({ patientName }) => patientName === 'Bina Open');
+  expect(others).toHaveLength(1);
   expect(links).toEqual(
-    [...toSign, ...admitted, ...signed].map(
+    [...toSign, ...others, ...signed].map(
       ({ admissionId }) => `/ipd/${admissionId}/summary`
     )
   );

@@ -13,6 +13,8 @@ type Props = {
   title: string;
   /** A few quiet words beside the title: the day, or a patient ID. Sentences go below. */
   subtitle?: ReactNode;
+  /** Whose paper or form it is, in place of the subtitle: cut off, but never left out. */
+  patientName?: string;
   /** One or two `StatusBadge`s beside the title. */
   badge?: ReactNode;
   /** An arrow before the title. The label says where it goes: "Back to the patient". */
@@ -44,6 +46,7 @@ type Props = {
 export function Page({
   title,
   subtitle,
+  patientName,
   badge,
   back,
   menu,
@@ -73,10 +76,21 @@ export function Page({
           </Link>
         )}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 md:contents print:flex phone:py-2.5">
-          <h1 title={title} className="min-w-0 wrap-break-word md:truncate">
+          <h1
+            title={title}
+            className={`min-w-0 wrap-break-word md:truncate ${patientName ? 'md:shrink-0' : ''}`}
+          >
             {title}
           </h1>
           {badge}
+          {patientName && (
+            <p
+              title={patientName}
+              className="min-w-0 wrap-anywhere text-quiet max-md:text-small md:truncate"
+            >
+              {patientName}
+            </p>
+          )}
           {subtitle && (
             // On a laptop it shows in full or not at all: text that does not fit goes to
             // a second line, which is cut off.
@@ -89,7 +103,9 @@ export function Page({
       <div className="page-body">
         {tabs && <div className="px-gutter">{tabs}</div>}
         {(filters || actions) && (
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-gutter py-3 print:hidden">
+          // The buttons stand level with the boxes below their labels, else with the first
+          // line: what a button says below itself moves nothing beside it.
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-gutter py-3 has-[label]:items-end print:hidden">
             {filters && <div className="min-w-0 max-md:w-full">{filters}</div>}
             {actions && (
               <div className="flex flex-wrap gap-2 max-md:w-full max-md:*:grow md:ml-auto">

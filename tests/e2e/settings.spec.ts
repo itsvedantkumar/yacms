@@ -254,7 +254,7 @@ test('new staff must choose their own password at the first sign-in', async ({
   // Another desk, a new password, and no more access: each works at once.
   await page.getByRole('button', { name: fullName }).click();
   await dialog.getByText('Pharmacy: medicine sales').click();
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByRole('button', { name: 'Save role' }).click();
   await expect(dialog).toBeHidden();
   await staff.goto('/');
   await expect(staff.getByRole('link', { name: /New sale/ })).toBeVisible();
@@ -415,27 +415,38 @@ test('a login gets another name, a doctor to sign as, and another role', async (
   await expect(row).not.toContainText('Doctor:');
 
   const open = () => page.getByRole('button', { name: corrected }).click();
-  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  const saveDoctor = dialog.getByRole('button', { name: 'Save doctor' });
+  const saveRole = dialog.getByRole('button', { name: 'Save role' });
   await open();
   await signsAs.selectOption(doctor);
-  await save.click();
+  await saveDoctor.click();
   await expect(row).toContainText(`Doctor: ${doctor}`);
   await open();
   await expect(signsAs.locator('option:checked')).toHaveText(doctor);
   await signsAs.selectOption('Nobody');
-  await save.click();
+  await saveDoctor.click();
   await expect(row).not.toContainText('Doctor:');
 
   await open();
   await dialog.getByRole('radio', { name: /^Doctor/ }).check();
-  await save.click();
+  await expect(saveDoctor).toHaveCount(0);
+  await saveRole.click();
   const which = dialog.getByLabel('Which doctor');
   await expect(which).toHaveAccessibleDescription(
     'Choose which doctor this login is for.'
   );
   await which.selectOption(doctor);
-  await save.click();
+  await saveRole.click();
   await expect(row).toContainText(`Doctor: ${doctor}`);
+
+  // Out again without a change, by a button that can be seen, and back where one was.
+  await page.getByRole('button', { name: corrected }).press('Enter');
+  await name.fill('Not saved');
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: corrected })).toBeFocused();
+  await open();
+  await expect(name).toHaveValue(corrected);
 });
 
 test('owners can correct their own name, but not take their own role away', async ({
@@ -449,6 +460,8 @@ test('owners can correct their own name, but not take their own role away', asyn
   await expect(dialog.getByLabel('Signs discharge summaries as')).toBeVisible();
   await expect(dialog.getByRole('radio')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Remove access' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toBeHidden();
 });
 
 // What the answer "yes" does is in `setup.spec.ts`: here it would stop the other desks.

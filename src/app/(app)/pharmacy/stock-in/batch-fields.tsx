@@ -12,9 +12,9 @@ type Props = {
 };
 
 /**
- * The boxes in the order of the pack: two in a row on a phone, three in a dialog, and all
- * six where they fit, with the room that is left for the batch number. The element around
- * them is the `@container`.
+ * The boxes in the order of the pack. In a dialog and on a phone the batch number has a row
+ * of its own, because it must be read back in full; where they fit, all six stand in one,
+ * with the room that is left for it. The element around them is the `@container`.
  */
 export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
   const box = (name: keyof TypedBatch) => ({
@@ -33,8 +33,8 @@ export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
     onChange: (text: string) => onChange({ [name]: text }),
   });
   return (
-    <div className="grid grid-cols-2 items-start gap-3 @md:grid-cols-3 @2xl:flex @2xl:gap-2">
-      <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-6 items-start gap-3 @2xl:flex @2xl:gap-2">
+      <div className="col-span-full min-w-0 flex-1">
         <TextField
           {...typed('batchNo')}
           label="Batch number"
@@ -44,13 +44,13 @@ export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
           maxLength={100}
         />
       </div>
-      <div className="min-w-0 @2xl:w-27">
+      <div className="col-span-3 min-w-0 @2xl:w-27">
         <MonthField {...month('mfgDate')} label="Mfg. date" />
       </div>
-      <div className="min-w-0 @2xl:w-27">
+      <div className="col-span-3 min-w-0 @2xl:w-27">
         <MonthField {...month('expiry')} label="Expiry" />
       </div>
-      <div className="min-w-0 @2xl:w-26">
+      <div className="col-span-3 min-w-0 @xs:col-span-2 @2xl:w-26">
         <TextField
           {...typed('packs')}
           label="Packs received"
@@ -58,7 +58,7 @@ export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
           maxLength={4}
         />
       </div>
-      <div className="min-w-0 @2xl:w-20">
+      <div className="col-span-3 min-w-0 @xs:col-span-2 @2xl:w-20">
         <TextField
           {...typed('packSize')}
           label="Pack size"
@@ -66,7 +66,7 @@ export function BatchFields({ batch, onChange, errorOf, autoFocus }: Props) {
           maxLength={4}
         />
       </div>
-      <div className="min-w-0 @2xl:w-25">
+      <div className="col-span-full min-w-0 @xs:col-span-2 @2xl:w-25">
         <TextField
           {...typed('packMrp')}
           label="Pack MRP (₹)"

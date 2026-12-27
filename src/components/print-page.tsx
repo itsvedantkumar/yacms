@@ -2,11 +2,16 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Page } from './page';
 import { PrintButton } from './print-button';
 
-type Props = Pick<ComponentProps<typeof Page>, 'title' | 'back' | 'filters' | 'menu'> & {
+type Props = Pick<
+  ComponentProps<typeof Page>,
+  'title' | 'patientName' | 'back' | 'filters' | 'menu'
+> & {
   /** A `PaperSheet`, such as `BillDocument`. */
   children: ReactNode;
   /** Buttons before "Print". */
   more?: ReactNode;
+  /** Off where one of those is the main button: the paper is out of date. */
+  isPrintNext?: boolean;
 };
 
 /**
@@ -37,11 +42,11 @@ export function PrintHead({
 }
 
 /** A print page: the paper, and around it what stays off the paper. */
-export function PrintPage({ children, more, ...page }: Props) {
+export function PrintPage({ children, more, isPrintNext = true, ...page }: Props) {
   const actions = (
     <>
       {more}
-      <PrintButton variant="primary" />
+      <PrintButton variant={isPrintNext ? 'primary' : 'secondary'} />
     </>
   );
   return (

@@ -113,7 +113,7 @@ test('every box that stops the signature is named at once', () => {
     dischargeDate: 'Enter the date of discharge.',
     diagnosis: 'Write the diagnosis.',
     treatment: 'Write the treatment given.',
-    followUp: 'Write what happens next.',
+    followUp: 'Write the follow-up.',
   });
   // What cannot be saved cannot be signed either.
   expect(problems({ vitals: { bp: 'x'.repeat(21) } })).toEqual({

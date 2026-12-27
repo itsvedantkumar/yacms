@@ -23,6 +23,7 @@ import { listServices } from '@/services/catalog';
 import { listDoctors } from '@/services/doctors';
 import { getSummary, type SummaryView } from '@/services/summaries';
 import { BillCard } from '../../bills/bill-pane';
+import { SummaryBadge } from '../summary-badge';
 import { ChargeForm } from './charge-form';
 import { Charges } from './charges';
 import { EditStay } from './edit-stay';
@@ -162,15 +163,14 @@ function SummaryCard({ summary }: { summary: SummaryView }) {
     <Panel className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 space-y-1">
         <h2>Discharge summary</h2>
-        {signature ? (
-          <p className="text-quiet wrap-anywhere">
-            Signed by {signature.name}, {formatDateTime(signature.at)}
-          </p>
-        ) : (
-          <StatusBadge tone={isStarted ? 'warn' : 'quiet'}>
-            {isStarted ? 'Draft' : 'Not started'}
-          </StatusBadge>
-        )}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <SummaryBadge state={signature ? 'signed' : isStarted ? 'draft' : 'none'} />
+          {signature && (
+            <span className="min-w-0 text-quiet wrap-anywhere">
+              {signature.name}, {formatDateTime(signature.at)}
+            </span>
+          )}
+        </p>
       </div>
       <LinkButton href={`/ipd/${admission.id}/summary`}>
         {isStarted ? 'Open summary' : 'Write summary'}

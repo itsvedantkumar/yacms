@@ -227,6 +227,25 @@
     opacity: 1;
   }
 
+  /* An empty date looks like any other empty box. By itself Safari writes today into it, in
+     grey, as if it had been chosen. While someone is in the box the browser shows its own
+     way to type a date, and also what is half typed. */
+  input[type='date'][data-empty]:valid:not(:focus) {
+    position: relative;
+
+    &::-webkit-datetime-edit {
+      opacity: 0;
+    }
+    &::before {
+      position: absolute;
+      inset: 0 auto auto 12px;
+      line-height: calc(var(--spacing-control) - 2px);
+      color: var(--color-quiet);
+      content: 'Choose a date';
+      pointer-events: none;
+    }
+  }
+
   :focus-visible,
   [data-force~='focus'] {
     outline: 2px solid var(--color-accent);
@@ -545,6 +564,23 @@ body:has(main [data-button='primary']) [data-shell='header'] [data-button='prima
   }
 }
 
+/* For the page numbers of a paper. */
+@counter-style first-of {
+  system: cyclic;
+  symbols: 'Page 1 of ';
+  range: 2 infinite;
+  fallback: no-word;
+}
+@counter-style from-two {
+  system: extends decimal;
+  range: 2 infinite;
+  fallback: no-word;
+}
+@counter-style no-word {
+  system: cyclic;
+  symbols: '';
+}
+
 /* A form that marks a field already says what is wrong, next to that field. */
 form:has([aria-invalid='true']) [data-form-error] {
   display: none;
@@ -563,6 +599,39 @@ form:has([aria-invalid='true']) [data-form-error] {
   }
   body:has([data-paper='quarter']) {
     page: quarter;
+  }
+  @page full {
+    size: A4;
+    margin: 10mm;
+  }
+  body:has([data-paper='full']) {
+    page: full;
+  }
+
+  /* "Page 2 of 3" in the margin, where it moves nothing on the sheet. Safari leaves it out. */
+  @page quarter {
+    @bottom-right {
+      font: 9px / 12px var(--font-sans);
+      content: 'Page ' counter(page) ' of ' counter(pages);
+    }
+  }
+  @page full {
+    @bottom-right {
+      font: 12px / 16px var(--font-sans);
+      content: 'Page ' counter(page) ' of ' counter(pages);
+    }
+  }
+  /* Nothing on a paper of one sheet. No rule can ask for the number of sheets, but a way to
+     count can have no word for 1: below its range it writes the fallback. */
+  @page quarter:first {
+    @bottom-right {
+      content: counter(pages, first-of) counter(pages, from-two);
+    }
+  }
+  @page full:first {
+    @bottom-right {
+      content: counter(pages, first-of) counter(pages, from-two);
+    }
   }
 
   body {

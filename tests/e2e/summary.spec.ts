@@ -60,7 +60,7 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
   const desk = await openAs('front_desk');
   const name = unique('Summary');
   const stay = await admit(desk, name);
-  await expect(main(desk).getByText('Not started')).toBeVisible();
+  await expect(main(desk).getByText('Not started', { exact: true })).toBeVisible();
   await main(desk).getByRole('link', { name: 'Write summary' }).click();
 
   await desk.getByLabel('BP (mmHg)').fill('120/80');
@@ -69,6 +69,10 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
   const first = desk.getByRole('group', { name: 'Medicine 1' });
   await expect(first.getByLabel('Medicine', { exact: true })).toBeFocused();
   await first.getByLabel('Dose').fill('1 tablet');
+  // Beside the title, for the desk as for the doctor.
+  const nameInTitle = (page: Page) =>
+    page.locator('[data-shell=title]').getByText(name, { exact: true });
+  await expect(nameInTitle(desk)).toBeVisible();
   await saveButton(desk).click();
   // Not dropped in silence.
   await expect(first.getByText('Enter the name of this medicine.')).toBeVisible();
@@ -95,17 +99,18 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
     .getByRole('table', { name: 'To sign' })
     .getByRole('link', { name })
     .press('Enter');
-  const when = doctor.getByLabel('When');
-  await when.focus();
-  await doctor.keyboard.type('Night');
-  await doctor.keyboard.press('Tab');
+  await doctor.getByLabel('For how long').focus();
   await doctor.keyboard.type('5 days');
+  await doctor.keyboard.press('Tab');
+  await doctor.keyboard.type('Night');
   await signButton(doctor).press('Enter');
   const dialog = dialogOf(doctor);
   const password = dialog.getByLabel('Your password', { exact: true });
   await expect(password).toBeFocused();
   await expect(dialog).toContainText(name);
-  await expect(dialog).toContainText('Signing as Dr Test One, MBBS, MD.');
+  await expect(dialog).toContainText(
+    'Signing as Dr Test One, MBBS, MD. After signing it can be printed. A correction makes a new version that must be signed again.'
+  );
   await expectAccessible(doctor);
   await doctor.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -123,6 +128,9 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
   await doctor.keyboard.press('Enter');
   await expect(printButton(doctor)).toBeVisible({ timeout: 30_000 });
   await expect(main(doctor)).toBeFocused();
+  // At the top, where the next step is.
+  await expect(printButton(doctor)).toBeInViewport({ ratio: 1 });
+  await expect(nameInTitle(doctor)).toBeVisible();
   for (const text of [
     name,
     'BP (mmHg)',
@@ -142,7 +150,8 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
 
   // The page of the desk was open all the while.
   await desk.goto(stay);
-  await expect(main(desk).getByText(/^Signed by Dr Test One, /)).toBeVisible();
+  await expect(main(desk).getByText('Signed', { exact: true })).toBeVisible();
+  await expect(main(desk).getByText(/^Dr Test One, \d+ \w{3} \d{4}/)).toBeVisible();
   await main(desk).getByRole('link', { name: 'Open summary' }).click();
   await expect(printButton(desk)).toBeVisible();
   await expect(desk.getByRole('button', { name: 'Correct summary' })).toHaveCount(0);
@@ -195,7 +204,13 @@ test('a signed summary is corrected in a new version, which has to be signed', a
   await main(doctor).getByRole('link', { name: 'Version 1' }).click();
   await expect(paper(doctor)).toContainText('Replaced by a corrected version');
   await expect(paper(doctor)).not.toContainText('Dengue');
-  await expect(printButton(doctor)).toBeVisible();
+  // The one in use comes first, but a replaced one can still be printed.
+  const open = main(doctor).getByRole('link', { name: 'Open version 2' });
+  await expect(open).toHaveAttribute('data-button', 'primary');
+  await expect(printButton(doctor)).toHaveAttribute('data-button', 'secondary');
+  await open.click();
+  await expect(paper(doctor)).toContainText('Dengue fever');
+  await expect(printButton(doctor)).toHaveAttribute('data-button', 'primary');
 });
 
 test('what was typed stays when someone else was faster or the line is down', async ({

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
@@ -54,6 +54,8 @@ async function messageOf(page: Page, name: string) {
   return { to: url.pathname, text: url.searchParams.get('text') };
 }
 
+const topOf = async (part: Locator) => Math.round((await part.boundingBox())!.y);
+
 test('a new patient is welcomed with the patient ID, and again when nothing opened', async ({
   page,
   unique,
@@ -63,6 +65,14 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
   await register(page, name, phone);
   const line = await page.getByText(/^[A-Z]+-\d{6}, /).innerText();
   const patientId = line.split(',')[0]!;
+
+  // What stands in the row before the button is pressed stays where it is.
+  const row = [
+    main(page).getByText('Balance due'),
+    main(page).getByRole('link', { name: 'New visit' }),
+    button(page, WELCOME),
+  ];
+  const tops = await Promise.all(row.map(topOf));
 
   // The tab opens within the click, before the server has answered.
   const { promise: mayAnswer, resolve: letAnswer } = Promise.withResolvers<void>();
@@ -87,6 +97,7 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
   await expect(main(page).getByRole('status')).toHaveText(
     'If nothing opened, press again.'
   );
+  expect(await Promise.all(row.map(topOf))).toEqual(tops);
   await expectNoSidewaysScroll(page);
   expect(await messageOf(page, WELCOME)).toEqual({ to: `/91${phone}`, text });
 

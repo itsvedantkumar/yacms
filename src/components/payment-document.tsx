@@ -7,20 +7,18 @@ import { formatDateTime, MODE_LABELS } from './format';
 export function PaymentDocument({ view }: { view: PaymentView }) {
   const { payment, patient, seller, billType, billNo, ipNo } = view;
   const isRefund = payment.kind === 'refund';
+  const title = billNo === null ? 'Deposit receipt' : 'Receipt';
   const isForStay = payment.admissionId !== null || billType === 'ipd';
   return (
     <PaperSheet size={isForStay ? 'quarter' : undefined}>
-      <SellerHeader seller={seller} title={isRefund ? 'Refund voucher' : 'Receipt'} />
+      <SellerHeader seller={seller} title={isRefund ? 'Refund voucher' : title} />
       <Facts
         facts={[
           { label: isRefund ? 'Voucher no.' : 'Receipt no.', value: payment.receiptNo },
           { label: 'Date', value: formatDateTime(payment.createdAt) },
           ...patientFacts(patient),
           billNo !== null && { label: 'For bill', value: billNo },
-          ipNo !== null && {
-            label: billNo === null ? 'Deposit for admission' : 'Admission no.',
-            value: ipNo,
-          },
+          ipNo !== null && { label: 'Admission no.', value: ipNo },
           {
             label: isRefund ? 'Refunded by' : 'Paid by',
             value: MODE_LABELS[payment.mode],

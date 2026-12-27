@@ -47,7 +47,7 @@ export function MedicineRows({ rows, onChange, errorOf, error }: Props) {
             key={row.key}
             role="group"
             aria-label={`Medicine ${i + 1}`}
-            className="grid grid-cols-6 items-start gap-3 border-b border-line py-4 sm:grid-cols-4"
+            className="grid grid-cols-2 items-start gap-3 border-b border-line py-4 sm:grid-cols-4"
           >
             <div className="col-span-full row-start-1">
               <GrowingField
@@ -56,14 +56,11 @@ export function MedicineRows({ rows, onChange, errorOf, error }: Props) {
                 {...cell('name')}
               />
             </div>
-            <div className="col-span-2 sm:col-span-1">
-              <GrowingField label="Dose" {...cell('dose')} />
-            </div>
-            <div className="col-span-4 sm:col-span-2">
+            <GrowingField label="Dose" {...cell('dose')} />
+            <GrowingField label="For how long" {...cell('days')} />
+            {/* The longest of the three: on a phone it has a row of its own. */}
+            <div className="col-span-2">
               <GrowingField label="When" {...cell('when')} />
-            </div>
-            <div className="col-span-full sm:col-span-1">
-              <GrowingField label="For how long" {...cell('days')} />
             </div>
             {/* In the line of the first label, but after the boxes with the Tab key. */}
             <TextButton

@@ -422,7 +422,7 @@ export async function receiveStock(
 ): Promise<AddedStock[]> {
   assertCan(actor, 'stock.manage');
   if (rows.length === 0) {
-    throw new ValidationError('Add at least one medicine.', 'rows');
+    throw new ValidationError('Choose at least one medicine.', 'rows');
   }
   const ids = rows.map(({ medicineId }) => medicineId);
   const from = supplier?.trim() || null;

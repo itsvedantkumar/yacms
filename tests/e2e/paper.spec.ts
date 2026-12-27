@@ -34,6 +34,20 @@ function expectSize(sheets: Sheet[], size: typeof A4) {
   }
 }
 
+/** The page number of each sheet, and nothing where a sheet has none. */
+const numbersOn = (sheets: Sheet[]) =>
+  sheets.map(({ text }) => /Page \d+ of \d+/.exec(text)?.[0]);
+
+/** Repeats the last line with this name. The table around the whole sheet is before it. */
+const addLines = (page: Page, name: string, count: number) =>
+  page
+    .getByRole('article')
+    .locator('tr', { hasText: name })
+    .last()
+    .evaluate((first, more) => {
+      for (let i = 0; i < more; i++) first.after(first.cloneNode(true));
+    }, count);
+
 test('a deposit receipt and a final bill of a stay fit on one quarter sheet', async ({
   page,
   seeded,
@@ -49,6 +63,8 @@ test('a deposit receipt and a final bill of a stay fit on one quarter sheet', as
       expect(sheets).toHaveLength(1);
       expectSize(sheets, QUARTER);
       expect(sheets[0]!.text).toContain(last);
+      // A number only where there is another sheet to look for.
+      expect(sheets[0]!.text).not.toMatch(/Page \d/);
       expect(Math.min(...sheets[0]!.textSizes)).toBeGreaterThanOrEqual(9);
     }
   }
@@ -63,14 +79,22 @@ test('a long interim bill goes on, and every sheet says whose it is', async ({
   expect(await columnOnPaper(page, path)).toBeLessThanOrEqual(93.01);
   if (browserName === 'chromium') {
     const sheets = await print(page);
-    expect(sheets.length).toBeGreaterThan(1);
+    expect(sheets).toHaveLength(2);
     expectSize(sheets, QUARTER);
     for (const { text, textSizes } of sheets) {
-      expect(text).toMatch(/^Long Stay Sample .*PT-\d+Interim bill, ADM\/E2E\/long/);
+      // In the file the number at the foot comes before the rest of the sheet.
+      expect(text).toMatch(
+        /^Page \d of \dLong Stay Sample .*PT-\d+Interim bill, ADM\/E2E\/long/
+      );
       expect(Math.min(...textSizes)).toBeGreaterThanOrEqual(9);
     }
     const charged = sheets.map(({ text }) => text).join('');
     expect(charged.match(/Oxygen/g)).toHaveLength(5);
+    expect(numbersOn(sheets)).toEqual(['Page 1 of 2', 'Page 2 of 2']);
+    await addLines(page, 'Oxygen', 10);
+    expect(numbersOn(await print(page))).toEqual([
+      ...['Page 1 of 3', 'Page 2 of 3', 'Page 3 of 3'],
+    ]);
   } else {
     // Safari repeats nothing on the next sheet; there the last line says it.
     await expect(page.getByRole('article').locator('footer')).toContainText(
@@ -116,6 +140,35 @@ test('with any number of payments, the last sheet has the balance and a payment'
   }
 });
 
+test('a summary is an A4 sheet, and the sheets of a long one are numbered', async ({
+  page,
+  seeded,
+  browserName,
+}) => {
+  const path = `/ipd/${seeded.signedStay}/summary`;
+  expect(await columnOnPaper(page, path)).toBeLessThanOrEqual(190.01);
+  const when = page
+    .getByRole('article')
+    .getByText('Only for fever, at most 3 times a day');
+  await expect(when).toBeVisible();
+  if (browserName === 'chromium') {
+    const short = await print(page);
+    expectSize(short, A4);
+    expect(numbersOn(short)).toEqual([undefined]);
+    await addLines(page, 'Paracetamol 650', 60);
+    const long = await print(page);
+    expectSize(long, A4);
+    expect(numbersOn(long)).toEqual(['Page 1 of 3', 'Page 2 of 3', 'Page 3 of 3']);
+    expect(long.at(-1)!.text).toContain('Signed by Dr Test One');
+  } else {
+    // Safari has no numbers. There the last line says whose paper it is.
+    await expect(page.getByRole('article').locator('footer')).toContainText(
+      /Signed Sample webkit, PT-\d+, Discharge summary/,
+      { useInnerText: true }
+    );
+  }
+});
+
 test('an OPD bill leaves the size of the paper to the printer', async ({
   page,
   seeded,
@@ -125,7 +178,9 @@ test('an OPD bill leaves the size of the paper to the printer', async ({
   expect(width).toBeLessThanOrEqual(148.01);
   if (browserName === 'chromium') {
     expect(width).toBeGreaterThan(147);
-    expectSize(await print(page), A4);
+    const sheets = await print(page);
+    expectSize(sheets, A4);
+    expect(numbersOn(sheets)).toEqual([undefined]);
   } else {
     // The whole width of the iPhone, which is less than a paper of A5.
     expect(width).toBeCloseTo(page.viewportSize()!.width / MM, 0);

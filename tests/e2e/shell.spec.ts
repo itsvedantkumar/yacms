@@ -36,8 +36,8 @@ const PLACES: Record<string, string | RegExp> = {
 /** What the menu marks on this screen: one entry, or none where no entry fits. */
 function placesOf({ name, route, role }: Screen) {
   if (route === '/not-allowed' || name === 'bill-unknown') return [];
-  // Whose menu is Home only.
-  if (role === 'doctor' && route !== '/') return [];
+  // Whose menu is Home only: the summaries are opened from there.
+  if (role === 'doctor') return ['Home'];
   const section = route.split('/')[1]!;
   if (section === 'reports') return [role === 'owner' ? 'Reports' : 'My collection'];
   return [PLACES[section]!];

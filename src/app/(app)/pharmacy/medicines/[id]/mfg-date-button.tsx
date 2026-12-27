@@ -14,12 +14,12 @@ import { inRowClass } from './in-row-class';
 
 type Props = { batch: MedicineBatch };
 
-/** The date itself, to press when it is wrong, or "Add" while there is none. */
+/** The date itself, to press when it is wrong, or "Add date" while there is none. */
 export function MfgDateButton({ batch }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
   const { batchNo, mfgDate } = batch;
-  const words = mfgDate ? formatExpiry(mfgDate) : 'Add';
+  const words = mfgDate ? formatExpiry(mfgDate) : 'Add date';
   return (
     <>
       <Button

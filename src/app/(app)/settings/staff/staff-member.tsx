@@ -2,10 +2,11 @@
 
 import { type FormEvent, useState } from 'react';
 import type { Role } from '@/auth/permissions';
+import { Button } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { rowLinkClass } from '@/components/data-table';
-import { Dialog } from '@/components/dialog';
+import { Dialog, DialogButtons } from '@/components/dialog';
 import { TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
@@ -69,23 +70,27 @@ export function StaffMember({ user, isSelf, doctors, clinic }: Props) {
               {/* First what has no text box: that would open the keyboard of a phone. */}
               <WorkForm user={user} isSelf={isSelf} doctors={doctors} onDone={close} />
               <NameForm user={user} onDone={close} />
-              {!isSelf && (
-                <>
-                  <ResetForm user={user} onDone={setPassword} />
-                  <RemoveAccess user={user} />
-                </>
-              )}
+              {!isSelf && <ResetForm user={user} onDone={setPassword} />}
+              <DialogButtons>
+                {!isSelf && <RemoveAccess user={user} />}
+                <Button className={isSelf ? 'sm:col-span-full' : ''} onClick={close}>
+                  Go back
+                </Button>
+              </DialogButtons>
             </div>
           ) : (
-            <div className="grid gap-4">
+            <div className="space-y-5">
               <p>This person cannot sign in.</p>
-              <ActionButton
-                action={changeAccess}
-                input={{ userId: user.id, isActive: true }}
-                onDone={close}
-              >
-                Give access back
-              </ActionButton>
+              <DialogButtons>
+                <ActionButton
+                  action={changeAccess}
+                  input={{ userId: user.id, isActive: true }}
+                  onDone={close}
+                >
+                  Give access back
+                </ActionButton>
+                <Button onClick={close}>Go back</Button>
+              </DialogButtons>
             </div>
           )}
         </Dialog>
@@ -164,7 +169,9 @@ function WorkForm({
       )}
       {isAnswered && <FormError state={form.state} />}
       {(isNewRole || (signs && doctorId !== savedDoctor)) && (
-        <SubmitButton isPending={form.isPending}>Save</SubmitButton>
+        <SubmitButton isPending={form.isPending}>
+          {isNewRole ? 'Save role' : 'Save doctor'}
+        </SubmitButton>
       )}
     </form>
   );
@@ -197,20 +204,17 @@ function ResetForm({
 
 function RemoveAccess({ user }: { user: User }) {
   return (
-    <div>
-      <ConfirmDialog
-        trigger="Remove access"
-        triggerClassName="w-full"
-        title={`Remove access for ${user.fullName}?`}
-        confirmLabel="Remove access"
-        action={changeAccess}
-        input={{ userId: user.id, isActive: false }}
-      >
-        <p>
-          This person is signed out at once and cannot sign in again. The bills they made
-          stay. You can give access back later.
-        </p>
-      </ConfirmDialog>
-    </div>
+    <ConfirmDialog
+      trigger="Remove access"
+      title={`Remove access for ${user.fullName}?`}
+      confirmLabel="Remove access"
+      action={changeAccess}
+      input={{ userId: user.id, isActive: false }}
+    >
+      <p>
+        This person is signed out at once and cannot sign in again. The bills they made
+        stay. You can give access back later.
+      </p>
+    </ConfirmDialog>
   );
 }

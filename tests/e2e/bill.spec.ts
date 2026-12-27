@@ -110,7 +110,7 @@ test('a bill looks the same on its page and beside the pending payments', async 
     '₹600',
     'Take payment',
     'Print',
-    'Send on WhatsApp',
+    'Send bill on WhatsApp',
     'Copy link',
   ]);
 
@@ -182,8 +182,10 @@ test('payments and deposits have their own slip', async ({ page, seeded }) => {
   await page.getByRole('link', { name: /^RCP\// }).click();
   const paper = page.getByRole('article');
   await expect(paper).toContainText('Four Hundred Rupees Only');
+  await expect(paper.getByRole('heading')).toHaveText('Receipt');
   await page.goto(`/payments/${seeded.depositPayment}/print`);
-  await expect(paper).toContainText('Deposit for admission');
+  await expect(paper.getByRole('heading')).toHaveText('Deposit receipt');
+  await expect(paper).toContainText(/Admission no\.ADM\/E2E\//);
 });
 
 test('only the paper is printed', async ({ page, seeded }) => {
@@ -276,7 +278,7 @@ test('WhatsApp opens with the link in the message', async ({ page, seeded }) => 
     .route('https://wa.me/**', (route) => route.fulfill({ body: 'ok' }));
   await page.goto(`/bills/${seeded.partPaid}`);
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
+  await page.getByRole('button', { name: 'Send bill on WhatsApp' }).click();
   const chat = await popup;
   await chat.waitForURL(/wa\.me/);
   const url = new URL(chat.url());
