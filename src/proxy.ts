@@ -9,8 +9,10 @@ const PUBLIC_PATHS = [
   '/style-guide',
   '/welcome',
   '/api/health',
+  '/api/assistant',
   '/robots.txt',
 ];
+const PUBLIC_PREFIXES = ['/r/', '/api/assistant/'];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the
@@ -19,7 +21,9 @@ const PUBLIC_PATHS = [
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
-  const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/r/');
+  const isPublic =
+    PUBLIC_PATHS.includes(pathname) ||
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const isSignedOut = !request.cookies.has(sessionCookieName());
   // The browser cannot follow a redirect from here when it submits a server action.
   // `authedAction` sends it to the login page instead.

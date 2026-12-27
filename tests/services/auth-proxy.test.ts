@@ -42,6 +42,8 @@ test.each([
   '/style-guide',
   '/welcome',
   '/api/health',
+  '/api/assistant',
+  '/api/assistant/abc',
   '/robots.txt',
 ])('%s is public', (path) => {
   expect(visit(path).headers.get('location')).toBeNull();
@@ -54,6 +56,8 @@ test.each([
   '/reports',
   '/r',
   '/api/health/x',
+  '/api/assistants',
+  '/api/patients/search',
   '/change-password',
   '/choose-password',
 ])('%s is not public', (path) => {
