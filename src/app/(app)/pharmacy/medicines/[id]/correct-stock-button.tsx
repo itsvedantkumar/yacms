@@ -12,6 +12,7 @@ import { countUnits } from '@/domain/stock';
 import type { MedicineBatch } from '@/services/stock';
 import { typedQuantity } from '../../quantity';
 import { correctStock } from '../actions';
+import { inRowClass } from './in-row-class';
 
 type Props = { batch: MedicineBatch; unit: string; isExpired: boolean };
 
@@ -30,8 +31,7 @@ export function CorrectStockButton(props: Props) {
     <>
       <Button
         variant="quiet"
-        // As high as a finger needs, without making the row higher; the words are in line.
-        className="-mx-3 -my-1.5 phone:-my-2.5"
+        className={inRowClass}
         aria-label={`${words} of batch ${batch.batchNo}`}
         onClick={() => setIsOpen(true)}
       >

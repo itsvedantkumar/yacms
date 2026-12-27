@@ -9,13 +9,15 @@ import AdmittedPage from '@/app/(app)/ipd/page';
 import LabBillsPage from '@/app/(app)/lab/bills/page';
 import PharmacyBillsPage from '@/app/(app)/pharmacy/bills/page';
 import H1RegisterPage from '@/app/(app)/pharmacy/h1-register/page';
+import MedicinesPage from '@/app/(app)/pharmacy/medicines/page';
+import PharmacyPage from '@/app/(app)/pharmacy/page';
 import DayEndPage from '@/app/(app)/reports/day-end/page';
 import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
 import StatementPage from '@/app/(app)/statement/[patientId]/page';
 import type { Actor } from '@/auth/permissions';
 import { formatDateTime, formatDay } from '@/components/format';
 import type { Db } from '@/db/client';
-import { admissionCharges, admissions, bills, patients } from '@/db/schema';
+import { admissionCharges, admissions, bills, medicines, patients } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import {
   addCharge,
@@ -165,6 +167,34 @@ const discharge = (admissionId: number) =>
   });
 const datesOn = async (billId: number) =>
   (await getBill(db, front, billId)).items.map((item) => item.date);
+
+test('"Add stock" is on the pharmacy pages, unless the header has it', async () => {
+  for (const page of [PharmacyPage, MedicinesPage]) {
+    expect(await htmlOf(page, pharm)).toContain('href="/pharmacy/stock-in"');
+    // Then it is the main button of the pharmacy, on every page.
+    const locked = { ...pharm, staffBilling: false };
+    expect(await htmlOf(page, locked)).not.toContain('href="/pharmacy/stock-in"');
+  }
+});
+
+test('a long medicine list starts with 100 medicines, each with all its batches', async () => {
+  for (let i = 0; i < 101; i++) {
+    const name = `Aaa ${String(i).padStart(3, '0')}`;
+    const { id } = await makeMedicine(db, { name });
+    for (const batchNo of ['ONE', 'TWO']) {
+      await makeBatch(db, { medicineId: id, createdBy: owner.id, batchNo });
+    }
+  }
+  const all = await db.$count(medicines);
+  const html = await htmlOf(MedicinesPage, pharm);
+  const [, ...rows] = rowsOf(html, 'Medicines and their batches in stock');
+  expect(rows).toHaveLength(200);
+  expect(rows.slice(-2).map(([name, batchNo]) => [name!.slice(0, 7), batchNo])).toEqual([
+    ['Aaa 099', 'ONE'],
+    ['Aaa 099', 'TWO'],
+  ]);
+  expect(textOf(html)).toContain(`the first 100 of ${all} medicines`);
+});
 
 // Papers
 

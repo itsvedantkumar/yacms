@@ -11,6 +11,7 @@ const LINKS = [
 ] as const;
 
 const SALE = '/pharmacy/sale/new';
+const STOCK_IN = '/pharmacy/stock-in';
 
 /**
  * The tabs of the pharmacy, for `Page tabs`. The sale screen goes without them. The front
@@ -30,4 +31,14 @@ export function saleButton(actor: Actor) {
     return null;
   }
   return <LinkButton href={SALE}>New sale</LinkButton>;
+}
+
+/** "Add stock" in the same way: the header has it where only the owner makes bills. */
+export function stockInButton(actor: Actor) {
+  if (headerActions(actor).primary?.href === STOCK_IN) return null;
+  return (
+    <LinkButton href={STOCK_IN} icon="add">
+      Add stock
+    </LinkButton>
+  );
 }

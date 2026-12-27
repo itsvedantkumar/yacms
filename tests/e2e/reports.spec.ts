@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { formatINR } from '../../src/domain/money';
-import { expect, expectNoSidewaysScroll, main, test, USERS } from './fixtures';
+import { expect, expectNoSidewaysScroll, test, USERS } from './fixtures';
 import { openPath } from './screens';
 
 /** The row of a `DataTable` that starts with this name. */
@@ -186,15 +186,13 @@ test.describe('the owner', () => {
     const add = page.getByRole('dialog', { name: 'Add medicine' });
     await add.getByLabel('Name and strength').fill(medicine);
     await add.getByLabel('Schedule H1 medicine').check();
+    await add.getByLabel('Batch number').fill('UM-1');
+    await add.getByLabel('Mfg. date').fill('01/2026');
+    await add.getByLabel('Expiry').fill('01/2099');
+    await add.getByLabel('Packs received').fill('2');
+    await add.getByLabel('Pack size').fill('10');
+    await add.getByLabel('Pack MRP').fill('1');
     await add.getByRole('button', { name: 'Add medicine' }).click();
-    const row = page.getByRole('group', { name: medicine });
-    await row.getByLabel('Batch number').fill('UM-1');
-    await row.getByLabel('Expiry').fill('0199');
-    await row.getByLabel('Packs received').fill('2');
-    await row.getByLabel('Pack size').fill('10');
-    await row.getByLabel('Pack MRP').fill('1');
-    await page.getByRole('button', { name: 'Add stock' }).click();
-    await main(page).getByRole('link', { name: medicine }).click();
     await page.getByRole('button', { name: 'Edit medicine' }).click();
     const edit = page.getByRole('dialog', { name: 'Edit medicine' });
     await edit.getByLabel('Schedule H1 medicine').uncheck();
