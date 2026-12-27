@@ -93,7 +93,13 @@
   --spacing-row: 48px;
   --container-form: 720px;
   --container-auth: 400px;
+  /* Paper: A5, and the text of a quarter of A4 and of a whole one. */
   --container-paper: 148mm;
+  --container-paper-quarter: 93mm;
+  --container-paper-full: 190mm;
+  /* On the screen, those two with their margins. */
+  --container-sheet-quarter: 105mm;
+  --container-sheet-full: 210mm;
   --container-site: 1120px;
 }
 
@@ -139,6 +145,9 @@
 }
 @custom-variant focus-visible (&:focus-visible, &[data-force~='focus']);
 
+/* What is laid out in another way on the small sheet. */
+@custom-variant quarter ([data-paper='quarter'] &);
+
 @layer base {
   /* Fingers need 44 px, and an iPhone zooms in on a box with text under 16 px. */
   @media (pointer: coarse), (width < 64rem) {
@@ -147,6 +156,19 @@
       --text-control: 16px;
       --spacing-gutter: 16px;
     }
+  }
+
+  /* The small sheet has the parts of the others, all of them smaller, gaps included. */
+  [data-paper='quarter'] {
+    --spacing: 3px;
+    --text-paper-small: 9px;
+    --text-paper-small--line-height: 12px;
+    --text-paper-body: 10px;
+    --text-paper-body--line-height: 14px;
+    --text-paper-strong: 12px;
+    --text-paper-strong--line-height: 16px;
+    --text-paper-title: 14px;
+    --text-paper-title--line-height: 18px;
   }
 
   /* Lists and reports on paper; the margin of the sheet is their gutter. */
@@ -529,6 +551,15 @@ form:has([aria-invalid='true']) [data-form-error] {
   /* No paper size, so that A4 and A5 both work. */
   @page {
     margin: 10mm;
+  }
+  /* A4 cut in four before it goes into the printer. On the body: on the paper itself the
+     page would change in the middle of a page, and the first sheet stays empty. */
+  @page quarter {
+    size: 105mm 148.5mm;
+    margin: 6mm;
+  }
+  body:has([data-paper='quarter']) {
+    page: quarter;
   }
 
   body {

@@ -5,10 +5,11 @@ import { formatDateTime, MODE_LABELS } from './format';
 
 /** The slip for one payment, deposit or refund. */
 export function PaymentDocument({ view }: { view: PaymentView }) {
-  const { payment, patient, seller, billNo, ipNo } = view;
+  const { payment, patient, seller, billType, billNo, ipNo } = view;
   const isRefund = payment.kind === 'refund';
+  const isForStay = payment.admissionId !== null || billType === 'ipd';
   return (
-    <PaperSheet>
+    <PaperSheet size={isForStay ? 'quarter' : undefined}>
       <SellerHeader seller={seller} title={isRefund ? 'Refund voucher' : 'Receipt'} />
       <Facts
         facts={[

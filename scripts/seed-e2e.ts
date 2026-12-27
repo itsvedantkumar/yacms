@@ -287,6 +287,10 @@ async function seedBills(
       ipNo: `ADM/E2E/round/${project}`,
       patientId: (await patientOf('Round Sample')).id,
     }),
+    longStay: await seedLongStay(tx, desk, doctorId, serviceIds, {
+      ipNo: `ADM/E2E/long/${project}`,
+      patientId: (await patientOf('Long Stay Sample')).id,
+    }),
   };
 }
 
@@ -381,4 +385,43 @@ async function seedRefundDue(
     .set({ status: 'discharged', dischargedAt: new Date(), finalBillId: billId })
     .where(eq(admissions.id, admissionId));
   return billId;
+}
+
+/** A stay of five days with 25 charges, whose interim bill fills more than one sheet. */
+async function seedLongStay(
+  tx: Db,
+  desk: Actor,
+  doctorId: number,
+  serviceIds: Record<string, number>,
+  stay: { ipNo: string; patientId: number }
+): Promise<number> {
+  const createdBy = desk.id;
+  const { id: admissionId } = await makeAdmission(tx, {
+    ...stay,
+    doctorId,
+    createdBy,
+    admittedAt: new Date(Date.now() - 5 * 86_400_000),
+  });
+  const daily = [
+    ['Room, one day', 150_000],
+    ['Nursing, one day', 50_000],
+    ['Doctor visit', 70_000],
+    ['IV fluids', 25_000],
+    ['Oxygen', 40_000],
+  ] as const;
+  await tx.insert(admissionCharges).values(
+    [-5, -4, -3, -2, -1].flatMap((day) =>
+      daily.map(([service, unitPricePaise]) => ({
+        admissionId,
+        serviceId: serviceIds[service],
+        description: service,
+        qty: 1,
+        unitPricePaise,
+        gstRateBp: 0,
+        chargedOn: inDays(day),
+        createdBy,
+      }))
+    )
+  );
+  return admissionId;
 }
