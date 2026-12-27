@@ -174,6 +174,8 @@ test('the message with the link is shown once, and not lost by a slip', async ({
   // The first link of all also moves the button "Add a link", behind this window.
   await expect(page.locator('main tr').filter({ hasText: label })).toHaveCount(1);
   await page.mouse.click(5, 5);
+  // Chrome lets a page refuse the first Escape only.
+  for (let press = 0; press < 3; press++) await page.keyboard.press('Escape');
   await expect(ready).toContainText('It is shown only this once.');
   await expect(ready).toContainText('can add to the app as Meera Example.');
   await expectAccessible(page);

@@ -33,7 +33,11 @@ export function AddLink({ people, children }: { people: Person[]; children: Reac
     <OpenContext value={() => setIsOpen(true)}>
       {children}
       {isOpen && (
-        <Dialog title={link ? 'Link is ready' : 'Add a link'} onClose={close}>
+        <Dialog
+          title={link ? 'Link is ready' : 'Add a link'}
+          // Escape would lose the only copy of the link. "Done" closes it.
+          onClose={link ? () => {} : close}
+        >
           {link ? (
             <NewLink {...link} onClose={close} />
           ) : (

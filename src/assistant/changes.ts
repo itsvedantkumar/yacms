@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ValidationError } from '@/domain/errors';
-import { rupeesSchema } from '@/domain/form-schemas';
-import { MEDICINE_UNITS, parseExpiry, parseMfgMonth } from '@/domain/stock';
+import { priceSchema, rupeesSchema } from '@/domain/form-schemas';
+import { MAX_SITTING_PATIENTS, TIME_PATTERN, WEEKDAYS } from '@/domain/sittings';
+import { GST_RATES, MEDICINE_UNITS, parseExpiry, parseMfgMonth } from '@/domain/stock';
 import { CHANGES_PER_DRAFT, PATIENTS_PER_DRAFT } from '@/services/assistant-links';
 import type { LinkArea } from './areas';
 
@@ -12,22 +13,32 @@ import type { LinkArea } from './areas';
 
 /** The largest `integer` of the database, which answers a larger one with an error. */
 const MAX_ID = 2_147_483_647;
-/** Ten lakh rupees, as on the price list screen. */
-const MAX_PRICE_PAISE = 100_000_000;
 
 const idOf = (what: string) => z.int().min(1).max(MAX_ID).describe(`Id of ${what}.`);
 
 /**
- * On one line, so that no text can add a line of its own to the summary. The database
- * takes neither control characters nor half of a surrogate pair.
+ * The database takes neither control characters nor half of a surrogate pair. The others
+ * make a summary look different from what is saved: they turn the rest of the line around,
+ * or draw as a blank although they are none. The joiners U+200C and U+200D are not among
+ * them, because Indian scripts need them.
  */
+const NOT_PLAIN = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2800\u3164\u115F\u1160\uFFA0]/u;
+
+/** On one line, so that no text can add a line of its own to the summary. */
 const text = (max: number) =>
   z
     .string()
     .overwrite((typed) => typed.replace(/\s+/g, ' ').trim())
     .max(max)
-    .refine((typed) => !/[\p{Cc}\p{Cs}]/u.test(typed), 'must be plain text.');
+    .refine((typed) => !NOT_PLAIN.test(typed), 'must be plain text.');
 const filledText = (max: number) => text(max).min(1);
+/** Not one of invisible characters only. Empty where the name may be left out. */
+const nameText = (max: number) =>
+  text(max).refine(
+    (typed) => typed === '' || /[\p{L}\p{N}]/u.test(typed),
+    'must contain a letter or a digit.'
+  );
+const filledName = (max: number) => nameText(max).min(1);
 
 /** What the app reads from typed text, or its own words for what it cannot read. */
 const readAs = (read: (typed: string) => string) =>
@@ -45,42 +56,36 @@ const readAs = (read: (typed: string) => string) =>
     });
 
 /** In paise from here on. */
-const rupees = z
-  .union([z.number(), z.string().max(20)], {
-    error: 'must be an amount in rupees, such as 125.50.',
-  })
-  .transform(String)
-  .pipe(rupeesSchema);
+const amount = (schema: typeof rupeesSchema) =>
+  z
+    .union([z.number(), z.string().max(20)], {
+      error: 'must be an amount in rupees, such as 125.50.',
+    })
+    .transform(String)
+    .pipe(schema);
+const rupees = amount(rupeesSchema);
 
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM, 24 hours.');
+const time = z.string().regex(TIME_PATTERN, 'must be HH:MM, 24 hours.');
 const patientsPerSitting = z
   .int()
   .min(1)
-  .max(500)
+  .max(MAX_SITTING_PATIENTS)
   .describe('Most patients booked in one sitting.');
 
-/** As the database counts them: 0 is Sunday. */
-export const WEEKDAYS = [
-  'sunday',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-] as const;
+/** `monday`, as the assistant names it. */
+export const dayWord = ({ long }: { long: string }) => long.toLowerCase();
+
+/** Those the Medicines screen offers, and so can show. */
+const GST_PERCENTS = GST_RATES.map((rateBp) => rateBp / 100);
 
 const medicineFields = {
-  manufacturer: text(100).optional().describe('As printed.'),
+  manufacturer: nameText(100).optional().describe('As printed.'),
   unit: z
     .enum(MEDICINE_UNITS)
     .optional()
     .describe('What stock is counted in. A new medicine: tablet.'),
   gstPercent: z
-    .number()
-    .min(0)
-    .max(100)
-    .multipleOf(0.01)
+    .literal(GST_PERCENTS, { error: `must be one of ${GST_PERCENTS.join(', ')}.` })
     .optional()
     .describe('GST rate. A new medicine: 5.'),
   hsn: z
@@ -108,7 +113,7 @@ const stockChange = z
     medicineId: idOf('the medicine, from find_medicines').optional(),
     newMedicine: z
       .strictObject({
-        name: filledText(100).describe(NAME_WITH_STRENGTH),
+        name: filledName(100).describe(NAME_WITH_STRENGTH),
         ...medicineFields,
       })
       .optional()
@@ -138,7 +143,7 @@ const medicineChange = z
       .literal('medicine')
       .describe('A new medicine without stock, or, with an id, changes to one.'),
     id: idOf('the medicine to change, from find_medicines').optional(),
-    name: filledText(100).optional().describe(NAME_WITH_STRENGTH),
+    name: filledName(100).optional().describe(NAME_WITH_STRENGTH),
     ...medicineFields,
   })
   .superRefine(needs('name'));
@@ -151,7 +156,7 @@ const doctorChange = z
         'A new doctor (name, speciality and newFee are needed), or, with an id, changes to one.'
       ),
     id: idOf('the doctor to change, from list_doctors').optional(),
-    name: filledText(100).optional().describe('Name of the doctor.'),
+    name: filledName(100).optional().describe('Name of the doctor.'),
     speciality: filledText(100).optional().describe('Such as ENT.'),
     qualification: text(100).optional().describe('Degrees, such as MBBS, MS.'),
     registrationNo: text(100).optional().describe('Number at the medical council.'),
@@ -169,7 +174,7 @@ const doctorChange = z
       .array(
         z.strictObject({
           days: z
-            .array(z.enum(WEEKDAYS))
+            .array(z.enum(WEEKDAYS.map(dayWord)))
             .min(1)
             .max(7)
             .refine((days) => new Set(days).size === days.length, 'name each day once.')
@@ -219,13 +224,8 @@ const priceChange = z
       ),
     id: idOf('the line to change, from list_prices').optional(),
     list: z.enum(['opd', 'ipd', 'lab']).optional().describe('Only for a new line.'),
-    name: filledText(100).optional().describe('What the price is for.'),
-    price: rupees
-      .refine((paise) => paise > 0 && paise <= MAX_PRICE_PAISE, {
-        error: 'must be from ₹0.01 to ₹10,00,000.',
-      })
-      .optional()
-      .describe('In rupees.'),
+    name: filledName(100).optional().describe('What the price is for.'),
+    price: amount(priceSchema).optional().describe('In rupees.'),
   })
   .superRefine(needs('list', 'name', 'price'))
   .refine(({ id, list }) => id === undefined || list === undefined, {
@@ -240,7 +240,7 @@ const patientChange = z
       .describe(
         `A new patient, at most ${PATIENTS_PER_DRAFT} in one prepare. Give dob, or ageYears with ageMonths if known.`
       ),
-    name: filledText(100).describe('Full name of the patient.'),
+    name: filledName(100).describe('Full name of the patient.'),
     sex: z.enum(['male', 'female', 'other']).describe('As told or written.'),
     ageYears: z
       .int()
@@ -252,7 +252,9 @@ const patientChange = z
     dob: z.string().max(10).optional().describe('Date of birth, YYYY-MM-DD.'),
     phone: z.string().trim().max(20).optional().describe('10-digit mobile number.'),
     address: text(300).optional().describe('Postal address.'),
-    guardianName: text(100).optional().describe('Name of a parent, spouse or guardian.'),
+    guardianName: nameText(100)
+      .optional()
+      .describe('Name of a parent, spouse or guardian.'),
   })
   .refine(
     ({ dob, ageYears, ageMonths }) =>
@@ -302,8 +304,24 @@ export const AREA_OF: Record<ChangeType, LinkArea> = {
 
 const CHANGE_TYPES = Object.keys(CHANGES) as ChangeType[];
 
+/** How many changes these are for the limits: by the work, not by the entries. */
+export const countChanges = (changes: Change[]): number =>
+  changes.reduce((count, change) => count + 1 + sittingsIn(change), 0);
+
+function sittingsIn(change: Change): number {
+  if (change.type !== 'doctor') return 0;
+  const { addSittings = [], changeSittings = [], removeSittings = [] } = change;
+  const added = addSittings.reduce((count, { days }) => count + days.length, 0);
+  return added + changeSittings.length + removeSittings.length;
+}
+
+const SITTINGS_COUNT =
+  'Each weekday of a new sitting and each changed or removed sitting counts as one more change.';
+
 const prepareShape = {
-  supplier: text(100).optional().describe('Who the stock came from, if it is written.'),
+  supplier: nameText(100)
+    .optional()
+    .describe('Who the stock came from, if it is written.'),
   changes: z
     .array(
       z.discriminatedUnion(
@@ -313,7 +331,9 @@ const prepareShape = {
       )
     )
     .min(1)
-    .max(CHANGES_PER_DRAFT),
+    .refine((changes) => countChanges(changes) <= CHANGES_PER_DRAFT, {
+      error: `At most ${CHANGES_PER_DRAFT} changes fit in one prepare. ${SITTINGS_COUNT} Prepare and save a part, then prepare the rest. For more sittings of a new doctor, use the id that save gives.`,
+    }),
 };
 
 export const prepareSchema = z.strictObject(prepareShape);
@@ -328,7 +348,12 @@ export function prepareSchemaFor(areas: LinkArea[]): z.ZodType {
     .array(z.discriminatedUnion('type', [first!, ...others]))
     .min(1)
     .max(CHANGES_PER_DRAFT)
-    .describe('All changes that belong together, saved together or not at all.');
+    .describe(
+      [
+        'All changes that belong together, saved together or not at all.',
+        ...(areas.includes('doctors') ? [SITTINGS_COUNT] : []),
+      ].join(' ')
+    );
   return z.strictObject(
     areas.includes('stock') ? { ...prepareShape, changes } : { changes }
   );

@@ -4,11 +4,15 @@ import type { Actor } from '@/auth/permissions';
 import { moneyText } from '@/components/money-text';
 import type { Db } from '@/db/client';
 import { ValidationError } from '@/domain/errors';
+import { WEEKDAYS } from '@/domain/sittings';
 import { countUnits, formatExpiry } from '@/domain/stock';
 import {
+  cleanDrafts,
   DRAFT_MINUTES,
   finishDraft,
+  holdLink,
   keepDraft,
+  lockNewPatients,
   type OpenedLink,
   PATIENTS_PER_DRAFT,
   takeDraft,
@@ -25,8 +29,6 @@ import {
   type Done,
   forChange,
   isRefusal,
-  type LookAlike,
-  lookAlikeOf,
   type Numbered,
   numbered,
   ofType,
@@ -36,6 +38,8 @@ import { AREA_WORDS, type LinkArea } from './areas';
 import {
   AREA_OF,
   type Change,
+  countChanges,
+  dayWord,
   type DraftContent,
   findMedicinesSchema,
   listDoctorsSchema,
@@ -44,7 +48,6 @@ import {
   prepareSchemaFor,
   readArguments,
   saveSchema,
-  WEEKDAYS,
 } from './changes';
 
 export type ToolContext = { db: Db; link: OpenedLink };
@@ -134,7 +137,7 @@ const TOOLS: Record<string, Tool> = {
   }),
   prepare: tool({
     title: 'Prepare changes',
-    description: `Check changes and get a summary and a draft id. This saves nothing. Send everything that belongs together in one call. Then show the person the whole summary and ask whether to save it. A draft can be saved for ${DRAFT_MINUTES} minutes; after a correction, prepare again.`,
+    description: `Check changes and get a summary and a draft id. This saves nothing. Send everything that belongs together in one call, because a new draft replaces the one before, which can then no longer be saved. Then show the person the whole summary and ask whether to save it. A draft can be saved for ${DRAFT_MINUTES} minutes; after a correction, prepare all of it again.`,
     annotations: {
       ...{ readOnlyHint: false, destructiveHint: false },
       ...{ idempotentHint: false, openWorldHint: false },
@@ -229,7 +232,8 @@ async function listDoctors({ db, link }: ToolContext): Promise<ToolResult> {
     followUpDays: row.followUpDays,
     onList: row.isActive,
     sittings: row.sittings.map(({ id, weekday, startTime, endTime, maxPatients }) => ({
-      ...{ id, day: WEEKDAYS[weekday]!, maxPatients },
+      ...{ id, day: dayWord(WEEKDAYS.find(({ value }) => value === weekday)!) },
+      maxPatients,
       ...{ start: startTime.slice(0, 5), end: endTime.slice(0, 5) },
     })),
   }));
@@ -272,6 +276,12 @@ async function listPrices(
 
 const LOOK_ALIKES_SHOWN = 5;
 
+/** What `keepDraft` keeps for `save`. */
+type StoredDraft = DraftContent & {
+  /** The changes whose batch was not in stock, so that the summary shows it as new. */
+  newBatches: number[];
+};
+
 async function prepare(
   { db, link }: ToolContext,
   content: DraftContent
@@ -280,24 +290,34 @@ async function prepare(
   assertAreas(link, changes);
   const all = numbered(changes);
   const people = ofType(all, 'patient');
+  // Without the new patients: a rollback does not give their numbers back.
+  const others = all.filter(({ change }) => change.type !== 'patient');
   const draftId = randomUUID();
-  const applied = await refusedAs(NOT_PREPARED, async () => {
+  await cleanDrafts(db);
+  const { applied, alike } = await refusedAs(NOT_PREPARED, async () => {
     await checkPeople(people);
-    // Without the new patients: a rollback does not give their numbers back.
-    const others = all.filter(({ change }) => change.type !== 'patient');
-    const done = await tryOut(db, (tx) =>
-      applyChanges(tx, link.actor, { draftId, supplier, changes: others })
-    );
-    assertChangesSomething(done);
-    return done;
-  });
-
-  const alike = await findLookAlikes(db, link.actor, people);
-  // First this, then the answer: it counts how many patients the link has asked about.
-  await keepDraft(db, link, {
-    ...{ id: draftId, content, items: changes.length, patients: people.length },
-    // All of them, for `save` to know who is new since. The answer has fewer.
-    lookAlikes: patientNumbers(alike),
+    // One transaction from the trial to the draft, so that of two calls at the same time
+    // the link does the work of one only, on one connection.
+    return db.transaction(async (tx) => {
+      await holdLink(tx, link);
+      const applied = await tryOut(tx, (trial) =>
+        applyChanges(trial, link.actor, { draftId, supplier, changes: others })
+      );
+      assertChangesSomething(applied);
+      const alike = await findLookAlikes(tx, link.actor, people);
+      const newBatches = applied.stock
+        .filter(({ isKnownBatch }) => !isKnownBatch)
+        .map(({ position }) => position);
+      const stored: StoredDraft = { ...content, newBatches };
+      // Before the answer: it counts how many patients the link has asked about.
+      await keepDraft(tx, link, {
+        ...{ id: draftId, content: stored, items: countChanges(changes) },
+        patients: people.length,
+        // All of them, for `save` to know who is new since. The answer has fewer.
+        lookAlikes: patientNumbers(alike),
+      });
+      return { applied, alike };
+    });
   });
 
   const shown = firstLookAlikes(alike);
@@ -331,7 +351,7 @@ async function save(
     if (draft === null) throw new ToolRefusal('No such draft. Call prepare again.');
     if (draft === 'expired') {
       throw new ToolRefusal(
-        `This draft is older than ${DRAFT_MINUTES} minutes. Call prepare again and show the new summary.`
+        `This draft can no longer be saved: it is older than ${DRAFT_MINUTES} minutes, or a newer one replaced it. Call prepare again and show the new summary.`
       );
     }
     if ('saved' in draft) {
@@ -339,12 +359,14 @@ async function save(
       return answer(`This was already saved.\n${text}`, structured);
     }
     // Written by `prepare` from checked arguments.
-    const { supplier, changes } = draft.content as DraftContent;
+    const { supplier, changes, newBatches } = draft.content as StoredDraft;
     // The person may have another role by now.
     assertAreas(link, changes);
     const all = numbered(changes);
+    const people = ofType(all, 'patient');
+    if (people.length > 0) await lockNewPatients(tx);
     // Before any of them is registered, so that they are not compared with each other.
-    const alike = await findLookAlikes(tx, link.actor, ofType(all, 'patient'));
+    const alike = await findLookAlikes(tx, link.actor, people);
     const numbers = patientNumbers(alike);
     if (numbers.some((patientNo) => !draft.lookAlikes.includes(patientNo))) {
       throw new ToolRefusal(
@@ -360,6 +382,14 @@ async function save(
     const applied = await refusedAs(NOT_SAVED, () =>
       applyChanges(tx, link.actor, { draftId, supplier, changes: all })
     );
+    const since = applied.stock.find(
+      ({ position, isKnownBatch }) => isKnownBatch && newBatches.includes(position)
+    );
+    if (since) {
+      throw new ToolRefusal(
+        `Change ${since.position} (${since.name}): this batch was added in the meantime. Call prepare again.`
+      );
+    }
     const result = savedResult(applied);
     await finishDraft(tx, draftId, result);
     return answer(result.text, result.structured);
@@ -427,11 +457,11 @@ async function checkPeople(people: Numbered<'patient'>[]): Promise<void> {
       checkPatient(patientInput(change));
       // The name as `findDuplicates` compares it.
       const name = change.name.toLowerCase().replace(/\s/g, '');
-      const key = JSON.stringify([name, change.sex, change.phone || null]);
+      const key = JSON.stringify([name, change.sex]);
       const earlier = positions.get(key);
       if (earlier !== undefined) {
         throw new ValidationError(
-          `Change ${earlier} has the same name, sex and phone number. Send a patient only once.`
+          `Change ${earlier} has the same name and sex. If they are two people, prepare and save them one after the other.`
         );
       }
       positions.set(key, position);
@@ -439,8 +469,8 @@ async function checkPeople(people: Numbered<'patient'>[]): Promise<void> {
   }
 }
 
-/** By the position of the new patient. Only for those who look like someone. */
-type LookAlikes = Map<number, LookAlike[]>;
+/** Patient numbers by the position of the new patient who looks like them. */
+type LookAlikes = Map<number, string[]>;
 
 async function findLookAlikes(
   db: Db,
@@ -453,7 +483,7 @@ async function findLookAlikes(
     if (found.length === 0) continue;
     alike.set(
       position,
-      found.map((patient) => lookAlikeOf(patient, change))
+      found.map(({ uhid }) => uhid)
     );
   }
   return alike;
@@ -465,7 +495,7 @@ const firstLookAlikes = (alike: LookAlikes): LookAlikes =>
   );
 
 const patientNumbers = (alike: LookAlikes): string[] => [
-  ...new Set([...alike.values()].flat().map(({ patientNo }) => patientNo)),
+  ...new Set([...alike.values()].flat()),
 ];
 
 /** Of new patients the number only: it is kept with the draft. */

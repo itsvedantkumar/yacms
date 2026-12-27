@@ -24,6 +24,15 @@ export const rupeesSchema = z.string().transform((text, context) => {
   }
 });
 
+/** Ten lakh rupees: more than that is a slip of the finger. */
+const MAX_PRICE_PAISE = 100_000_000;
+
+/** A price on one of the price lists. */
+export const priceSchema = rupeesSchema.refine(
+  (paise) => paise > 0 && paise <= MAX_PRICE_PAISE,
+  { error: 'Enter a price from ₹0.01 to ₹10,00,000.' }
+);
+
 /** The same, where an empty box means zero, as in `DiscountFields`. */
 export const optionalRupeesSchema = z
   .string()

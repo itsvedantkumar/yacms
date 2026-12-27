@@ -7,10 +7,10 @@ import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
+import { WEEKDAYS } from '@/domain/sittings';
 import { listDoctorsWithSittings, type Sitting } from '@/services/doctors';
 import { SettingsTabs } from '../settings-tabs';
 import { AddDoctorButton } from './add-doctor-button';
-import { WEEKDAYS } from './weekdays';
 
 export const metadata: Metadata = { title: 'Doctors' };
 

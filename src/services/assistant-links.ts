@@ -1,27 +1,36 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   and,
   asc,
   desc,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
   lt,
   lte,
   or,
+  type SQL,
   sql,
   sum,
 } from 'drizzle-orm';
 import { type LinkArea, linkAreas } from '@/assistant/areas';
 import { type Actor, assertCan, type Role, toActor } from '@/auth/permissions';
-import { loadActor } from '@/auth/session';
+import { actorColumns, isActiveDoctor, loadActor } from '@/auth/session';
 import type { Db } from '@/db/client';
-import { assistantDrafts, assistantLinks, clinicSettings, users } from '@/db/schema';
+import {
+  assistantDrafts,
+  assistantLinks,
+  clinicSettings,
+  doctors,
+  users,
+} from '@/db/schema';
 import { appUrl } from '@/domain/app-url';
 import { assertNotPublicDemo } from '@/domain/demo';
 import { NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
+import { hashToken } from './bills/share';
 
 /*
  * Private links through which the AI assistant of a member of staff adds to the app, and
@@ -47,7 +56,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
 
 // For the owner
@@ -78,15 +86,6 @@ function linkState(link: LinkTimes, areas: LinkArea[], now: Date): LinkState {
   if (areas.length === 0) return 'no_access';
   return now > idleEnd(link) ? 'expired' : 'working';
 }
-
-/** What `toActor` needs, for many people in one query. */
-const personColumns = {
-  id: users.id,
-  role: users.role,
-  fullName: users.fullName,
-  doctorId: users.doctorId,
-  staffBilling: clinicSettings.staffBilling,
-};
 
 /** Working ones first, then newest; without those off or expired for over 30 days. */
 export async function listAssistantLinks(
@@ -124,11 +123,11 @@ async function loadLinks(db: Db, now: Date) {
         lastUsedAt: assistantLinks.lastUsedAt,
         revokedAt: assistantLinks.revokedAt,
       },
-      person: { ...personColumns, isActive: users.isActive },
+      person: { ...actorColumns, isActive: users.isActive },
     })
     .from(assistantLinks)
     .innerJoin(users, eq(users.id, assistantLinks.userId))
-    .crossJoin(clinicSettings)
+    .leftJoin(doctors, isActiveDoctor)
     .orderBy(desc(assistantLinks.id));
   return rows.map(({ link, person }) => {
     const areas = person.isActive ? linkAreas(toActor(person, person)) : [];
@@ -143,9 +142,9 @@ export async function linkPeople(
 ): Promise<{ id: number; fullName: string; role: Role; areas: LinkArea[] }[]> {
   assertCan(actor, 'user.manage');
   const people = await db
-    .select(personColumns)
+    .select(actorColumns)
     .from(users)
-    .crossJoin(clinicSettings)
+    .leftJoin(doctors, isActiveDoctor)
     .where(eq(users.isActive, true))
     .orderBy(asc(users.fullName), asc(users.id));
   return people.flatMap((person) => {
@@ -210,6 +209,8 @@ export async function revokeAssistantLink(
       .where(and(isLink, isNull(assistantLinks.revokedAt)))
       .returning({ id: assistantLinks.id });
     if (revoked) {
+      // `keepDraft` waits for the row above and then keeps nothing more.
+      await tx.update(assistantDrafts).set({ content: null }).where(isUnsavedOf(linkId));
       await logAudit(tx, actor, 'assistant_link.revoke', 'assistant_link', linkId);
     } else if ((await tx.$count(assistantLinks, isLink)) === 0) {
       throw new NotFoundError('Link not found.');
@@ -278,18 +279,73 @@ export async function openLink(
   return { link: { linkId, label, actor, areas, clinicName } };
 }
 
-/** Requests of one link sent at the same time count each other's drafts. */
-const lockDrafts = (tx: Db, linkId: number) =>
-  tx.execute(sql`select pg_advisory_xact_lock(4, ${linkId}::int)`);
+/*
+ * The locks of a link, in the order in which they are taken:
+ * 1. `holdLink`, first in the transaction of every `prepare` and `save`. Nobody waits for
+ *    it, so it cannot be part of a deadlock.
+ * 2. `lockNewPatients`, before `save` touches a row of the clinic. Who waits here holds
+ *    nothing but the own link and draft, which nobody with this lock asks for.
+ * 3. The rows that the services lock, as for staff.
+ */
 
-const tooManySaved = () =>
-  new ValidationError(
-    `This link has saved ${SAVED_CHANGES_PER_DAY} changes in 24 hours, the most it may.`
+/**
+ * One `prepare` or `save` of a link at a time: without this, one link could keep all
+ * connections to the database busy. Requests sent side by side also count each other.
+ */
+export async function holdLink(tx: Db, { linkId }: OpenedLink): Promise<void> {
+  const [lock] = await tx
+    .select({ isHeld: sql<boolean>`pg_try_advisory_xact_lock(4, ${linkId}::int)` })
+    .from(clinicSettings);
+  if (!lock!.isHeld) {
+    throw new ValidationError(
+      'This link is still busy with another request. Wait a moment and try again.'
+    );
+  }
+}
+
+/** So that of two links that register the same person, the second sees the first. */
+export async function lockNewPatients(tx: Db): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(5, 0)`);
+}
+
+const isUnsavedOf = (linkId: number) =>
+  and(
+    eq(assistantDrafts.linkId, linkId),
+    isNull(assistantDrafts.savedAt),
+    isNotNull(assistantDrafts.content)
   );
 
-/** Stores what `prepare` has checked, unless the link has used up one of its limits. */
+/**
+ * Empties the drafts of all links that expired without being saved, and deletes the old
+ * ones. Outside the transaction of `prepare`, so that it holds for a refused one too.
+ */
+export async function cleanDrafts(db: Db, now = new Date()): Promise<void> {
+  const { id, content, createdAt, expiresAt, savedAt } = assistantDrafts;
+  // One that is being saved at this moment is left for the next time, not waited for.
+  const idle = (where: SQL | undefined) =>
+    inArray(
+      id,
+      db
+        .select({ id })
+        .from(assistantDrafts)
+        .where(where)
+        .for('update', { skipLocked: true })
+    );
+  await db
+    .update(assistantDrafts)
+    .set({ content: null })
+    .where(idle(and(isNull(savedAt), lte(expiresAt, now), isNotNull(content))));
+  await db
+    .delete(assistantDrafts)
+    .where(idle(lt(createdAt, before(now, DRAFT_KEEP_HOURS * HOUR))));
+}
+
+/**
+ * Stores what `prepare` has checked, unless the link has used up one of its limits, and
+ * ends the draft before it. In a transaction that began with `holdLink`.
+ */
 export async function keepDraft(
-  db: Db,
+  tx: Db,
   link: OpenedLink,
   draft: {
     id: string;
@@ -301,64 +357,65 @@ export async function keepDraft(
   now = new Date()
 ): Promise<void> {
   const { linkId } = link;
-  const isOfLink = eq(assistantDrafts.linkId, linkId);
-  const { createdAt, expiresAt, savedAt } = assistantDrafts;
-  // Outside the transaction, so that this holds for a refused draft too.
-  await db
-    .update(assistantDrafts)
-    .set({ content: null })
+  const { createdAt, savedAt } = assistantDrafts;
+  // Nobody would empty a draft that comes after `revokeAssistantLink` has.
+  const [working] = await tx
+    .select({ id: assistantLinks.id })
+    .from(assistantLinks)
+    .where(and(eq(assistantLinks.id, linkId), isNull(assistantLinks.revokedAt)))
+    .for('share');
+  if (!working) throw new ValidationError('This link was turned off.');
+
+  const [used] = await tx
+    .select({
+      lastHour: sql`count(*) filter (where ${gt(createdAt, before(now, HOUR))})`.mapWith(
+        Number
+      ),
+      patients: sql`coalesce(${sum(assistantDrafts.patients)}, 0)`.mapWith(Number),
+      saved:
+        sql`coalesce(${sum(assistantDrafts.items)} filter (where ${isNotNull(savedAt)}), 0)`.mapWith(
+          Number
+        ),
+    })
+    .from(assistantDrafts)
     .where(
       and(
-        isOfLink,
-        isNull(savedAt),
-        lte(expiresAt, now),
-        isNotNull(assistantDrafts.content)
+        eq(assistantDrafts.linkId, linkId),
+        gt(createdAt, before(now, DRAFT_KEEP_HOURS * HOUR))
       )
     );
-  await db
-    .delete(assistantDrafts)
-    .where(and(isOfLink, lt(createdAt, before(now, DRAFT_KEEP_HOURS * HOUR))));
-
-  await db.transaction(async (tx) => {
-    await lockDrafts(tx, linkId);
-    // All that are left are of the last 24 hours.
-    const [used] = await tx
-      .select({
-        lastHour:
-          sql`count(*) filter (where ${gt(createdAt, before(now, HOUR))})`.mapWith(
-            Number
-          ),
-        patients: sql`coalesce(${sum(assistantDrafts.patients)}, 0)`.mapWith(Number),
-        saved:
-          sql`coalesce(${sum(assistantDrafts.items)} filter (where ${isNotNull(savedAt)}), 0)`.mapWith(
-            Number
-          ),
-      })
-      .from(assistantDrafts)
-      .where(isOfLink);
-    if (used!.lastHour >= DRAFTS_PER_HOUR) {
-      throw new ValidationError(
-        'Too many drafts in the last hour. Wait a little and try again.'
-      );
-    }
-    if (used!.patients + draft.patients > PATIENT_CHECKS_PER_DAY) {
-      throw new ValidationError(
-        `This link has checked ${PATIENT_CHECKS_PER_DAY} new patients in 24 hours, the most it may. Register the others at the desk.`
-      );
-    }
-    if (used!.saved + draft.items > SAVED_CHANGES_PER_DAY) throw tooManySaved();
-    await tx.insert(assistantDrafts).values({
-      ...draft,
-      linkId,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + DRAFT_MINUTES * MINUTE),
-    });
+  if (used!.lastHour >= DRAFTS_PER_HOUR) {
+    throw new ValidationError(
+      'Too many drafts in the last hour. Wait a little and try again.'
+    );
+  }
+  if (used!.patients + draft.patients > PATIENT_CHECKS_PER_DAY) {
+    throw new ValidationError(
+      `This link has checked ${PATIENT_CHECKS_PER_DAY} new patients in 24 hours, the most it may. Register the others at the desk.`
+    );
+  }
+  if (used!.saved + draft.items > SAVED_CHANGES_PER_DAY) {
+    throw new ValidationError(
+      `This link has saved ${SAVED_CHANGES_PER_DAY} changes in 24 hours, the most it may.`
+    );
+  }
+  await tx
+    .update(assistantDrafts)
+    .set({ expiresAt: now, content: null })
+    .where(isUnsavedOf(linkId));
+  await tx.insert(assistantDrafts).values({
+    ...draft,
+    linkId,
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + DRAFT_MINUTES * MINUTE),
   });
 }
 
 /**
- * Claims a draft for saving, inside the transaction that saves it: when that fails, the
- * draft can be saved again. `saved` is what `finishDraft` stored the first time.
+ * Claims a draft for saving, first in the transaction that saves it: when that fails, the
+ * draft can be saved again. `saved` is what `finishDraft` stored the first time. The limit
+ * of saved changes needs no second look: `keepDraft` counted this draft, and ended all
+ * others that could have been saved since.
  */
 export async function takeDraft(
   tx: Db,
@@ -368,17 +425,17 @@ export async function takeDraft(
 ): Promise<
   { content: object; lookAlikes: string[] } | { saved: object } | 'expired' | null
 > {
-  const { linkId } = link;
   const { content, lookAlikes, result, expiresAt, savedAt } = assistantDrafts;
   const isDraft = and(
     eq(assistantDrafts.id, draftId),
-    eq(assistantDrafts.linkId, linkId)
+    eq(assistantDrafts.linkId, link.linkId)
   );
-  await lockDrafts(tx, linkId);
+  await holdLink(tx, link);
   const [taken] = await tx
     .update(assistantDrafts)
     .set({ savedAt: now })
-    .where(and(isDraft, isNull(savedAt), gt(expiresAt, now)))
+    // A replaced one is empty: the clock of another server may still think it is in time.
+    .where(and(isDraft, isNull(savedAt), gt(expiresAt, now), isNotNull(content)))
     .returning({ content, lookAlikes });
   if (!taken) {
     const [draft] = await tx
@@ -388,17 +445,6 @@ export async function takeDraft(
     if (!draft) return null;
     return draft.savedAt ? { saved: draft.result! } : 'expired';
   }
-  // Drafts prepared side by side each fitted the limit alone.
-  const [used] = await tx
-    .select({ items: sum(assistantDrafts.items).mapWith(Number) })
-    .from(assistantDrafts)
-    .where(
-      and(
-        eq(assistantDrafts.linkId, linkId),
-        gt(savedAt, before(now, DRAFT_KEEP_HOURS * HOUR))
-      )
-    );
-  if (used!.items > SAVED_CHANGES_PER_DAY) throw tooManySaved();
   return { content: taken.content!, lookAlikes: taken.lookAlikes };
 }
 

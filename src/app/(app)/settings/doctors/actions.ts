@@ -10,6 +10,7 @@ import {
   rupeesSchema,
   textSchema,
 } from '@/domain/form-schemas';
+import { MAX_SITTING_PATIENTS, TIME_PATTERN } from '@/domain/sittings';
 import {
   addSittings,
   createDoctor,
@@ -67,11 +68,11 @@ export const changeDoctorActive = authedAction(
   }
 );
 
-const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time.');
+const timeSchema = z.string().regex(TIME_PATTERN, 'Enter a time.');
 const hours = {
   startTime: timeSchema,
   endTime: timeSchema,
-  maxPatients: wholeNumberSchema(1, 500),
+  maxPatients: wholeNumberSchema(1, MAX_SITTING_PATIENTS),
 };
 
 export const addWeeklySittings = authedAction(

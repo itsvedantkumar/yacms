@@ -9,10 +9,9 @@ const PUBLIC_PATHS = [
   '/style-guide',
   '/welcome',
   '/api/health',
-  '/api/assistant',
   '/robots.txt',
 ];
-const PUBLIC_PREFIXES = ['/r/', '/api/assistant/'];
+const PUBLIC_PREFIXES = ['/r/'];
 
 /**
  * Sets the content security policy and sends visitors without a session cookie to the
@@ -62,4 +61,10 @@ function contentSecurityPolicy(nonce: string): string {
   ].join('; ');
 }
 
-export const config = { matcher: '/((?!_next/|favicon.ico$).*)' };
+/**
+ * Not the address of an assistant link: Next.js copies the body of a request that comes
+ * through here, and when it is too large writes the address, with the token, to the log.
+ */
+export const config = {
+  matcher: '/((?!_next/|favicon.ico$|api/assistant(?:/[^/]+)?/?$).*)',
+};

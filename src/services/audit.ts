@@ -3,7 +3,7 @@ import { auditLog } from '@/db/schema';
 
 /**
  * Pass the transaction that makes the change, so both are saved or neither is.
- * `detail` holds ids, numbers, amounts, dates and the names of ch nged fields: never
+ * `detail` holds ids, numbers, amounts, dates and the names of changed fields: never
  * names of people, what a field about them says, or passwords.
  */
 export async function logAudit(

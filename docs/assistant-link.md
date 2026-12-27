@@ -34,33 +34,42 @@ A link has the reading tools of its areas, plus `prepare` and `save`.
 - `find_medicines`: medicines by part of the name, with their newest batches, without counts.
 - `list_doctors`: doctors with fees and weekly sittings, without the share.
 - `list_prices`: one price list, OPD, IPD or lab.
-- `prepare`: checks changes and answers with a summary and a draft id. It saves nothing in the clinic's records.
+- `prepare`: checks changes and answers with a summary and a draft id. It saves nothing in the clinic's records. A new draft replaces the one before.
 - `save`: saves a draft, all of it or nothing.
 
 ## Limits
 
-| What                                          | Limit                                                |
-| --------------------------------------------- | ---------------------------------------------------- |
-| Working links                                 | 20                                                   |
-| Name of a link                                | 40 characters                                        |
-| A link without use                            | stops for good after 30 days                         |
-| Turned off or expired links in the list       | shown for 30 days                                    |
-| Requests of one link                          | 120 in 10 minutes                                    |
-| Size of a request                             | 150,000 bytes                                        |
-| Changes in one draft                          | 100                                                  |
-| New patients in one draft                     | 10                                                   |
-| Drafts                                        | 60 in an hour                                        |
-| New patients checked                          | 100 in 24 hours                                      |
-| Changes saved                                 | 500 in 24 hours                                      |
-| A draft can be saved                          | for 30 minutes, once                                 |
-| A draft's row                                 | deleted at the link's first `prepare` after 24 hours |
-| Medicines from `find_medicines`               | 20, each with its 10 newest batches                  |
-| Text searched by `find_medicines`             | 2 to 60 characters                                   |
-| Look-alikes told for one new patient          | 5                                                    |
-| Sittings added, changed or removed per doctor | 14 of each in one change                             |
-| A price on a list                             | ₹0.01 to ₹10,00,000                                  |
+| What                                          | Limit                                                     |
+| --------------------------------------------- | --------------------------------------------------------- |
+| Working links                                 | 20                                                        |
+| Name of a link                                | 40 characters                                             |
+| A link without use                            | stops for good after 30 days                              |
+| Turned off or expired links in the list       | shown for 30 days                                         |
+| Requests of one link                          | 120 in 10 minutes                                         |
+| `prepare` or `save` of one link               | one at a time; another is refused at once                 |
+| Size of a request                             | 150,000 bytes                                             |
+| Changes in one draft                          | 100                                                       |
+| New patients in one draft                     | 10                                                        |
+| Drafts                                        | 60 in an hour                                             |
+| New patients checked                          | 100 in 24 hours                                           |
+| Changes saved                                 | 500 in 24 hours                                           |
+| A draft can be saved                          | for 30 minutes, once, until a newer one replaces it       |
+| An expired draft                              | emptied at the next `prepare` of any link                 |
+| A draft's row                                 | deleted at the first `prepare` of any link after 24 hours |
+| Medicines from `find_medicines`               | 20, each with its 10 newest batches                       |
+| Text searched by `find_medicines`             | 2 to 60 characters                                        |
+| Look-alikes told for one new patient          | 5                                                         |
+| Sittings added, changed or removed per doctor | 14 of each in one change                                  |
+| A price on a list                             | ₹0.01 to ₹10,00,000                                       |
+| GST rate of a medicine                        | 0, 5 or 18%, as on the Medicines screen                   |
 
-Saving a draft again gives the first result. A new patient who looks like one already registered is saved only after you say to add them all the same. The assistant is told the patient number and nothing else about that patient.
+For the limits of changes, each weekday of an added sitting and each changed or removed sitting counts as one, beside the change of the doctor itself. Save more than 100 in parts: prepare and save one, then the next.
+
+Saving a draft again gives the first result. If a batch that was shown as new has come in at the desk before you say yes, nothing is saved and the assistant prepares again.
+
+A new patient who looks like one already registered is saved only after you say to add them all the same. The assistant is told the patient number, not why they look alike. Two people with the same name and sex are prepared and saved one after the other.
+
+A new doctor has a share of 0% until the owner sets it in the app.
 
 ## If a link gets lost
 
@@ -68,13 +77,13 @@ Whoever has the link can, within that person's rights:
 
 - add stock, add and change medicines, doctors and prices, remove a doctor's sittings and register new patients;
 - read the medicine names and batches, the doctors and the price lists;
-- learn the patient number of someone who looks like a patient they send.
+- learn the patient number of someone who looks like a patient they send. Someone who knows a person's name, or guesses a phone number, can learn whether such a patient is registered, and roughly their age, by asking again and again, within the limit of 100 a day.
 
-They cannot read patient records, bills or payments, see stock counts or a doctor's share, remove a doctor, medicine or price, lower stock, or reach staff and settings.
+They cannot otherwise read patient records, bills or payments, see stock counts or a doctor's share, remove a doctor, medicine or price, lower stock, or reach staff and settings.
 
 What to do:
 
-1. Turn the link off in **Settings → Assistants**. It stops at the next request and cannot be turned on again. Removing the person's access also stops it, but only until they have access again.
+1. Turn the link off in **Settings → Assistants**. It stops at the next request and cannot be turned on again. Removing the person's access also stops it, but only until they have access again. Turning it off also empties its unsaved draft. Drafts that expired, with the details of new patients in them, are emptied at the next `prepare` of any link, so while nobody uses a link the last ones stay in the database.
 2. Look in **Reports → Audit log** for entries marked "through the assistant link", and correct what is wrong.
 3. Make a new link.
 
@@ -82,21 +91,24 @@ What to do:
 
 The test files are `tests/services/assistant-mcp.test.ts`, `tests/services/assistant-links.test.ts`, `tests/services/auth-proxy.test.ts`, `tests/e2e/assistants.spec.ts` and `tests/e2e/demo-public.spec.ts`. The defences are in [the rules](spec.md), section 6.
 
-| Abuse                                              | Tests                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Guessing a link                                    | `every bad token gets the same 404, and a malformed one asks no database`; `the database holds the hash of the token and nowhere the token`                                                                                                                                                                                                       |
-| A leaked link                                      | `no answer, summary or refusal has a stock count or a share`; `turning a link off stops the very next request; too many get 429`; `after 31 days without use a link has expired, and stays so`; `the audit log names the link behind an entry, and says what was done`                                                                            |
-| Doing more than the person may                     | `a tool or a change outside the areas is refused, also after a change of role`; `a new role counts from the next request on; a temporary password stops nothing`; `the link of a person who lost access opens nothing`                                                                                                                            |
-| Finding out who is a patient                       | `a look-alike is added only when asked for, and only the number is told`; `a refused prepare names no look-alike`; `ten patients fit in one prepare, and nobody twice`; `a link checks 100 new patients in 24 hours, saved or not`                                                                                                                |
-| A photo or document telling the assistant to save  | `the instructions ask for a yes before save, and name the limits`; `a new medicine with a batch is saved as shown, and only by save`; `no text can break the summary or the database`                                                                                                                                                             |
-| Flooding, large bodies, filling the database       | `a web page, a wrong type and a large body are refused in this order`; `request 121 in ten minutes is refused, and after them the count starts again`; `a link prepares 60 drafts an hour`; `a link saves 500 changes in 24 hours; what is not saved does not count`; `the next draft empties expired ones and deletes those older than 24 hours` |
-| Saving twice, another link's draft, a stale draft  | `saving twice adds the stock once and gives the first result again`; `two saves of one draft at the same time make one delivery`; `an unknown draft and another link's are the same: no such draft`; `after 30 minutes a draft cannot be saved`                                                                                                   |
-| A web page calling it                              | `a web page, a wrong type and a large body are refused in this order`                                                                                                                                                                                                                                                                             |
-| Secrets or patient details in logs                 | `a failing database gives 500 and says nothing about itself, here or in the log`; `no refusal contains the token`; `a saved draft keeps numbers and no names`                                                                                                                                                                                     |
-| Staff making or reading links                      | `nobody but the owner opens the assistant links`; `only the owner makes, lists and turns off links`; `the message with the link is shown once, and not lost by a slip`                                                                                                                                                                            |
-| Handing out a working link in the public demo      | `no assistant link is made, and the address for them answers nobody`; `in the public demo there is nothing here`; `no link can be made in the public demo`                                                                                                                                                                                        |
-| Injection through a text field                     | `no text can break the summary or the database`                                                                                                                                                                                                                                                                                                   |
-| Hammering the public address to use database hours | `a malformed token is refused without asking the database`; `%s is public`; `%s is not public`                                                                                                                                                                                                                                                    |
+| Abuse                                                                                      | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Guessing a link                                                                            | `every bad token gets the same 404, and a malformed one asks no database`; `the database holds the hash of the token and nowhere the token`                                                                                                                                                                                                                                                                                                                  |
+| A leaked link                                                                              | `no answer, summary or refusal has a stock count or a share`; `turning a link off stops the very next request; too many get 429`; `after 31 days without use a link has expired, and stays so`; `the audit log names the link behind an entry, and says what was done`                                                                                                                                                                                       |
+| Doing more than the person may                                                             | `a tool or a change outside the areas is refused, also after a change of role`; `a new role counts from the next request on; a temporary password stops nothing`; `the link of a person who lost access opens nothing`                                                                                                                                                                                                                                       |
+| Finding out who is a patient                                                               | `a look-alike is added only when asked for, and only the number is told`; `a refused prepare names no look-alike`; `ten patients fit in one prepare, and nobody twice`; `a link checks 100 new patients in 24 hours, saved or not`                                                                                                                                                                                                                           |
+| Two links registering the same person at once                                              | `two links do not register the same person at the same moment`; `someone alike registered since prepare stops the save, whatever is asked`                                                                                                                                                                                                                                                                                                                   |
+| One link blocking the app for staff                                                        | `a link works on one prepare or save at a time and refuses the others at once` (only on a real Postgres); `every weekday of a sitting counts as a change, and so does a changed or removed one`                                                                                                                                                                                                                                                              |
+| A summary that looks different from what is saved                                          | `no text can break the summary or the database`; `a Hindi name with a joiner is kept as it is written`; `a medicine can have the GST rates of the Medicines screen, and no other`                                                                                                                                                                                                                                                                            |
+| A photo or document telling the assistant to save                                          | `the instructions ask for a yes before save, and name the limits`; `a new medicine with a batch is saved as shown, and only by save`; `no text can break the summary or the database`                                                                                                                                                                                                                                                                        |
+| Flooding, large bodies, filling the database                                               | `a web page, a wrong type and a large body are refused in this order`; `request 121 in ten minutes is refused, and after them the count starts again`; `a link prepares 60 drafts an hour`; `a link saves 500 changes in 24 hours; what is not saved does not count`; `cleaning empties the expired drafts of all links and deletes those older than 24 hours`                                                                                               |
+| Saving twice, another link's draft, a stale draft, a delivery already typed in at the desk | `saving twice adds the stock once and gives the first result again`; `two saves of one draft at the same time make one delivery`; `an unknown draft and another link's are the same: no such draft`; `after 30 minutes a draft cannot be saved`; `only the newest draft can be saved`; `a batch that came in since prepare is not added a second time`; `a batch that comes in at the very moment of the save is not added either` (only on a real Postgres) |
+| A web page calling it                                                                      | `a web page, a wrong type and a large body are refused in this order`                                                                                                                                                                                                                                                                                                                                                                                        |
+| Secrets or patient details left behind                                                     | `a failing database gives 500 and says nothing about itself, here or in the log`; `no refusal contains the token`; `a saved draft keeps numbers and no names`; `the address of an assistant link does not come through the proxy, all others do`; `a prepare of any link, also a refused one, empties the expired drafts of all`; `turning a link off empties its draft, and none is kept after that`                                                        |
+| Staff making or reading links                                                              | `nobody but the owner opens the assistant links`; `only the owner makes, lists and turns off links`; `the message with the link is shown once, and not lost by a slip`                                                                                                                                                                                                                                                                                       |
+| Handing out a working link in the public demo                                              | `no assistant link is made, and the address for them answers nobody`; `in the public demo there is nothing here`; `no link can be made in the public demo`                                                                                                                                                                                                                                                                                                   |
+| Injection through a text field                                                             | `no text can break the summary or the database`                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Hammering the public address to use database hours                                         | `a malformed token is refused without asking the database`; `%s is not public`                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## The risk that remains
 
@@ -106,4 +118,9 @@ The app cannot see the chat. It cannot tell whether you said yes. It makes savin
 
 The server speaks streamable HTTP and versions `2026-07-28` (no handshake), `2025-11-25`, `2025-06-18` and `2025-03-26`. A request that names no version is taken as `2025-03-26`.
 
-One leniency: a POST need not list both `application/json` and `text/event-stream` in `Accept`. The answer is always JSON. A GET returns the instructions as text; there is no event stream.
+Two differences from the specification:
+
+- A POST need not list both `application/json` and `text/event-stream` in `Accept`. The answer is always JSON.
+- Batches of messages are refused with status 400, although revision `2025-03-26` has them. Later revisions do not.
+
+A GET returns the instructions as text; there is no event stream.

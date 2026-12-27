@@ -18,8 +18,10 @@ import type { Db } from '@/db/client';
 import { assistantDrafts, assistantLinks, auditLog, users } from '@/db/schema';
 import { ForbiddenError, NotFoundError } from '@/domain/errors';
 import {
+  cleanDrafts,
   createAssistantLink,
   finishDraft,
+  holdLink,
   keepDraft,
   linkPeople,
   listAssistantLinks,
@@ -359,7 +361,10 @@ type Draft = Parameters<typeof keepDraft>[2];
 async function keep(link: OpenedLink, values: Partial<Draft> = {}, now?: Date) {
   const id = randomUUID();
   const draft = { id, content: CONTENT, items: 1, patients: 0, lookAlikes: [] };
-  await keepDraft(db, link, { ...draft, ...values }, now);
+  await db.transaction(async (tx) => {
+    await holdLink(tx, link);
+    await keepDraft(tx, link, { ...draft, ...values }, now);
+  });
   return id;
 }
 const RESULT = { text: 'Saved.', structured: { saved: true } };
@@ -391,9 +396,17 @@ describe('drafts', () => {
   test('of two saves at the same time only one gets the draft', async () => {
     const link = await opened(pharm);
     const id = await keep(link);
-    const results = await Promise.all([save(link, id), save(link, id)]);
-    expect(results).toContainEqual({ content: CONTENT, lookAlikes: [] });
-    expect(results).toContainEqual({ saved: RESULT });
+    const results = await Promise.allSettled([save(link, id), save(link, id)]);
+    const got = results.map((result) =>
+      result.status === 'fulfilled' ? result.value : result.reason.message
+    );
+    expect(got).toContainEqual({ content: CONTENT, lookAlikes: [] });
+    // The other came while the first was at work, or after it.
+    const other = got.find((value) => !Object.hasOwn(Object(value), 'content'));
+    expect([
+      { saved: RESULT },
+      'This link is still busy with another request. Wait a moment and try again.',
+    ]).toContainEqual(other);
   });
 
   test('a save that fails leaves the draft to be saved again', async () => {
@@ -416,49 +429,79 @@ describe('drafts', () => {
   });
 
   test('a draft can be saved for 30 minutes', async () => {
-    const link = await opened(pharm);
+    const [link, slow] = [await opened(pharm), await opened(pharm)];
     const now = new Date();
-    const [first, second] = [await keep(link, {}, now), await keep(link, {}, now)];
+    const [first, second] = [await keep(link, {}, now), await keep(slow, {}, now)];
     const at = (minutes: number) => new Date(now.getTime() + minutes * MINUTE);
     expect(await save(link, first, at(29))).toHaveProperty('content');
-    expect(await save(link, second, at(31))).toBe('expired');
+    expect(await save(slow, second, at(31))).toBe('expired');
     expect(await draftOf(second)).toMatchObject({ savedAt: null });
   });
 
-  test('the next draft empties expired ones and deletes those older than 24 hours', async () => {
+  test('a new draft ends the one before, for this link only', async () => {
+    const [link, other] = [await opened(pharm), await opened(pharm)];
+    const saved = await keep(link);
+    await save(link, saved);
+    const others = await keep(other);
+    const first = await keep(link);
+    // A refused one ends nothing.
+    await expect(keep(link, { items: 501 })).rejects.toThrow('500 changes');
+    expect(await draftOf(first)).toMatchObject({ content: CONTENT });
+
+    const now = new Date();
+    const second = await keep(link, {}, now);
+    expect(await draftOf(first)).toMatchObject({ content: null, expiresAt: now });
+    expect(await save(link, first)).toBe('expired');
+    // Nor on a server whose clock is behind.
+    expect(await save(link, first, new Date(now.getTime() - 1000))).toBe('expired');
+    expect(await save(link, second)).toMatchObject({ content: CONTENT });
+    expect(await save(link, saved)).toEqual({ saved: RESULT });
+    expect(await save(other, others)).toMatchObject({ content: CONTENT });
+  });
+
+  test('cleaning empties the expired drafts of all links and deletes those older than 24 hours', async () => {
     const link = await opened(pharm);
-    const other = await opened(pharm);
     const old = await keep(link, {}, later(-25 * HOUR));
     const saved = await keep(link, {}, later(-HOUR));
     await save(link, saved, later(-HOUR));
     const expired = await keep(link, {}, later(-31 * MINUTE));
-    const fresh = await keep(link, {}, later(-20 * MINUTE));
-    const others = await keep(other, {}, later(-25 * HOUR));
+    const fresh = await keep(await opened(pharm), {}, later(-20 * MINUTE));
+    const ofOff = await opened(front);
+    const othersOld = await keep(ofOff, {}, later(-25 * HOUR));
+    const others = await keep(ofOff, {}, later(-31 * MINUTE));
+    await db.update(assistantLinks).set({ revokedAt: new Date() });
 
-    // Also when the draft itself is refused.
-    await expect(keep(link, { patients: 101 })).rejects.toThrow('100 new patients');
-    expect(await draftOf(old)).toBeUndefined();
-    expect(await draftOf(expired)).toMatchObject({ content: null, result: null });
+    await cleanDrafts(db);
+    for (const id of [old, othersOld]) expect(await draftOf(id)).toBeUndefined();
+    for (const id of [expired, others]) {
+      expect(await draftOf(id)).toMatchObject({ content: null, result: null });
+    }
     expect(await draftOf(fresh)).toMatchObject({ content: CONTENT });
     expect(await draftOf(saved)).toMatchObject({ result: RESULT });
-    expect(await draftOf(others)).toMatchObject({ content: CONTENT });
     expect(await save(link, expired)).toBe('expired');
   });
 
-  // At the same time, so that with TEST_DATABASE_URL a lost count shows.
+  test('turning a link off empties its draft, and none is kept after that', async () => {
+    const [link, other] = [await opened(front), await opened(front)];
+    const saved = await keep(link);
+    await save(link, saved);
+    const [id, others] = [await keep(link), await keep(other)];
+    await revokeAssistantLink(db, owner, { linkId: link.linkId });
+    expect(await draftOf(id)).toMatchObject({ content: null, savedAt: null });
+    expect(await draftOf(saved)).toMatchObject({ result: RESULT });
+    expect(await draftOf(others)).toMatchObject({ content: CONTENT });
+    // Of a `prepare` that was let in before.
+    await expect(keep(link)).rejects.toThrow('This link was turned off.');
+    expect(await db.$count(assistantDrafts)).toBe(3);
+  });
+
   test('a link prepares 60 drafts an hour', async () => {
     const link = await opened(pharm);
     const now = new Date();
-    const results = await Promise.allSettled(
-      Array.from({ length: 62 }, () => keep(link, {}, now))
-    );
-    const refused = results.filter(({ status }) => status === 'rejected');
-    expect(refused).toHaveLength(2);
-    expect(refused[0]).toMatchObject({
-      reason: {
-        name: 'ValidationError',
-        message: 'Too many drafts in the last hour. Wait a little and try again.',
-      },
+    for (let i = 0; i < 60; i++) await keep(link, {}, now);
+    await expect(keep(link, {}, now)).rejects.toMatchObject({
+      name: 'ValidationError',
+      message: 'Too many drafts in the last hour. Wait a little and try again.',
     });
     await expect(keep(await opened(pharm), {}, now)).resolves.toBeTruthy();
     await expect(keep(link, {}, later(61 * MINUTE))).resolves.toBeTruthy();
@@ -488,19 +531,19 @@ describe('drafts', () => {
     await expect(keep(link, {}, later(25 * HOUR))).resolves.toBeTruthy();
   });
 
-  // At the same time, so that with TEST_DATABASE_URL a lost count shows.
+  // Several connections at once: shows a race only with TEST_DATABASE_URL.
   test('drafts prepared side by side cannot save more than 500 changes together', async () => {
     const link = await opened(pharm);
-    const ids: string[] = [];
-    for (let i = 0; i < 7; i++) ids.push(await keep(link, { items: 100 }));
-    const results = await Promise.allSettled(ids.map((id) => save(link, id)));
-    const refused = results.filter(({ status }) => status === 'rejected');
-    expect(refused).toHaveLength(2);
-    expect(refused[0]).toMatchObject({
-      reason: { name: 'ValidationError', message: TOO_MANY_SAVED },
-    });
+    for (let i = 0; i < 4; i++) await save(link, await keep(link, { items: 100 }));
+    const kept = await Promise.allSettled(
+      Array.from({ length: 7 }, () => keep(link, { items: 100 }))
+    );
+    const ids = kept.flatMap((one) => (one.status === 'fulfilled' ? [one.value] : []));
+    expect(ids).not.toHaveLength(0);
+    for (const id of ids) await save(link, id);
     const rows = await db.select().from(assistantDrafts);
-    expect(rows.filter(({ savedAt }) => savedAt === null)).toHaveLength(2);
+    const saved = rows.filter(({ savedAt }) => savedAt !== null);
+    expect(saved.map(({ items }) => items)).toEqual([100, 100, 100, 100, 100]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -15,6 +15,7 @@ import {
   ValidationError,
 } from '@/domain/errors';
 import { formatINR } from '@/domain/money';
+import { WEEKDAYS } from '@/domain/sittings';
 import { countUnits, formatExpiry, type MedicineUnit, unitWord } from '@/domain/stock';
 import {
   createService,
@@ -31,7 +32,7 @@ import {
   updateDoctor,
   updateSitting,
 } from '@/services/doctors';
-import { createPatient, type Patient } from '@/services/patients';
+import { createPatient } from '@/services/patients';
 import {
   type AddedStock,
   type Medicine,
@@ -43,8 +44,8 @@ import {
   type Change,
   type ChangeOf,
   type ChangeType,
+  dayWord,
   type DraftContent,
-  WEEKDAYS,
 } from './changes';
 
 /** A change with its place in what the assistant sent, from 1. */
@@ -214,7 +215,7 @@ function medicineValues(details: MedicineDetails): Partial<MedicineRow> {
   return given({
     ...{ name, unit, hsn, scheduleH1, reorderLevel: runningLowAt },
     manufacturer: manufacturer === undefined ? undefined : manufacturer || null,
-    gstRateBp: gstPercent === undefined ? undefined : Math.round(gstPercent * 100),
+    gstRateBp: gstPercent === undefined ? undefined : gstPercent * 100,
   });
 }
 
@@ -327,12 +328,6 @@ async function addStock(
     rows.push({ position, ...found });
   }
 
-  const batches = await tx
-    .select({ medicineId: medicineBatches.medicineId, batchNo: medicineBatches.batchNo })
-    .from(medicineBatches)
-    .where(inArray(medicineBatches.medicineId, idsGiven));
-  const known = new Set(batches.map((batch) => batchKey(batch)));
-
   const added = await receiveStock(tx, actor, {
     requestId: draftId,
     supplier,
@@ -352,14 +347,26 @@ async function addStock(
     const where = row ? `Change ${row.position} (${row.name}): ` : '';
     throw new ChangeRefused(where + error.message);
   });
+  // Asked once their rows are locked, so that no delivery can come in between. What this
+  // transaction made itself has its start as the time, which is `now()`.
+  const madeBefore = await tx
+    .select({ id: medicineBatches.id })
+    .from(medicineBatches)
+    .where(
+      and(
+        inArray(
+          medicineBatches.id,
+          added.map(({ batchId }) => batchId)
+        ),
+        ne(medicineBatches.createdAt, sql`now()`)
+      )
+    );
+  const known = new Set(madeBefore.map(({ id }) => id));
   return rows.map(({ position, name, newMedicine }, index) => ({
     ...{ position, name, newMedicine, added: added[index]! },
-    isKnownBatch: known.has(batchKey(added[index]!)),
+    isKnownBatch: known.has(added[index]!.batchId),
   }));
 }
-
-const batchKey = ({ medicineId, batchNo }: { medicineId: number; batchNo: string }) =>
-  `${medicineId} ${batchNo}`;
 
 /** Two batches of one new medicine make it once, so they cannot describe it differently. */
 function assertSameDetails(
@@ -387,7 +394,6 @@ const hoursFacts = ({ startTime, endTime, maxPatients }: Hours) => ({
   hours: `${startTime} to ${endTime}`,
   'most patients': String(maxPatients),
 });
-const dayName = (day: string) => day.charAt(0).toUpperCase() + day.slice(1);
 
 /** Without the name, and never with the share. */
 const doctorFacts = (row: DoctorDetails) => ({
@@ -428,7 +434,11 @@ async function changeDoctor(
     };
     const id = await createDoctor(tx, actor, details);
     const added = await addNewSittings(tx, actor, id, change);
-    const words = [...allFacts(doctorFacts(details)), ...added].join(', ');
+    const words = [
+      ...allFacts(doctorFacts(details)),
+      ...added,
+      'share 0% until the owner sets it in the app',
+    ].join(', ');
     return { id, name: details.name, isNew: true, words };
   }
 
@@ -478,7 +488,10 @@ async function changeSittings(
     .from(doctorSittings)
     .where(and(eq(doctorSittings.doctorId, doctorId), eq(doctorSittings.isActive, true)));
   const present = new Map(
-    rows.map((row) => [row.id, { day: WEEKDAYS[row.weekday]!, hours: hoursOf(row) }])
+    rows.map((row) => {
+      const { long: day } = WEEKDAYS.find(({ value }) => value === row.weekday)!;
+      return [row.id, { day, hours: hoursOf(row) }];
+    })
   );
   const sittingOf = (sittingId: number) => {
     const sitting = present.get(sittingId);
@@ -490,7 +503,7 @@ async function changeSittings(
     const { day, hours } = sittingOf(sittingId);
     await removeSitting(tx, actor, { sittingId });
     present.delete(sittingId);
-    words.push(`REMOVES the sitting on ${dayName(day)}, ${hoursFacts(hours).hours}`);
+    words.push(`REMOVES the sitting on ${day}, ${hoursFacts(hours).hours}`);
   }
   for (const { sittingId, start, end, maxPatients } of toChange) {
     const { day, hours } = sittingOf(sittingId);
@@ -502,7 +515,7 @@ async function changeSittings(
     if (changed.length === 0) continue;
     await updateSitting(tx, actor, { sittingId, ...after });
     present.set(sittingId, { day, hours: after });
-    words.push(`sitting on ${dayName(day)}: ${changed.join(', ')}`);
+    words.push(`sitting on ${day}: ${changed.join(', ')}`);
   }
   return words;
 }
@@ -516,11 +529,12 @@ async function addNewSittings(
   const words: string[] = [];
   for (const { days, start, end, maxPatients } of toAdd) {
     const hours = { startTime: start, endTime: end, maxPatients };
-    const weekdays = days.map((day) => WEEKDAYS.indexOf(day));
+    const chosen = days.map((day) => WEEKDAYS.find((entry) => dayWord(entry) === day)!);
+    const weekdays = chosen.map(({ value }) => value);
     await addSittings(tx, actor, { doctorId, weekdays, ...hours });
     const facts = hoursFacts(hours);
     words.push(
-      `NEW sitting on ${days.map(dayName).join(', ')}, ${facts.hours}, at most ${maxPatients} patients`
+      `NEW sitting on ${chosen.map(({ long }) => long).join(', ')}, ${facts.hours}, at most ${maxPatients} patients`
     );
   }
   return words;
@@ -572,24 +586,11 @@ export function patientInput(change: ChangeOf<'patient'>) {
   return { name, sex, phone, address, guardianName, birth };
 }
 
-/** A registered patient, as much of them as an assistant is told. */
-export type LookAlike = { patientNo: string; reason: string };
-
-export const lookAlikeOf = (
-  { uhid, phone }: Pick<Patient, 'uhid' | 'phone'>,
-  change: ChangeOf<'patient'>
-): LookAlike => ({
-  patientNo: uhid,
-  reason:
-    phone !== null && phone === change.phone
-      ? 'same phone number'
-      : 'same name, sex and about the same age',
-});
-
 const count = (number: number, word: string) =>
   `${number} ${word}${number === 1 ? '' : 's'}`;
 
-function patientLine(change: ChangeOf<'patient'>, lookAlikes: LookAlike[]): string {
+/** Look-alikes by number only: the reason would tell more about that person. */
+function patientLine(change: ChangeOf<'patient'>, lookAlikes: string[]): string {
   const { name, sex, dob, ageYears, ageMonths, phone, address, guardianName } = change;
   const age = [
     count(ageYears ?? 0, 'year'),
@@ -602,8 +603,7 @@ function patientLine(change: ChangeOf<'patient'>, lookAlikes: LookAlike[]): stri
     ...(guardianName ? [`guardian ${guardianName}`] : []),
   ].join(', ');
   if (lookAlikes.length === 0) return facts;
-  const numbers = lookAlikes.map(({ patientNo, reason }) => `${patientNo} (${reason})`);
-  return `${facts}. Looks like a patient already registered: ${numbers.join(', ')}. Adding this one makes a second record.`;
+  return `${facts}. Looks like a patient already registered: ${lookAlikes.join(', ')}. Adding this one makes a second record.`;
 }
 
 // The summary
@@ -615,7 +615,7 @@ const NOT_SAVED_YET =
 export function describeChanges(
   { supplier, changes }: DraftContent,
   applied: Applied,
-  lookAlikes: ReadonlyMap<number, LookAlike[]>
+  lookAlikes: ReadonlyMap<number, string[]>
 ): string {
   const doneLine = ({ position, name, isNew, words }: Done) =>
     `${position}. ${isNew ? 'NEW ' : ''}${name}: ${words}`;
