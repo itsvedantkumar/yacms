@@ -625,7 +625,11 @@ test('the audit log says through which assistant link something was done', async
   expect(plain![1]).toContain(pharm.name);
   expect(plain![1]).not.toContain('through');
   // Nobody was signed in for the failed login, so a phone leaves its "Who" out.
-  expect(html.match(/data-label="Who"[^>]*phone:hidden/g)).toHaveLength(1);
+  const leavesOutWho = html
+    .split(/<tr[ >]/)
+    .slice(2, 5)
+    .map((row) => /data-label="Who"[^>]*phone:hidden/.test(row));
+  expect(leavesOutWho).toEqual([true, false, false]);
 });
 
 test('no bill or receipt number can go over two lines', async () => {

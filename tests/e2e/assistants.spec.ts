@@ -100,6 +100,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
     'You act for Farah Example.'
   );
 
+  const manufactured = monthIn(-90);
   const expiry = monthIn(400);
   const { draft, summary } = await callTool(assistant, url, 'prepare', {
     supplier: 'Sample Distributors',
@@ -108,7 +109,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
         type: 'stock',
         newMedicine: { name: medicine, manufacturer: 'Example Pharma' },
         batchNo: 'SM-77',
-        manufactured: monthIn(-90),
+        manufactured,
         expiry,
         packSize: 15,
         packMrp: '32.50',
@@ -127,6 +128,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
   await main(page).getByRole('link', { name: medicine }).click();
   await expect(page.getByRole('heading', { level: 1, name: medicine })).toBeVisible();
   const batch = rowOf(page, 'SM-77');
+  await expect(batch).toContainText(manufactured);
   await expect(batch).toContainText(expiry);
   await expect(batch).toContainText('₹32.50 for 15 tablets');
   await expect(batch).toContainText('150 tablets');
