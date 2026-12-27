@@ -40,6 +40,8 @@ const DEMO_ENV = {
 };
 
 const LAPTOP = { viewport: { width: 1280, height: 812 }, deviceScaleFactor: 2 };
+/** For screens with few rows, which would else be mostly empty. */
+const SHORT = { width: 1280, height: 560 };
 const PHONE = {
   viewport: { width: 393, height: 800 },
   deviceScaleFactor: 2,
@@ -185,15 +187,20 @@ async function takePictures(demo: string): Promise<void> {
       return picture;
     };
 
+    const takeDesk = (name: string, shoot: () => Promise<Buffer>) =>
+      take(name, async () => shootFramed(browser, await shoot()));
+
     const frontDesk = await signIn(browser, demo, 'Front desk');
     const opdDay = await take('opd-day.png', () => shootOpdDay(frontDesk));
-    await take('opd-visit.png', () => shootOpdVisit(frontDesk));
+    await takeDesk('opd-visit.png', () => shootOpdVisit(frontDesk));
     const pharmacy = await signIn(browser, demo, 'Pharmacy');
-    await take('pharmacy.png', () => shootScreen(pharmacy, '/pharmacy', 'Pharmacy'));
+    await pharmacy.setViewportSize(SHORT);
+    await takeDesk('pharmacy.png', () => shootScreen(pharmacy, '/pharmacy', 'Pharmacy'));
     const lab = await signIn(browser, demo, 'Lab');
-    await take('lab.png', () => shootScreen(lab, '/lab', 'Lab'));
+    await lab.setViewportSize(SHORT);
+    await takeDesk('lab.png', () => shootScreen(lab, '/lab', 'Lab'));
     const owner = await signIn(browser, demo, 'Owner');
-    await take('owner.png', () => shootScreen(owner, '/', 'Home'));
+    await takeDesk('owner.png', () => shootScreen(owner, '/', 'Home'));
 
     // One sign-in for both: the demo counts how often one address opens it.
     const storageState = await owner.context().storageState();
@@ -337,6 +344,28 @@ async function shootMark(browser: Browser, demo: string): Promise<Mark> {
   return { png: await mark.screenshot({ omitBackground: true }), ink };
 }
 
+/** With an edge that shows on a light and on a dark README. */
+async function shootFramed(browser: Browser, screen: Buffer): Promise<Buffer> {
+  const page = await openPage(browser, LAPTOP);
+  await page.setContent(`
+    <style>
+      body { margin: 0; }
+      img {
+        display: block;
+        box-sizing: border-box;
+        width: 1280px;
+        border: 2px solid rgb(127 127 127 / 45%);
+        border-radius: 14px;
+      }
+    </style>
+    <img src="${dataUrl('image/png', screen)}">
+  `);
+  await decodeImages(page);
+  const picture = await page.locator('img').screenshot({ omitBackground: true });
+  await page.context().close();
+  return picture;
+}
+
 /** The laptop and the phone together, on nothing, for a light and a dark README. */
 async function shootBanner(browser: Browser, laptop: Buffer, phone: Buffer) {
   const page = await openPage(browser, {
@@ -451,11 +480,15 @@ async function shootSocial(browser: Browser, laptop: Buffer, mark: Mark) {
 const dataUrl = (type: string, file: Buffer) =>
   `data:${type};base64,${file.toString('base64')}`;
 
-async function shootDrawing(page: Page): Promise<Buffer> {
+async function decodeImages(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.all([...document.images].map((image) => image.decode()));
     await document.fonts.ready;
   });
+}
+
+async function shootDrawing(page: Page): Promise<Buffer> {
+  await decodeImages(page);
   return page.screenshot({ omitBackground: true });
 }
 

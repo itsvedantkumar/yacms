@@ -68,7 +68,7 @@ Clinic names, patient ID letters and price lists are set in the browser. `clinic
 
 ## Get later improvements
 
-Your copy does not follow this repository by itself. Once, to connect them:
+Your copy does not follow this repository by itself. Once, to connect a copy that Vercel or "Use this template" made:
 
 ```sh
 git remote add upstream https://github.com/itsvedantkumar/yacms.git
