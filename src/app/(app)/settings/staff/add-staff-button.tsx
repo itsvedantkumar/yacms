@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { type FormEvent, useState } from 'react';
+import type { Role } from '@/auth/permissions';
 import { Button } from '@/components/button';
 import { ChoiceCards } from '@/components/choice-cards';
 import { Dialog, DialogButtons } from '@/components/dialog';
@@ -9,12 +10,18 @@ import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
 import { addStaff } from './actions';
-import { NewLogin } from './new-login';
+import { type DoctorOption, DoctorSelect } from './doctor-select';
+import { type Clinic, type Login, NewLogin } from './new-login';
 import { ROLE_CHOICES } from './role-choices';
 
-type Login = { username: string; password: string };
-
-export function AddStaffButton() {
+/** `doctors` are those without a login. */
+export function AddStaffButton({
+  doctors,
+  clinic,
+}: {
+  doctors: DoctorOption[];
+  clinic: Clinic;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [login, setLogin] = useState<Login>();
 
@@ -30,9 +37,9 @@ export function AddStaffButton() {
       {isOpen && (
         <Dialog title={login ? 'Login is ready' : 'Add staff'} onClose={close}>
           {login ? (
-            <NewLogin {...login} onClose={close} />
+            <NewLogin clinic={clinic} login={login} onClose={close} />
           ) : (
-            <AddStaffForm onAdded={setLogin} onClose={close} />
+            <AddStaffForm doctors={doctors} onAdded={setLogin} onClose={close} />
           )}
         </Dialog>
       )}
@@ -41,20 +48,31 @@ export function AddStaffButton() {
 }
 
 function AddStaffForm({
+  doctors,
   onAdded,
   onClose,
 }: {
+  doctors: DoctorOption[];
   onAdded: (login: Login | undefined) => void;
   onClose: () => void;
 }) {
   const [fullName, setFullName] = useState('');
   const [typedUsername, setTypedUsername] = useState<string>();
+  const [role, setRole] = useState<Role>('front_desk');
+  const [sentRole, setSentRole] = useState<Role>();
+  // What was wrong for a doctor may be right for an owner.
+  const isAnswered = role === sentRole;
   const form = useForm(addStaff, {
     getInput: (element) => new FormData(element),
     onDone: onAdded,
   });
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    setSentRole(role);
+    form.onSubmit(event);
+  }
   return (
-    <form onSubmit={form.onSubmit} className="space-y-5">
+    <form onSubmit={onSubmit} className="space-y-5">
       <TextField
         label="Full name"
         name="fullName"
@@ -79,10 +97,21 @@ function AddStaffForm({
         legend="Works as"
         name="role"
         choices={ROLE_CHOICES}
-        defaultValue="front_desk"
+        value={role}
+        onChange={setRole}
         error={form.errors.role}
       />
-      <FormError state={form.state} />
+      {(role === 'doctor' || role === 'owner') && (
+        <DoctorSelect
+          // Starts again: whom a doctor works as is not whom an owner signs for.
+          key={role}
+          role={role}
+          doctors={doctors}
+          defaultValue=""
+          error={isAnswered ? form.errors.doctorId : undefined}
+        />
+      )}
+      {isAnswered && <FormError state={form.state} />}
       <DialogButtons>
         <SubmitButton isPending={form.isPending}>Add staff</SubmitButton>
         <Button onClick={onClose}>Go back</Button>

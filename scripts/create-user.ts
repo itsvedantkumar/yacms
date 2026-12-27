@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import type { Role } from '@/auth/permissions';
 import { getDb } from '@/db/client';
 import { role as roleEnum } from '@/db/schema';
+import { appUrl } from '@/domain/app-url';
 import { ValidationError } from '@/domain/errors';
 import { insertUser } from '@/services/users';
 
@@ -37,7 +38,11 @@ try {
   const mustChangePassword = !values['no-force-change'];
   const login = { username, fullName, role, doctorId, password, mustChangePassword };
   await insertUser(db, null, login);
-  console.log(`user:create: ${username} can sign in as ${role}`);
+  // Without `APP_URL` this computer does not know where the site is.
+  const where = process.env.APP_URL
+    ? ` at ${appUrl()}/login`
+    : '. Also give them the address of your site with /login at its end.';
+  console.log(`user:create: ${username} can sign in as ${role}${where}`);
 } catch (error) {
   if (!(error instanceof ValidationError)) throw error;
   console.error(`user:create: ${error.message}`);
