@@ -76,6 +76,7 @@ async function seed(tx: Db): Promise<Record<Project, SeededBills>> {
     address: '12 Example Road, Pune 411001',
     phone: '020 5550 0100',
     receiptFooter: 'Get well soon.',
+    reviewUrl: 'https://example.com/review',
   });
   const staff = {
     owner: await makeStaff(tx, 'owner'),

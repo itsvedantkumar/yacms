@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { VisitPane } from '@/app/(app)/opd/visit-pane';
+import type { Actor } from '@/auth/permissions';
 import type { Visit } from '@/services/appointments';
 
-const actor = { id: 1, role: 'front_desk', name: 'Meera' } as const;
 const visit: Visit = {
   ...{ id: 7, sittingId: 1, date: '2026-12-23', startTime: '10:00:00', tokenNo: 3 },
   ...{ visitType: 'new', status: 'booked', cancelReason: null },
@@ -11,14 +11,21 @@ const visit: Visit = {
   patient: {
     ...{ id: 5, uhid: 'TST-000005', name: 'Asha', sex: 'female' },
     ...{ dob: '1990-01-01', phone: '9811111111' },
+    ...{ createdAt: new Date(), welcomedAt: null },
   },
+  ...{ canAskReview: false, reviewAskedAt: null },
   feePaise: 50_000,
   bill: null,
 };
-const paneOn = (today: string, isAway: boolean) =>
+const front: Actor = { id: 1, role: 'front_desk', name: 'Meera' };
+const paneOf = (
+  shown: Visit,
+  { today = visit.date, isAway = false, actor = front } = {}
+) =>
   renderToStaticMarkup(
-    VisitPane({ actor, visit, bill: null, services: [], today, isAway })
+    VisitPane({ actor, visit: shown, bill: null, services: [], today, isAway })
   );
+const paneOn = (today: string, isAway: boolean) => paneOf(visit, { today, isAway });
 
 test('a visit can be moved until its day is over', () => {
   for (const isAway of [false, true]) {
@@ -35,4 +42,40 @@ test('when the doctor was away the pane says what can still be done', () => {
   const after = paneOn('2026-12-24', true);
   expect(after).toContain('Call the patient and book a new visit.');
   expect(after).not.toContain('move the visit');
+});
+
+const TAKES_FEE = 'Fee not collected. The owner takes the fee.';
+
+test('who may not bill sees that the fee is still to come, and no form for it', () => {
+  const locked = { ...front, staffBilling: false };
+  const pane = paneOf(visit, { actor: locked });
+  expect(pane).toContain(TAKES_FEE);
+  expect(pane).not.toContain('<form');
+  expect(pane).toContain('Move visit');
+
+  const free = paneOf({ ...visit, feePaise: 0 }, { actor: locked });
+  expect(free).toContain('No fee');
+  expect(free).not.toContain('Fee not collected');
+  expect(free).not.toContain('<form');
+
+  for (const actor of [front, { ...locked, role: 'owner' as const }]) {
+    expect(paneOf(visit, { actor })).toContain('Collect fee');
+    expect(paneOf(visit, { actor })).not.toContain(TAKES_FEE);
+  }
+});
+
+test('a review is asked for once, and not while the patient has to be called', () => {
+  const ASK = 'Ask for a Google review';
+  const seen = { ...visit, canAskReview: true };
+  expect(paneOf(seen)).toContain(ASK);
+  expect(paneOf(visit)).not.toContain(ASK);
+  expect(paneOf(seen, { isAway: true })).not.toContain(ASK);
+
+  const reviewAskedAt = new Date('2026-12-23T10:35:00Z');
+  const asked = paneOf({ ...seen, reviewAskedAt });
+  expect(asked).not.toContain(ASK);
+  expect(asked).toContain('Review asked 4:05 pm');
+  // The next day the time alone would be read as that of today.
+  const later = paneOf({ ...seen, reviewAskedAt }, { today: '2026-12-24' });
+  expect(later).toContain('Review asked 23 Dec 2026, 4:05 pm');
 });

@@ -7,6 +7,9 @@ export const optionalTextSchema = z
   .max(100, 'Use at most 100 characters.')
   .transform((text) => text || null);
 
+/** From a box of several lines, which a form sends with `\r\n` at the end of each. */
+export const linesSchema = z.string().transform((text) => text.replaceAll('\r\n', '\n'));
+
 export const wholeNumberSchema = (min: number, max: number) =>
   z
     .string()

@@ -7,7 +7,8 @@ import { financialYear, istDate } from '@/domain/dates';
 export type Series = 'OPD' | 'IPD' | 'PH' | 'LAB' | 'RCP' | 'ADM';
 
 /**
- * The next number, such as `OPD/26-27/000123`, for a record made at `at`.
+ * The next number, such as `OPD/26-27/000123`, for a record made at `at`. A new financial
+ * year changes the year in it, and the count goes on.
  *
  * Call it inside the transaction that saves the record, as late as possible: a
  * rollback gives the number back, and until the commit everyone else who needs
@@ -15,9 +16,12 @@ export type Series = 'OPD' | 'IPD' | 'PH' | 'LAB' | 'RCP' | 'ADM';
  */
 export async function nextNumber(tx: Db, series: Series, at: Date): Promise<string> {
   const fy = financialYear(istDate(at));
+  // Two first numbers of a year at once: the second waits for the row of the first and
+  // then takes the update.
+  const lastOfAnyYear = sql`(select max(${numberSeries.lastNo}) from ${numberSeries} where ${numberSeries.series} = ${series})`;
   const [row] = await tx
     .insert(numberSeries)
-    .values({ series, fy, lastNo: 1 })
+    .values({ series, fy, lastNo: sql`coalesce(${lastOfAnyYear}, 0) + 1` })
     .onConflictDoUpdate({
       target: [numberSeries.series, numberSeries.fy],
       set: { lastNo: sql`${numberSeries.lastNo} + 1` },

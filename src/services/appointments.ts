@@ -5,6 +5,7 @@ import type { Db } from '@/db/client';
 import {
   appointments,
   bills,
+  clinicSettings,
   doctorLeaves,
   doctors,
   doctorSittings,
@@ -12,6 +13,7 @@ import {
 } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
+import { fillMessage, whatsAppUrl } from '@/domain/messages';
 import { logAudit } from './audit';
 import {
   createBill,
@@ -20,6 +22,7 @@ import {
   type LineInput,
   lockPatient,
 } from './bills';
+import { getMessageSettings } from './settings';
 
 type AppointmentRow = typeof appointments.$inferSelect;
 type VisitType = AppointmentRow['visitType'];
@@ -503,6 +506,40 @@ export async function moveVisit(
   });
 }
 
+/**
+ * The address that opens WhatsApp with the request for a Google review. Someone still has
+ * to send it there, so it can be asked for again; the visit keeps the time of the last.
+ */
+export async function markReviewAsked(
+  db: Db,
+  actor: Actor,
+  appointmentId: number
+): Promise<{ whatsappUrl: string }> {
+  assertCan(actor, 'appointment.manage');
+  return db.transaction(async (tx) => {
+    const { date, status, patient } = await getVisit(tx, actor, appointmentId);
+    if (status === 'cancelled') throw new ConflictError('This visit is cancelled.');
+    if (date > istDate()) throw new ConflictError('This visit is still to come.');
+    if (!patient.phone) throw new ValidationError('This patient has no phone number.');
+    const clinic = await getMessageSettings(tx);
+    if (!clinic.reviewUrl) {
+      throw new ValidationError(
+        'Add the Google review link in Settings, Clinic details.'
+      );
+    }
+    await tx
+      .update(appointments)
+      .set({ reviewAskedAt: new Date() })
+      .where(eq(appointments.id, appointmentId));
+    await logAudit(tx, actor, 'appointment.review_ask', 'appointment', appointmentId);
+    const text = fillMessage(clinic.reviewMessage, {
+      ...{ clinic: clinic.clinicName, phone: clinic.phone, link: clinic.reviewUrl },
+      ...{ name: patient.name, patient_id: patient.uhid },
+    });
+    return { whatsappUrl: whatsAppUrl(patient.phone, text) };
+  });
+}
+
 /** Closes one day of a doctor, or opens it again. Visits already booked stay booked. */
 export async function setDoctorAway(
   db: Db,
@@ -535,8 +572,11 @@ export type Visit = {
   doctor: { id: number; name: string };
   patient: Pick<
     typeof patients.$inferSelect,
-    'id' | 'uhid' | 'name' | 'sex' | 'dob' | 'phone'
+    'id' | 'uhid' | 'name' | 'sex' | 'dob' | 'phone' | 'createdAt' | 'welcomedAt'
   >;
+  /** The visit is not to come or cancelled, and there are a phone number and a link. */
+  canAskReview: boolean;
+  reviewAskedAt: Date | null;
   /** What the consultation costs now, for a visit without a bill. */
   feePaise: number;
   bill:
@@ -620,6 +660,8 @@ async function selectVisits(db: Db, which: SQL): Promise<Visit[]> {
       visitType: appointments.visitType,
       status: appointments.status,
       cancelReason: appointments.cancelReason,
+      reviewAskedAt: appointments.reviewAskedAt,
+      hasReviewLink: sql<boolean>`(select ${clinicSettings.reviewUrl} is not null from ${clinicSettings})`,
       startTime: doctorSittings.startTime,
       doctor: {
         id: doctors.id,
@@ -634,6 +676,8 @@ async function selectVisits(db: Db, which: SQL): Promise<Visit[]> {
         sex: patients.sex,
         dob: patients.dob,
         phone: patients.phone,
+        createdAt: patients.createdAt,
+        welcomedAt: patients.welcomedAt,
       },
       bill: {
         id: bills.id,
@@ -651,8 +695,14 @@ async function selectVisits(db: Db, which: SQL): Promise<Visit[]> {
     .leftJoin(bills, eq(bills.id, appointments.billId))
     .where(which)
     .orderBy(asc(appointments.tokenNo));
-  return rows.map(({ bill, doctor, ...visit }) => ({
+  const today = istDate();
+  return rows.map(({ bill, doctor, hasReviewLink, ...visit }) => ({
     ...visit,
+    canAskReview:
+      hasReviewLink &&
+      visit.status === 'booked' &&
+      visit.date <= today &&
+      visit.patient.phone !== null,
     doctor: { id: doctor.id, name: doctor.name },
     feePaise: visit.visitType === 'new' ? doctor.newFeePaise : doctor.followUpFeePaise,
     bill: bill && { ...bill, balancePaise: bill.totalPaise - bill.paidPaise },

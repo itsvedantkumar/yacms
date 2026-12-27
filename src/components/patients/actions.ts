@@ -2,7 +2,10 @@
 
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
-import { createPatient, findDuplicates } from '@/services/patients';
+import { idSchema } from '@/domain/form-schemas';
+import { markReviewAsked } from '@/services/appointments';
+import { createPatient, findDuplicates, markWelcomed } from '@/services/patients';
+import { formatClock } from '../format';
 import { type PatientHit, toPatientHit } from './patient-hit';
 import { patientSchema } from './patient-schema';
 
@@ -28,4 +31,23 @@ export const registerPatient = authedAction(
     }
     return { data: { patient: toPatientHit(await createPatient(db, actor, patient)) } };
   }
+);
+
+// These two do not refresh the page, which would take away the button just pressed.
+export const welcomePatient = authedAction(
+  'patient.create',
+  z.object({ patientId: idSchema }),
+  async ({ db, actor, input }) => ({
+    data: await markWelcomed(db, actor, input.patientId),
+    message: 'If nothing opened, press again.',
+  })
+);
+
+export const askForReview = authedAction(
+  'appointment.manage',
+  z.object({ visitId: idSchema }),
+  async ({ db, actor, input }) => ({
+    data: await markReviewAsked(db, actor, input.visitId),
+    message: `Review asked ${formatClock(new Date())}. If nothing opened, press again.`,
+  })
 );
