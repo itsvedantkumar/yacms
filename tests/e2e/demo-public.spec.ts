@@ -100,6 +100,14 @@ test('passwords stay as they are, and signing out leads back to the buttons', as
   await page.getByRole('button', { name: 'Make a new password' }).click();
   await expect(page.getByRole('dialog').getByText(SWITCHED_OFF)).toBeVisible();
 
+  await page.reload();
+  const ownerOnly = page.getByRole('checkbox', { name: /^Only the owner makes bills/ });
+  await ownerOnly.click();
+  await page.getByRole('button', { name: 'Only the owner from now on' }).click();
+  await expect(page.getByRole('dialog').getByText(SWITCHED_OFF)).toBeVisible();
+  await page.reload();
+  await expect(ownerOnly).not.toBeChecked();
+
   await page.goto('/');
   await (await openMenu(page)).getByRole('button', { name: 'Sign out' }).click();
   await enter(page, 'Lab');

@@ -463,6 +463,7 @@ test('an unknown staff member is reported', async () => {
 
 test('user:create works on a new database and refuses what the service refuses', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'clinic-user-'));
+  let address = '';
   const run = (password: string, ...extra: string[]) =>
     spawnSync(
       process.execPath,
@@ -477,6 +478,7 @@ test('user:create works on a new database and refuses what the service refuses',
           NODE_ENV: 'development',
           PGLITE_DIR: path.join(dir, 'db'),
           NEW_USER_PASSWORD: password,
+          APP_URL: address,
         },
       }
     );
@@ -486,7 +488,10 @@ test('user:create works on a new database and refuses what the service refuses',
     expect(weak.status).toBe(1);
     const good = run('long enough pass', '--no-force-change');
     expect(good.stderr).toBe('');
-    expect(good.stdout).toContain('first');
+    expect(good.stdout).toContain('first can sign in as owner');
+    // The site is somewhere else than the computer this runs on.
+    expect(good.stdout).toContain('the address of your site with /login at its end');
+    expect(good.stdout).not.toContain('localhost');
     expect(good.status).toBe(0);
     expect(run('long enough pass').stderr).toContain('already taken');
 
@@ -500,9 +505,12 @@ test('user:create works on a new database and refuses what the service refuses',
     const typo = run('long enough pass', ...asDoctor, '--doctor-id', `${doctorId}x`);
     expect(typo.stderr).toContain('Usage:');
     expect(typo.status).toBe(1);
+    address = 'clinic.example/';
     const linked = run('long enough pass', ...asDoctor, '--doctor-id', `${doctorId}`);
     expect(linked.stderr).toBe('');
-    expect(linked.stdout).toContain('dr.new can sign in as doctor');
+    expect(linked.stdout).toContain(
+      'dr.new can sign in as doctor at https://clinic.example/login'
+    );
     expect(linked.status).toBe(0);
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -7,6 +7,7 @@ import {
   main,
   openMenu,
   signIn,
+  temporaryPassword,
   test,
   USERS,
 } from './fixtures';
@@ -21,7 +22,7 @@ async function addStaff(owner: Page, fullName: string, username: string) {
   await dialog.getByText('Lab: lab bills').click();
   await dialog.getByRole('button', { name: 'Add staff' }).click();
   await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
-  return dialog.locator('dd').last().innerText();
+  return temporaryPassword(dialog);
 }
 
 async function sendLogin(page: Page, username: string, password: string) {

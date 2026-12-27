@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { expectAccessible, expectOnScale } from './checks';
+import { expect, expectNoSidewaysScroll, temporaryPassword, test } from './fixtures';
 
 // Other tests make bills at the same time, so no test here changes a GST number, a
 // seeded price or a seeded doctor.
@@ -8,6 +9,63 @@ test.use({ role: 'owner' });
 /** One row of a list or table, by a name in it. */
 const rowOf = (page: Page, name: string) =>
   page.getByRole('main').locator('li, tr').filter({ hasText: name });
+
+async function addDoctor(page: Page, name: string) {
+  await page.goto('/settings/doctors');
+  await page.getByRole('button', { name: 'Add doctor' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Speciality').fill('ENT');
+  await page.getByLabel('New visit fee').fill('600');
+  await page.getByLabel("Doctor's share").fill('70');
+  await page.getByRole('button', { name: 'Save and add sittings' }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+}
+
+/** Opens the window to add this person; the username is `letter` and the end of the name. */
+async function startLogin(page: Page, fullName: string, letter: string) {
+  await page.goto('/settings/staff');
+  await page.getByRole('button', { name: 'Add staff' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Full name').fill(fullName);
+  await dialog.getByLabel('Username').fill(`${letter}${fullName.slice(-6)}`);
+  return { dialog, add: dialog.getByRole('button', { name: 'Add staff' }) };
+}
+
+/** What "Copy the steps" copies. Tests that run at the same time share the clipboard. */
+async function copySteps(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      document.documentElement.dataset.copied = text;
+    };
+  });
+  await page.getByRole('button', { name: 'Copy the steps' }).click();
+  await expect(page.getByRole('dialog').getByText(/^Copied\./)).toBeVisible();
+  return page.evaluate(() => document.documentElement.dataset.copied!);
+}
+
+/** Knows nothing but the steps, not even where the app is. */
+async function followSteps(page: Page, steps: string, ownPassword: string) {
+  // Each step ends with what to open or type.
+  const after = (words: string) => steps.split(words)[1]!.split('\n')[0]!;
+  const password = after('Temporary password: ');
+  await page.goto(after('Open '));
+  const signIn = async (typed: string) => {
+    await page.getByLabel('Username').fill(after('Username: '));
+    await page.getByLabel('Password', { exact: true }).fill(typed);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+  };
+  await signIn(`${password.slice(0, -1)}0`);
+  await expect(page.getByText('Wrong username or password.')).toBeVisible();
+  await signIn(password);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Choose a new password'
+  );
+  await page.getByLabel('Current password', { exact: true }).fill(password);
+  await page.getByLabel('New password', { exact: true }).fill(ownPassword);
+  await page.getByLabel('New password again', { exact: true }).fill(ownPassword);
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+}
 
 test('the owner adds a doctor with sittings, and the desk can choose them', async ({
   page,
@@ -95,15 +153,7 @@ test('the owner adds a doctor with sittings, and the desk can choose them', asyn
 });
 
 test("a doctor's fee is changed on the doctor's page", async ({ page, unique }) => {
-  const name = unique('Dr Fee');
-  await page.goto('/settings/doctors');
-  await page.getByRole('button', { name: 'Add doctor' }).click();
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Speciality').fill('ENT');
-  await page.getByLabel('New visit fee').fill('600');
-  await page.getByLabel("Doctor's share").fill('70');
-  await page.getByRole('button', { name: 'Save and add sittings' }).click();
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await addDoctor(page, unique('Dr Fee'));
 
   await page.getByLabel("Doctor's share").fill('101');
   await page.getByRole('button', { name: 'Save details' }).click();
@@ -180,7 +230,7 @@ test('new staff must choose their own password at the first sign-in', async ({
   await dialog.getByText('Lab: lab bills').click();
   await dialog.getByRole('button', { name: 'Add staff' }).click();
   await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
-  const password = await dialog.locator('dd').last().innerText();
+  const password = await temporaryPassword(dialog);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(rowOf(page, fullName)).toContainText('Never');
 
@@ -214,7 +264,7 @@ test('new staff must choose their own password at the first sign-in', async ({
   await expect(
     dialog.getByRole('heading', { name: 'New password is ready' })
   ).toBeVisible();
-  const second = await dialog.locator('dd').last().innerText();
+  const second = await temporaryPassword(dialog);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await staff.goto('/');
   await expect(staff).toHaveURL(/\/login/);
@@ -233,6 +283,191 @@ test('new staff must choose their own password at the first sign-in', async ({
   await signIn(second);
   await expect(staff.getByText('Wrong username or password.')).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+test('someone who gets only the copied steps signs in with them', async ({
+  page,
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  const fullName = unique('Tara');
+  const { dialog, add } = await startLogin(page, fullName, 't');
+  await add.click();
+  await expect(dialog.getByText(`Send this to ${fullName}:`)).toBeVisible();
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+
+  const steps = await copySteps(page);
+  expect(steps).toMatch(/^Example Clinic: your login\n1\. Open http/);
+  const link = dialog.getByRole('link', { name: 'Send on WhatsApp' });
+  const whatsApp = new URL((await link.getAttribute('href'))!);
+  expect(whatsApp.origin + whatsApp.pathname).toBe('https://wa.me/');
+  expect(whatsApp.searchParams.get('text')).toBe(steps);
+  // Whoever reads them out has the same steps in front of them.
+  const copied = steps.split('\n').slice(1);
+  expect(copied).toHaveLength(4);
+  for (const [i, line] of copied.entries()) {
+    const step = dialog.getByRole('listitem').nth(i);
+    await expect(step).toContainText(line.slice(`${i + 1}. `.length));
+  }
+
+  await followSteps(await openAs(null), steps, 'my own secret 1');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await expect(rowOf(page, fullName)).not.toContainText(/Temporary password|Never/);
+
+  await page.getByRole('button', { name: fullName }).click();
+  await dialog.getByRole('button', { name: 'Make a new password' }).click();
+  await expect(dialog.getByText(`Send this to ${fullName}:`)).toBeVisible();
+  await followSteps(await openAs(null), await copySteps(page), 'my own secret 2');
+});
+
+test('where the browser does not copy, the steps are selected to copy by hand', async ({
+  page,
+  unique,
+}) => {
+  const { dialog, add } = await startLogin(page, unique('Uma'), 'm');
+  await add.click();
+  await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Copy the steps' })).toBeFocused();
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('Not allowed'));
+  });
+  await page.keyboard.press('Enter');
+  const box = dialog.getByRole('textbox', { name: 'Copy this text' });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(/^Example Clinic: your login\n1\. Open http/);
+  const selected = await box.evaluate((area: HTMLTextAreaElement) =>
+    area.value.slice(area.selectionStart, area.selectionEnd)
+  );
+  expect(selected).toBe(await box.inputValue());
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test('a login for a doctor needs the doctor, who can have only one', async ({
+  page,
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  const doctor = unique('Dr Login');
+  await addDoctor(page, doctor);
+  const { dialog, add } = await startLogin(page, doctor, 'd');
+  const which = dialog.getByLabel('Which doctor');
+  await expect(which).toBeHidden();
+  await dialog.getByRole('radio', { name: /^Doctor/ }).check();
+  await add.click();
+  await expect(which).toHaveAccessibleDescription(
+    'Choose which doctor this login is for.'
+  );
+  await expect(which).toBeFocused();
+  // An owner may well sign for nobody.
+  await dialog.getByRole('radio', { name: /^Owner/ }).check();
+  await expect(dialog.getByText('Choose which doctor')).toBeHidden();
+  await dialog.getByRole('radio', { name: /^Doctor/ }).check();
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+  await which.selectOption(doctor);
+  await add.click();
+  await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
+  const steps = await copySteps(page);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(rowOf(page, doctor)).toContainText(`Doctor: ${doctor}`);
+
+  const staff = await openAs(null);
+  await followSteps(staff, steps, 'my own secret 1');
+  await expect(staff.getByText('No patients admitted under you')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add staff' }).click();
+  await dialog.getByRole('radio', { name: /^Doctor/ }).check();
+  await expect(dialog).not.toContainText(doctor);
+});
+
+test('a login gets another name, a doctor to sign as, and another role', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  const doctor = unique('Dr Owner');
+  await addDoctor(page, doctor);
+  const [fullName, corrected] = [unique('Farida'), unique('Dr Farida')];
+  const { dialog, add } = await startLogin(page, fullName, 'f');
+  const signsAs = dialog.getByLabel('Signs discharge summaries as');
+  await dialog.getByRole('radio', { name: /^Owner/ }).check();
+  await expect(signsAs.locator('option:checked')).toHaveText('Nobody');
+  await add.click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  await page.getByRole('button', { name: fullName }).click();
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill(' ');
+  await dialog.getByRole('button', { name: 'Save name' }).click();
+  await expect(name).toHaveAccessibleDescription('Enter the full name.');
+  await name.fill(corrected);
+  await name.press('Enter');
+  await expect(dialog).toBeHidden();
+  const row = rowOf(page, corrected);
+  await expect(row).not.toContainText('Doctor:');
+
+  const open = () => page.getByRole('button', { name: corrected }).click();
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  await open();
+  await signsAs.selectOption(doctor);
+  await save.click();
+  await expect(row).toContainText(`Doctor: ${doctor}`);
+  await open();
+  await expect(signsAs.locator('option:checked')).toHaveText(doctor);
+  await signsAs.selectOption('Nobody');
+  await save.click();
+  await expect(row).not.toContainText('Doctor:');
+
+  await open();
+  await dialog.getByRole('radio', { name: /^Doctor/ }).check();
+  await save.click();
+  const which = dialog.getByLabel('Which doctor');
+  await expect(which).toHaveAccessibleDescription(
+    'Choose which doctor this login is for.'
+  );
+  await which.selectOption(doctor);
+  await save.click();
+  await expect(row).toContainText(`Doctor: ${doctor}`);
+});
+
+test('owners can correct their own name, but not take their own role away', async ({
+  page,
+}) => {
+  await page.goto('/settings/staff');
+  await page.getByRole('button', { name: 'Omkar Example (you)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Omkar Example' });
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(name).toHaveValue('Omkar Example');
+  await expect(dialog.getByLabel('Signs discharge summaries as')).toBeVisible();
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Remove access' })).toHaveCount(0);
+});
+
+// What the answer "yes" does is in `setup.spec.ts`: here it would stop the other desks.
+test('a slip on the keyboard does not stop the staff from making bills', async ({
+  page,
+}) => {
+  await page.goto('/settings/staff');
+  const box = page.getByRole('checkbox', { name: /^Only the owner makes bills/ });
+  await expect(box).toBeEnabled();
+  await box.press('Space');
+  const question = page.getByRole('dialog', { name: 'Stop staff from making bills?' });
+  await expect(question).toBeVisible();
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(box).toBeFocused();
+  await expect(box).not.toBeChecked();
 });
 
 test('clinic details are checked and saved', async ({ page }) => {
