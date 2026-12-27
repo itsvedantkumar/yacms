@@ -301,6 +301,12 @@ export const SCREENS: Screen[] = [
     role: 'owner',
     path: '/settings/staff',
   },
+  {
+    name: 'settings-assistants',
+    route: '/settings/assistants',
+    role: 'owner',
+    path: '/settings/assistants',
+  },
 ];
 
 /** Those of a clinic that is being set up, which only `setup.spec.ts` can open. */
