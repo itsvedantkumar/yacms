@@ -84,7 +84,7 @@ test('a long interim bill goes on, and every sheet says whose it is', async ({
     for (const { text, textSizes } of sheets) {
       // In the file the number at the foot comes before the rest of the sheet.
       expect(text).toMatch(
-        /^Page \d of \dLong Stay Sample .*PT-\d+Interim bill, ADM\/E2E\/long/
+        /^Page \d of \dLong Stay Sample .*[A-Z]+-\d+Interim bill, ADM\/E2E\/long/
       );
       expect(Math.min(...textSizes)).toBeGreaterThanOrEqual(9);
     }
@@ -98,7 +98,7 @@ test('a long interim bill goes on, and every sheet says whose it is', async ({
   } else {
     // Safari repeats nothing on the next sheet; there the last line says it.
     await expect(page.getByRole('article').locator('footer')).toContainText(
-      /Long Stay Sample webkit, PT-\d+, Interim bill, ADM\/E2E\/long/,
+      /Long Stay Sample webkit, [A-Z]+-\d+, Interim bill, ADM\/E2E\/long/,
       { useInnerText: true }
     );
   }
@@ -163,7 +163,7 @@ test('a summary is an A4 sheet, and the sheets of a long one are numbered', asyn
   } else {
     // Safari has no numbers. There the last line says whose paper it is.
     await expect(page.getByRole('article').locator('footer')).toContainText(
-      /Signed Sample webkit, PT-\d+, Discharge summary/,
+      /Signed Sample webkit, [A-Z]+-\d+, Discharge summary/,
       { useInnerText: true }
     );
   }

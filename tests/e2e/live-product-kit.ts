@@ -21,16 +21,26 @@ import { openMenu, signIn } from './fixtures';
 /** The answers a clinic gives: a page and its parts can take long on a far server. */
 export const PATIENCE = 30_000;
 
-type Fixtures = { clinic: Clinic };
+type Fixtures = {
+  clinic: Clinic;
+  /**
+   * For a clinic, or a copy of one, with real patients: no recording and no picture of its
+   * screens is kept, and a failure is told without what stood on them.
+   */
+  isPrivate: boolean;
+};
 
 /**
  * `clinic` is one journey. Its windows are recorded only after the sign-in, because a
  * recording holds what was typed; hence no automatic recording at all.
  */
 export const test = base.extend<Fixtures>({
+  isPrivate: [process.env.LIVE_PRIVATE === '1', { option: true }],
   clinic: [
-    async ({ browser }, provide, testInfo) => {
-      const clinic = new Clinic(browser, testInfo);
+    async ({ browser, isPrivate }, provide, testInfo) => {
+      // Otherwise Playwright writes down the text of the screen when a test fails.
+      if (isPrivate) process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
+      const clinic = new Clinic(browser, testInfo, isPrivate);
       await provide(clinic);
       await clinic.close();
     },
@@ -57,15 +67,26 @@ export class Clinic {
   private readonly failures: string[] = [];
   private jobCount = 0;
   private hasJustFailed = false;
+  private phoneCount = Math.floor(Math.random() * 100);
 
   constructor(
     private readonly browser: Browser,
-    private readonly testInfo: TestInfo
+    private readonly testInfo: TestInfo,
+    private readonly isPrivate: boolean
   ) {}
 
   /** `Smoke Asha qwerty`: every record made here says what it is. */
   name(what: string): string {
     return `Smoke ${what} ${this.tag}`;
+  }
+
+  /**
+   * One of the hundred numbers of made-up patients, which are never called. This journey
+   * uses it once, but a patient of another one may have it too.
+   */
+  phone(): string {
+    this.phoneCount += 1;
+    return `90000000${String(this.phoneCount % 100).padStart(2, '0')}`;
   }
 
   /** The window of this role, signed in at its first use. */
@@ -116,13 +137,13 @@ export class Clinic {
         }
         await body();
         await desk.inspect();
-        const found = this.windows.flatMap((window) => window.takeFound());
-        if (found.length > 0) throw new Error(found.join('\n'));
+        const found = this.takeFound();
+        if (found.length > 0) throw new Error(found.join(this.isPrivate ? '; ' : '\n'));
       });
     } catch (error) {
       hasFailed = true;
-      const alsoFound = this.windows.flatMap((window) => window.takeFound());
-      const failure = [`✘ ${file}`, placeAndMessage(error), ...alsoFound].join('\n');
+      const told = placeAndMessage(error, this.isPrivate);
+      const failure = [`✘ ${file}`, told, ...this.takeFound()].join('\n');
       this.failures.push(failure);
       // At once, because the journey goes on for minutes.
       process.stdout.write(`${failure}\n\n`);
@@ -139,7 +160,7 @@ export class Clinic {
         });
       }
     }
-    if (process.env.SHOTS) {
+    if (process.env.SHOTS && !this.isPrivate) {
       const { title, project } = this.testInfo;
       const folder = title.replace(/[^a-z]+/gi, '-').toLowerCase();
       await desk.shoot(`artifacts/live/${folder}/${project.name}/${file}.png`);
@@ -161,7 +182,14 @@ export class Clinic {
     throw new Error([count, ...this.failures].join('\n\n'));
   }
 
+  /** What is wrong with the screens since the last time, and on a private one no more. */
+  private takeFound(): string[] {
+    const found = this.windows.flatMap((window) => window.takeFound());
+    return this.isPrivate ? found.map((text) => text.split('\n')[0]!) : found;
+  }
+
   private async keepPicture(desk: Desk, name: string) {
+    if (this.isPrivate) return;
     const path = this.testInfo.outputPath(name);
     await desk.shoot(path);
     this.testInfo.attachments.push({ name, contentType: 'image/png', path });
@@ -204,7 +232,8 @@ export class Clinic {
     // The name of its recording as well: `front_desk`, `front_desk-2`, `front_desk-3`.
     const same = this.windows.filter((window) => window.name.startsWith(name)).length;
     const ownName = same === 0 ? name : `${name}-${same + 1}`;
-    const recording = isSecret ? null : { screenshots: true, snapshots: same === 0 };
+    const recording =
+      isSecret || this.isPrivate ? null : { screenshots: true, snapshots: same === 0 };
     const desk = new Desk(await context.newPage(), context, ownName, recording);
     this.windows.push(desk);
     await desk.startRecording();
@@ -445,11 +474,13 @@ export class Desk {
 }
 
 /** What went wrong, and the lines of these files that led there. */
-function placeAndMessage(error: unknown): string {
+function placeAndMessage(error: unknown, isPrivate: boolean): string {
   const { message, stack = '' } = error as Error;
-  const places = stack.match(/live-product(-steps|\.spec)\.ts:\d+/g) ?? [];
-  // Playwright tells every attempt of a click; the first ones say why.
-  const text = message.split('\n').slice(0, 25).join('\n');
+  const places = stack.match(/live-(product-steps|[a-z]+\.spec)\.ts:\d+/g) ?? [];
+  // Playwright tells every attempt of a click; the first ones say why. What it saw on the
+  // screen comes after the first line.
+  const lines = message.split('\n').slice(0, isPrivate ? 1 : 25);
+  const text = lines.join('\n');
   return [text, `at ${[...new Set(places)].join(' < ')}`].join('\n');
 }
 

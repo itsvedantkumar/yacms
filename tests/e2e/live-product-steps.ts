@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { istDate } from '../../src/domain/dates';
-import type { Clinic, Desk } from './live-product-kit';
+import { openMenu } from './fixtures';
+import { type Clinic, type Desk, PATIENCE } from './live-product-kit';
+import { sheetsOf } from './pdf';
 
 /** Words of the app that are likely to change. Everything else is used where it stands. */
 export const WORDS = {
@@ -17,7 +19,7 @@ export const WORDS = {
   correctStock: /^(Correct stock|Take out) of batch/,
   correctStockWindow: /^Correct stock of batch/,
   /** The link on a medicine, and the screen it leads to. */
-  addStockLink: 'Add stock',
+  addStockLink: 'Add stock of this medicine',
   stockInTitle: 'Add stock',
   /** On a sale and a delivery: the first medicine, and every one after it. */
   medicineBox: /^(Medicine|Next medicine)$/,
@@ -28,10 +30,43 @@ export const WORDS = {
   removePrice: 'Remove',
   /** The second is the title of a public demo, which needs no password. */
   signInTitle: /^(Sign in|Try the demo as)$/,
+  /** What a public demo has at `/` for whoever is not signed in. It shows no records. */
+  frontPageTitle: /^Clinic software your front\sdesk can use on day one$/,
+  /** The answer to what could keep the next visitor out. */
+  switchedOff: 'This is switched off in the public demo.',
+  sendBill: 'Send bill on WhatsApp',
+  welcome: 'Send welcome on WhatsApp',
+  askForReview: 'Ask for a Google review',
 };
 
-/** Names of the records that a journey makes start with this, and nobody else's do. */
+/** What the owner has written in the settings and patients read in their messages. */
+export type ClinicDetails = { name: string; welcome: string; reviewLink: string };
+
+export async function readDetails(boss: Desk): Promise<ClinicDetails> {
+  await boss.open('/settings/clinic', 'Clinic details');
+  const box = (label: string) => boss.page.getByLabel(label).inputValue();
+  return {
+    name: await box('Clinic name'),
+    welcome: await box('Welcome message'),
+    reviewLink: await box('Google review link'),
+  };
+}
+
+/** The name of whoever is signed in, as the menu shows it. */
+export async function nameOf(desk: Desk): Promise<string> {
+  await desk.page.goto('/');
+  const menu = await openMenu(desk.page);
+  const name = await menu.locator('p[title]').innerText();
+  await desk.page.goto('/');
+  return name;
+}
+
+/** Names of the records that these tests make start with this. */
 export const SMOKE = /\bSmoke\b/;
+
+/** Read from the banner. There nobody may change what others need to sign in. */
+export const isPublicDemo = (desk: Desk) =>
+  desk.page.getByText(/^Public demo\./).isVisible();
 
 const DAY_MS = 86_400_000;
 export const inDays = (days: number) => istDate(new Date(Date.now() + days * DAY_MS));
@@ -62,10 +97,8 @@ export const sum = (amounts: number[]) =>
 export type Person = { name: string; phone: string; years: string };
 export type Patient = Person & { id: string; uhid: string };
 
-/** With a phone number that no other record has, and that is never called. */
 export function newPerson(clinic: Clinic, firstName: string, years = '34'): Person {
-  const digits = Array.from({ length: 7 }, () => Math.floor(Math.random() * 10));
-  return { name: clinic.name(firstName), phone: `900${digits.join('')}`, years };
+  return { name: clinic.name(firstName), phone: clinic.phone(), years };
 }
 
 export async function fillPerson(form: Page | Locator, person: Person): Promise<void> {
@@ -73,6 +106,22 @@ export async function fillPerson(form: Page | Locator, person: Person): Promise<
   await form.getByRole('radio', { name: 'Female' }).check();
   await form.getByLabel('Age in years').fill(person.years);
   await form.getByLabel('Phone number').fill(person.phone);
+}
+
+/**
+ * From "Register patient" to what shows the new patient. Another made-up one may have the
+ * same phone number, and then it asks first.
+ */
+export async function pressRegister(
+  form: Page | Locator,
+  done: Locator,
+  clickCount = 1
+): Promise<void> {
+  await form.getByRole('button', { name: 'Register patient' }).click({ clickCount });
+  const asNew = form.getByRole('button', { name: 'No, register as new' });
+  await expect(asNew.or(done)).toBeVisible({ timeout: PATIENCE });
+  if (await asNew.isVisible()) await asNew.click();
+  await expect(done).toBeVisible({ timeout: PATIENCE });
 }
 
 /** Read from the patient's page, which is open. */
@@ -93,7 +142,7 @@ export function idIn(address: string): string {
 export async function register(desk: Desk, person: Person): Promise<Patient> {
   await desk.header('Register', 'Register patient');
   await fillPerson(desk.page, person);
-  await desk.button('Register patient').click();
+  await pressRegister(desk.page, desk.page.getByRole('heading', { name: person.name }));
   await desk.arrive(person.name);
   return patientOnScreen(desk, person);
 }
@@ -103,11 +152,9 @@ export async function registerInForm(desk: Desk, person: Person): Promise<void> 
   await desk.button('Register new patient').click();
   const dialog = desk.dialog('Register new patient');
   await fillPerson(dialog, person);
-  await dialog.getByRole('button', { name: 'Register patient' }).click();
+  const chosen = desk.page.getByRole('group', { name: 'Patient', exact: true });
+  await pressRegister(dialog, chosen.filter({ hasText: person.name }));
   await expect(dialog).toBeHidden();
-  await expect(desk.page.getByRole('group', { name: 'Patient' })).toContainText(
-    person.name
-  );
 }
 
 export async function pickPatient(desk: Desk, { name }: Person): Promise<void> {
@@ -140,41 +187,6 @@ export async function chooseDoctor(desk: Desk, name: string): Promise<void> {
   } else {
     await desk.page.getByRole('radio', { name }).check();
   }
-}
-
-/**
- * Whoever of the clinic's own doctors sits today and has a place left; the one that the
- * journey made is the last choice, and always possible.
- */
-export async function chooseDoctorOfToday(desk: Desk): Promise<string> {
-  const { page } = desk;
-  const list = page.getByRole('combobox', { name: 'Doctor' });
-  const cards = page.getByRole('radiogroup', { name: 'Doctor' }).locator('label');
-  const texts = (await list.isVisible())
-    ? await list.locator('option:not([disabled])').allTextContents()
-    : await cards.locator('> span').evaluateAll((all) =>
-        // The name, then the speciality with "not today" or "away" behind it.
-        all.map((card) => [...card.children].map((part) => part.textContent).join(', '))
-      );
-  const today = texts.filter((text) => !/(not today|away)$/.test(text));
-  const names = today.map((text) => text.split(',')[0]!);
-  for (const name of names.sort(
-    (a, b) => Number(SMOKE.test(a)) - Number(SMOKE.test(b))
-  )) {
-    await chooseDoctor(desk, name);
-    await expect(page.getByRole('radiogroup', { name: 'Sitting' })).toBeVisible();
-    if (await desk.main.getByText(/^Token \d+$/).isVisible()) return name;
-  }
-  throw new Error(`No doctor has a place left today: ${texts.join('; ')}`);
-}
-
-/** The price on the card of this kind of visit. */
-export async function feeOf(desk: Desk, kind: 'New visit' | 'Follow-up') {
-  const card = desk.page
-    .getByRole('radiogroup', { name: 'Visit type' })
-    .locator('label')
-    .filter({ hasText: kind });
-  return rupeesIn((await card.textContent())!);
 }
 
 /** "Visit booked" is on screen: the token and, once paid, the bill. */
@@ -427,8 +439,22 @@ export async function downloadCsv(
   return { name: file.suggestedFilename(), rows: lines.map(cells) };
 }
 
-/** "Print" opens the printer's window, and the paper has nothing of the screen on it. */
-export async function pressPrint(desk: Desk): Promise<void> {
+/** In millimetres. All but the papers of a stay leave the size to the printer. */
+const SHEETS = {
+  A4: { width: 210, height: 297 },
+  quarter: { width: 105, height: 148.5 },
+};
+const QUARTER_COLUMN_MM = 93;
+const PX_PER_MM = 96 / 25.4;
+
+/**
+ * "Print" opens the printer's window, and the paper has nothing of the screen on it. Its
+ * size is that of every sheet; only Chromium tells, so elsewhere the column is measured.
+ */
+export async function pressPrint(
+  desk: Desk,
+  size: keyof typeof SHEETS = 'A4'
+): Promise<void> {
   const { page } = desk;
   await page.evaluate(() => {
     window.print = () => document.body.setAttribute('data-printed', '');
@@ -439,7 +465,40 @@ export async function pressPrint(desk: Desk): Promise<void> {
   await expect(page.getByRole('banner')).toBeHidden();
   await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeHidden();
   await expect(page.getByRole('button')).toHaveCount(0);
+  if (size === 'quarter') {
+    const { width } = (await desk.main.getByRole('article').boundingBox())!;
+    expect(width / PX_PER_MM, 'width of the text').toBeLessThan(QUARTER_COLUMN_MM + 0.1);
+  }
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    const pdf = await page.pdf({ preferCSSPageSize: true, format: 'A4' });
+    for (const { width, height } of sheetsOf(pdf)) {
+      expect(width, 'width of a sheet').toBeCloseTo(SHEETS[size].width, 0);
+      expect(height, 'height of a sheet').toBeCloseTo(SHEETS[size].height, 0);
+    }
+  }
   await page.emulateMedia({ media: null });
+}
+
+/** What WhatsApp would open with. The address is read, and nothing leaves this computer. */
+export async function whatsAppMessage(
+  desk: Desk,
+  button: Locator
+): Promise<{ to: string; text: string }> {
+  const context = desk.page.context();
+  const whatsApp = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//;
+  await context.route(whatsApp, (route) => route.fulfill({ body: 'WhatsApp' }));
+  try {
+    const opened = desk.page.waitForEvent('popup');
+    await button.click();
+    const chat = await opened;
+    await chat.waitForURL(whatsApp, { timeout: PATIENCE });
+    const { origin, pathname, searchParams } = new URL(chat.url());
+    await chat.close();
+    expect(origin).toBe('https://wa.me');
+    return { to: pathname.slice(1), text: searchParams.get('text')! };
+  } finally {
+    await context.unroute(whatsApp);
+  }
 }
 
 /** From a bill, a booked visit or a pane to its paper. */
@@ -506,7 +565,14 @@ export const serviceLine = (boss: Desk, name: string) =>
 
 // ---------------------------------------------------------------- stock
 
-export type Batch = { no: string; expiry: string; packs: number; mrp: number };
+export type Batch = {
+  no: string;
+  /** `MM/YYYY`, as is the expiry. */
+  mfg: string;
+  expiry: string;
+  packs: number;
+  mrp: number;
+};
 
 /** `MM/YYYY`, this many months from now. */
 export function monthsAhead(months: number): string {
@@ -515,20 +581,37 @@ export function monthsAhead(months: number): string {
   return `${String(then.getUTCMonth() + 1).padStart(2, '0')}/${then.getUTCFullYear()}`;
 }
 
-/** Saves a new medicine and ends on the delivery that is asked for next. */
-export async function addMedicine(
+/** In packs of ten. */
+export async function fillBatch(form: Locator, batch: Batch): Promise<void> {
+  await form.getByLabel('Batch number').fill(batch.no);
+  await form.getByLabel('Mfg. date').fill(batch.mfg);
+  await form.getByLabel('Expiry').fill(batch.expiry);
+  await form.getByLabel('Packs received').fill(String(batch.packs));
+  await form.getByLabel('Pack size').fill('10');
+  await form.getByLabel('Pack MRP').fill(String(batch.mrp));
+}
+
+/** Fills in a new medicine with its first stock, and leaves the window open. */
+export async function fillMedicine(
   desk: Desk,
   name: string,
-  lowStockAt: number
-): Promise<void> {
+  { lowStockAt, batch }: { lowStockAt: number; batch: Batch }
+): Promise<Locator> {
   await desk.open('/pharmacy/medicines', 'Medicines');
   await desk.button('Add medicine').click();
   const dialog = desk.dialog('Add medicine');
   await dialog.getByLabel('Name and strength').fill(name);
   await dialog.getByLabel('Manufacturer').fill('Smoke Pharma');
   await dialog.getByLabel('Running low at').fill(String(lowStockAt));
+  await fillBatch(dialog, batch);
+  return dialog;
+}
+
+/** Ends on the page of the medicine. */
+export async function saveMedicine(desk: Desk, name: string): Promise<void> {
+  const dialog = desk.dialog('Add medicine');
   await dialog.getByRole('button', { name: 'Add medicine' }).dblclick();
-  await desk.arrive(WORDS.stockInTitle);
+  await desk.arrive(name);
 }
 
 /** On the delivery screen, with one row of this medicine there already. */
@@ -540,12 +623,7 @@ export async function receiveStock(desk: Desk, name: string, batches: Batch[]) {
       await next.fill(name);
       await desk.page.getByRole('option', { name }).click();
     }
-    const row = rows.nth(i);
-    await row.getByLabel('Batch number').fill(batch.no);
-    await row.getByLabel('Expiry').fill(batch.expiry);
-    await row.getByLabel('Packs received').fill(String(batch.packs));
-    await row.getByLabel('Pack size').fill('10');
-    await row.getByLabel('Pack MRP').fill(String(batch.mrp));
+    await fillBatch(rows.nth(i), batch);
   }
   await desk.button('Add stock').dblclick();
   await expect(desk.page.getByRole('heading', { name: 'Stock added' })).toBeVisible();
@@ -553,20 +631,31 @@ export async function receiveStock(desk: Desk, name: string, batches: Batch[]) {
   await expect(desk.page.getByRole('heading', { name: 'Stock added' })).toBeVisible();
 }
 
-export async function openMedicine(desk: Desk, name: string): Promise<void> {
+/** Its rows on the medicine list: one for each batch in stock, or one without any. */
+export async function findMedicine(desk: Desk, name: string): Promise<Locator> {
   await desk.open('/pharmacy/medicines', 'Medicines');
   await desk.page.getByLabel('Find a medicine').fill(name);
-  await expect(desk.row(name)).toHaveCount(1);
-  await desk.follow(desk.row(name).getByRole('link', { name }), name);
+  return desk.row(name);
 }
 
-/** On its page, and in the list of all medicines. */
-export async function expectStock(desk: Desk, name: string, tablets: number) {
+export async function openMedicine(desk: Desk, name: string): Promise<void> {
+  const rows = await findMedicine(desk, name);
+  await desk.follow(rows.first().getByRole('link', { name }), name);
+}
+
+/** On its page, and in the list of all medicines: the total stands in the first row. */
+export async function expectStock(
+  desk: Desk,
+  name: string,
+  { tablets, batches }: { tablets: number; batches: number }
+): Promise<void> {
   await openMedicine(desk, name);
   await expect(desk.main.getByText(`${tablets} tablets in stock`)).toBeVisible();
-  await desk.open('/pharmacy/medicines', 'Medicines');
-  await desk.page.getByLabel('Find a medicine').fill(name);
-  await expect(desk.row(name)).toContainText(`${tablets} tablets`);
+  const rows = await findMedicine(desk, name);
+  await expect(rows).toHaveCount(batches);
+  await expect(rows.first()).toContainText(
+    batches === 1 ? `${tablets} tablets` : `${tablets} tablets in ${batches} batches`
+  );
 }
 
 /** In the form of a sale; the quantity is in tablets. */
@@ -582,13 +671,23 @@ export async function admit(desk: Desk, patient: Person, doctor: string) {
   await desk.open('/ipd/new', 'Admit patient');
   await pickPatient(desk, patient);
   const doctors = desk.page.getByLabel('Doctor', { exact: true });
-  const option = doctors.locator('option').filter({ hasText: doctor });
-  await doctors.selectOption(await option.getAttribute('value'));
+  // The name, then the speciality: another name may start with this one.
+  const texts = await doctors.locator('option').allTextContents();
+  const label = texts.find((text) => text === doctor || text.startsWith(`${doctor},`));
+  if (!label) throw new Error('The doctor is not on the list of the form');
+  await doctors.selectOption({ label });
   await desk.page.getByLabel('Room or bed').fill('Smoke room 1');
   await desk.button('Admit patient').dblclick();
   await desk.arrive(patient.name);
   await expect(desk.main.getByText('Admitted now', { exact: true })).toBeVisible();
 }
+
+/** One of the facts at the top of a stay, such as "Admission no.". */
+export const factOf = (desk: Desk, label: string) =>
+  desk.main
+    .locator('dl > div')
+    .filter({ has: desk.page.getByText(label, { exact: true }) })
+    .locator('dd');
 
 export async function chargeOther(
   desk: Desk,
@@ -604,33 +703,45 @@ export async function chargeOther(
   await desk.isQuiet();
 }
 
-// ---------------------------------------------------------------- putting things back
-
-const FOOTER = 'Line at the end of every receipt';
-export const footerBox = (boss: Desk) => boss.page.getByLabel(FOOTER);
-
-export async function saveClinic(boss: Desk): Promise<void> {
-  await boss.button('Save clinic details').click();
-  await expect(boss.page.getByText('Saved.')).toBeVisible();
+/**
+ * Looks through the newest pages, because others write in the same book. With `who`, only
+ * what that one did counts.
+ */
+export async function expectInAudit(
+  boss: Desk,
+  sentences: string[],
+  who = ''
+): Promise<void> {
+  let missing = sentences;
+  for (let i = 1; missing.length > 0 && i <= 10; i++) {
+    const texts = await boss.main.getByRole('row').allInnerTexts();
+    const entries = texts.filter((text) => text.includes(who));
+    missing = missing.filter(
+      (sentence) => !entries.some((entry) => entry.includes(sentence))
+    );
+    const older = boss.page
+      .getByRole('navigation', { name: 'Pages' })
+      .getByRole('link', { name: /older/i });
+    if (missing.length === 0 || (await older.count()) === 0) break;
+    const address = boss.page.url();
+    await boss.isQuiet();
+    await older.click();
+    await expect(boss.page).not.toHaveURL(address);
+    await boss.inspect();
+  }
+  expect(missing, 'sentences that are not in the audit log').toEqual([]);
 }
 
-/** Without what a journey put behind it. */
-export const withoutSmoke = (text: string) => text.replace(/\s*\bSmoke [a-z]+$/, '');
+// ---------------------------------------------------------------- putting things back
 
 /**
- * Leaves the clinic as it was: takes off every list what a journey added, also one that
- * was stopped halfway on another day, and undoes its change to the clinic's details.
- * Bills, visits and patients stay, as they do in life.
+ * Takes off every list what this journey added, also when it failed halfway. Bills, visits
+ * and patients stay, as they do in life. What another journey left is not touched: the
+ * logins that these tests use may be made-up ones too.
  */
 export async function putAway(clinic: Clinic): Promise<void> {
+  const { tag } = clinic;
   const boss = await clinic.desk('owner');
-  await boss.open('/settings/clinic', 'Clinic details');
-  const footer = await footerBox(boss).inputValue();
-  if (footer !== withoutSmoke(footer)) {
-    await footerBox(boss).fill(withoutSmoke(footer));
-    await saveClinic(boss);
-  }
-
   const desk = await clinic.desk('front_desk');
   await forEachLeft(
     desk,
@@ -638,7 +749,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
     () =>
       desk.page
         .getByRole('table', { name: WORDS.ipdTable })
-        .getByRole('link', { name: SMOKE }),
+        .getByRole('link', { name: tag }),
     async (stay) => {
       await desk.follow(stay, SMOKE);
       // Without a charge there is no final bill, and without that no discharge.
@@ -656,7 +767,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
   await forEachLeft(
     lab,
     () => lab.open('/lab', 'Lab'),
-    () => lab.row(SMOKE),
+    () => lab.row(tag),
     async (job) => {
       const next = job.getByRole('button');
       if ((await next.innerText()) === 'Mark sample taken') {
@@ -671,8 +782,10 @@ export async function putAway(clinic: Clinic): Promise<void> {
   const pharmacy = await clinic.desk('pharmacy');
   await forEachLeft(
     pharmacy,
-    () => pharmacy.open('/pharmacy/medicines', 'Medicines'),
-    () => pharmacy.row(SMOKE).filter({ hasNotText: 'No longer sold' }).getByRole('link'),
+    async () => {
+      await findMedicine(pharmacy, tag);
+    },
+    () => pharmacy.row(tag).filter({ hasNotText: 'No longer sold' }).getByRole('link'),
     async (medicine) => {
       await pharmacy.follow(medicine, SMOKE);
       await takeOffSale(pharmacy);
@@ -682,7 +795,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
   await forEachLeft(
     boss,
     () => boss.open('/settings/doctors', 'Doctors'),
-    () => boss.row(SMOKE).filter({ hasNotText: WORDS.doctorRemoved }).getByRole('link'),
+    () => boss.row(tag).filter({ hasNotText: WORDS.doctorRemoved }).getByRole('link'),
     async (doctor) => {
       await boss.follow(doctor, SMOKE);
       await takeDoctorOff(boss);
@@ -692,7 +805,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
     await forEachLeft(
       boss,
       () => boss.open(`/settings/services?dept=${department}`, 'Price lists'),
-      () => boss.button(/^Change .*\bSmoke\b/),
+      () => serviceLine(boss, tag).getByRole('button', { name: /^Change/ }),
       async (change) => {
         await change.click();
         await boss.button(WORDS.removePrice).click();
@@ -703,7 +816,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
   await forEachLeft(
     boss,
     () => boss.open('/settings/staff', 'Staff logins'),
-    () => boss.row(SMOKE).filter({ hasNotText: 'No access' }).getByRole('button'),
+    () => boss.row(tag).filter({ hasNotText: 'No access' }).getByRole('button'),
     async (member) => {
       await member.click();
       await removeAccess(boss);
@@ -711,7 +824,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
   );
 }
 
-/** Opens the list again after each one, until none is left. */
+/** Opens the list again after each one, until none is left. One may have several rows. */
 async function forEachLeft(
   desk: Desk,
   openList: () => Promise<void>,
@@ -719,11 +832,11 @@ async function forEachLeft(
   putAwayOne: (first: Locator) => Promise<void>
 ) {
   await openList();
-  for (let count = await left().count(); count > 0; count--) {
+  for (let count = await left().count(); count > 0; count = await left().count()) {
     await putAwayOne(left().first());
     await desk.isQuiet();
     await openList();
-    await expect(left()).toHaveCount(count - 1);
+    await expect.poll(() => left().count()).toBeLessThan(count);
   }
 }
 

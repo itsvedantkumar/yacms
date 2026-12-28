@@ -7,7 +7,6 @@ import { expect, openMenu, startAgain, temporaryPassword } from './fixtures';
 import { type Clinic, type Desk, PATIENCE, test, typeSecret } from './live-product-kit';
 import {
   addDoctor,
-  addMedicine,
   addService,
   addToSale,
   admit,
@@ -18,21 +17,25 @@ import {
   bookedVisit,
   chargeOther,
   chooseDoctor,
-  chooseDoctorOfToday,
+  type ClinicDetails,
   countCash,
   dayEnd,
   type Doctor,
   downloadCsv,
+  expectInAudit,
   expectMoney,
   expectStock,
-  feeOf,
+  factOf,
+  fillMedicine,
   fillPerson,
-  footerBox,
+  findMedicine,
   idIn,
   inDays,
   inr,
+  isPublicDemo,
   listOf,
   monthsAhead,
+  nameOf,
   newBill,
   newPerson,
   openBill,
@@ -47,15 +50,17 @@ import {
   pickPatient,
   placesTaken,
   pressPrint,
+  pressRegister,
   putAway,
   readDayEnd,
+  readDetails,
   receiptNo,
   receiveStock,
   register,
   registerInForm,
   removeAccess,
   rupeesIn,
-  saveClinic,
+  saveMedicine,
   search,
   serviceLine,
   SMOKE,
@@ -63,14 +68,16 @@ import {
   takeDoctorOff,
   takeMoney,
   takeOffSale,
-  withoutSmoke,
+  whatsAppMessage,
   WORDS,
 } from './live-product-steps';
 
 /*
- * Everything each person in the clinic does in a day, from start to finish, on a
- * deployed demo, never on a clinic with real patients. It has records and users of its
- * own, so every number is compared with what it was a moment before.
+ * Everything each person in the clinic does in a day, from start to finish, on a deployed
+ * demo or a copy of a clinic (then with `LIVE_PRIVATE=1`, which keeps no picture of its
+ * patients), never on a clinic in use: it takes bill and receipt numbers. It has records of
+ * its own and changes no others, so every number is compared with what it was a moment
+ * before.
  *
  * One journey is one role and one test; a job is a step. All jobs are done even when an
  * earlier one fails, and the end of the journey lists the failed ones. Whatever the
@@ -80,7 +87,10 @@ import {
 // Recorded by the kit instead: only after the sign-in, and only what went wrong.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 test.setTimeout(30 * 60_000);
-test.afterEach(({ clinic }) => putAway(clinic));
+test.afterEach(async ({ clinic }) => {
+  const boss = await clinic.desk('owner');
+  await clinic.job('take it all off the lists again', boss, () => putAway(clinic));
+});
 
 test('front desk', async ({ clinic }) => {
   const desk = await clinic.desk('front_desk');
@@ -97,15 +107,18 @@ test('front desk', async ({ clinic }) => {
   const round = { name: clinic.name('round'), price: 700 };
   const bloodTest = { name: clinic.name('blood test'), price: 300 };
   const medicine = clinic.name('tablet');
+  let details: ClinicDetails;
   await clinic.job('the owner and the pharmacy prepare', boss, async () => {
+    details = await readDetails(boss);
     await addDoctor(boss, doctor);
     await addService(boss, 'opd', dressing);
     await addService(boss, 'ipd', room);
     await addService(boss, 'ipd', round, { isDoctorFee: true });
     await addService(boss, 'lab', bloodTest);
-    await addMedicine(pharmacy, medicine, 5);
-    const batch = { no: 'SMOKE1', expiry: monthsAhead(18), packs: 3, mrp: 100 };
-    await receiveStock(pharmacy, medicine, [batch]);
+    const dates = { mfg: monthsAhead(-3), expiry: monthsAhead(18) };
+    const batch = { no: 'SMOKE1', ...dates, packs: 3, mrp: 100 };
+    await fillMedicine(pharmacy, medicine, { lowStockAt: 5, batch });
+    await saveMedicine(pharmacy, medicine);
   });
 
   let asha: Patient;
@@ -117,13 +130,36 @@ test('front desk', async ({ clinic }) => {
     await page.reload();
     await desk.arrive('Register patient');
     await fillPerson(page, person);
-    await desk.button('Register patient').dblclick();
+    await pressRegister(page, page.getByRole('heading', { name: person.name }), 2);
     await desk.arrive(person.name);
     asha = await patientOnScreen(desk, person);
     await expect(desk.main.getByText(`${asha.uhid}, 34 y, Female`)).toBeVisible();
     await expect(desk.main.getByText('Nothing here yet')).toBeVisible();
     await search(desk, asha.phone);
     await expect(desk.row(asha.name)).toHaveCount(1);
+  });
+
+  await clinic.job('welcome a new patient on WhatsApp', desk, async () => {
+    await desk.open(`/patients/${asha.id}`, asha.name);
+    const { to, text } = await whatsAppMessage(desk, desk.button(WORDS.welcome));
+    expect(to).toBe(`91${asha.phone}`);
+    // The owner may have written another text, which says less.
+    for (const [word, value] of [
+      ['{clinic}', details.name],
+      ['{name}', asha.name],
+      ['{patient_id}', asha.uhid],
+    ] as const) {
+      if (details.welcome.includes(word)) expect(text).toContain(value);
+    }
+    expect(text, 'words that are not filled in').not.toMatch(/\{\w+\}/);
+    await page.reload();
+    await desk.arrive(asha.name);
+    await expect(desk.main.getByRole('link', { name: 'New visit' })).toBeVisible();
+    await expect(desk.button(WORDS.welcome)).toHaveCount(0);
+    // Without a phone number there is nobody to send it to.
+    await register(desk, { ...newPerson(clinic, 'Mute'), phone: '' });
+    await expect(desk.main.getByText('Not given')).toBeVisible();
+    await expect(desk.button(WORDS.welcome)).toHaveCount(0);
   });
 
   await clinic.job('find a patient by name, phone and ID', desk, async () => {
@@ -144,7 +180,7 @@ test('front desk', async ({ clinic }) => {
     await expect(page.getByText('Already registered? Pick one')).toBeVisible();
     await desk.follow(page.getByRole('button', { name: asha.name }), asha.name);
     await search(desk, asha.phone);
-    await expect(desk.row(asha.phone)).toHaveCount(1);
+    await expect(desk.row(clinic.tag)).toHaveCount(1);
   });
 
   await clinic.job('edit a patient', desk, async () => {
@@ -166,18 +202,15 @@ test('front desk', async ({ clinic }) => {
   });
 
   let ashaBill: Bill;
-  let ashaDoctor: string;
-  let ashaFee: number;
   await clinic.job('a new visit paid in cash, once for two clicks', desk, async () => {
     await desk.header('New visit', 'New visit');
     await pickPatient(desk, asha);
-    ashaDoctor = await chooseDoctorOfToday(desk);
-    await expect(page.getByRole('radio', { name: /^New visit/ })).toBeChecked();
-    ashaFee = await feeOf(desk, 'New visit');
+    await chooseDoctor(desk, doctor.name);
+    await expect(page.getByRole('radio', { name: 'New visit ₹500' })).toBeChecked();
     const visitsBefore = await homeNumber(till, 'OPD visits today');
     const collectedBefore = await homeNumber(till, 'You collected today');
-    await expectMoney(clinic, till, { Cash: ashaFee }, async () => {
-      await page.getByLabel('Cash given by patient').fill(String(ashaFee + 120));
+    await expectMoney(clinic, till, { Cash: doctor.fee }, async () => {
+      await page.getByLabel('Cash given by patient').fill(String(doctor.fee + 120));
       await expect(desk.main.getByText(`Give back ₹120`)).toBeVisible();
       await desk.button('Book and collect fee').dblclick();
       const { token } = await bookedVisit(desk);
@@ -189,17 +222,17 @@ test('front desk', async ({ clinic }) => {
       await expect(paper).toContainText(asha.name);
       await expect(paper).toContainText(asha.uhid);
       await expect(paper).toContainText(token);
-      await expect(paper).toContainText(`Consultation, ${ashaDoctor}`);
+      await expect(paper).toContainText(`Consultation, ${doctor.name}`);
       await expect(paper).toContainText('Paid by Cash');
       await expect(paper).toContainText('Rupees Only');
       await pressPrint(desk);
     });
-    await openDoctorDay(desk, ashaDoctor);
+    await openDoctorDay(desk, doctor.name);
     await expect(desk.row(asha.name)).toHaveCount(1);
     await expect(desk.row(asha.name)).toContainText('Paid');
     expect(await homeNumber(till, 'OPD visits today')).toBeGreaterThan(visitsBefore);
     const collected = await homeNumber(till, 'You collected today');
-    expect(collected).toBeGreaterThanOrEqual(collectedBefore + ashaFee);
+    expect(collected).toBeGreaterThanOrEqual(collectedBefore + doctor.fee);
   });
 
   const bina = newPerson(clinic, 'Bina');
@@ -248,21 +281,11 @@ test('front desk', async ({ clinic }) => {
 
   await clinic.job('send a receipt on WhatsApp', desk, async () => {
     await openBill(desk, binaBill);
-    // The address is looked at and nothing is sent to anybody.
-    await page
-      .context()
-      .route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }));
-    const opened = page.waitForEvent('popup');
-    await desk.button('Send on WhatsApp').click();
-    const chat = await opened;
-    await chat.waitForURL(/wa\.me/);
-    const address = new URL(chat.url());
-    expect(address.pathname).toBe(`/91${bina.phone}`);
-    const text = address.searchParams.get('text')!;
+    const { to, text } = await whatsAppMessage(desk, desk.button(WORDS.sendBill));
+    expect(to).toBe(`91${bina.phone}`);
     expect(text).toContain(binaBill.no);
     expect(text).toContain('₹500');
     expect(text).toContain(`${new URL(page.url()).origin}/r/`);
-    await chat.close();
   });
 
   const chitra = newPerson(clinic, 'Chitra');
@@ -376,6 +399,23 @@ test('front desk', async ({ clinic }) => {
     });
     await backToList(desk);
     await expect(desk.row(dev.name)).toContainText('Paid');
+  });
+
+  await clinic.job('ask a patient of today for a Google review', desk, async () => {
+    await openDoctorDay(desk, doctor.name);
+    const pane = await openVisit(desk, dev);
+    const ask = pane.getByRole('button', { name: WORDS.askForReview });
+    // Only where the owner has saved the link.
+    await expect(ask).toHaveCount(details.reviewLink ? 1 : 0);
+    if (!details.reviewLink) return;
+    const { to, text } = await whatsAppMessage(desk, ask);
+    expect(to).toBe(`91${dev.phone}`);
+    expect(text).toContain(details.reviewLink);
+    expect(text, 'words that are not filled in').not.toMatch(/\{\w+\}/);
+    await expect(pane.getByText(/^Review asked \d+:\d\d [ap]m/)).toBeVisible();
+    await page.reload();
+    await expect(pane.getByText(/^Review asked \d+:\d\d [ap]m$/)).toBeVisible();
+    await expect(ask).toHaveCount(0);
   });
 
   await clinic.job('print the list of a sitting', desk, async () => {
@@ -546,9 +586,11 @@ test('front desk', async ({ clinic }) => {
   });
 
   let stay: string;
+  let ipNo: string;
   await clinic.job('admit a patient, once for two clicks', desk, async () => {
     await admit(desk, asha, doctor.name);
     stay = new URL(page.url()).pathname;
+    ipNo = await factOf(desk, 'Admission no.').innerText();
     await desk.menu('IPD', WORDS.ipdTitle);
     const admitted = page.getByRole('table', { name: WORDS.ipdTable });
     await expect(admitted.getByRole('row').filter({ hasText: asha.name })).toHaveCount(1);
@@ -619,9 +661,10 @@ test('front desk', async ({ clinic }) => {
     const deposits = page.getByRole('table', { name: 'Deposits and payments' });
     await desk.follow(deposits.getByRole('link').first(), 'Print receipt');
     const paper = desk.main.getByRole('article');
+    await expect(paper.getByRole('heading')).toHaveText('Deposit receipt');
     await expect(paper).toContainText('One Thousand Rupees Only');
     await expect(paper).toContainText(asha.name);
-    await pressPrint(desk);
+    await pressPrint(desk, 'quarter');
   });
 
   await clinic.job('edit a stay', desk, async () => {
@@ -697,9 +740,10 @@ test('front desk', async ({ clinic }) => {
     await expect(paper).toContainText('Total so far₹4,100');
     await expect(paper).toContainText(room.name);
     await expect(paper).not.toContainText('Smoke ambulance');
-    await pressPrint(desk);
+    await pressPrint(desk, 'quarter');
   });
 
+  let finalBill: Bill;
   await clinic.job('discharge a patient with the final bill', desk, async () => {
     await desk.open(stay, asha.name);
     await desk.follow(
@@ -718,7 +762,7 @@ test('front desk', async ({ clinic }) => {
     await page.getByRole('radio', { name: 'UPI' }).check();
     await expectMoney(clinic, till, { UPI: 3000 }, async () => {
       await desk.button('Discharge and make final bill').dblclick();
-      await newBill(desk, 'IPD');
+      finalBill = await newBill(desk, 'IPD');
     });
     await expect(amountOf(desk, 'Paid')).toHaveText('₹4,000');
     await expect(amountOf(desk, 'Balance due')).toHaveText('₹0');
@@ -727,7 +771,7 @@ test('front desk', async ({ clinic }) => {
     for (const text of [room.name, round.name, sale.no, tests.no]) {
       await expect(paper).toContainText(text);
     }
-    await pressPrint(desk);
+    await pressPrint(desk, 'quarter');
     await desk.menu('IPD', WORDS.ipdTitle);
     const admitted = page.getByRole('table', { name: WORDS.ipdTable });
     const left = page.getByRole('table', { name: 'Recently discharged' });
@@ -740,12 +784,12 @@ test('front desk', async ({ clinic }) => {
     await desk.follow(page.getByRole('link', { name: 'Statement' }), 'Patient statement');
     const paper = desk.main.getByRole('article');
     // Each department has its own part; the discount is that of the stay.
-    await expect(paper).toContainText(`OPD${inr(ashaFee)}`);
+    await expect(paper).toContainText(`OPD${inr(doctor.fee)}`);
     await expect(paper).toContainText('IPD₹3,600');
     await expect(paper).toContainText('Pharmacy₹100');
     await expect(paper).toContainText('Lab₹300');
-    await expect(paper).toContainText(`All bills${inr(ashaFee + 4000)}`);
-    await expect(paper).toContainText(`Paid${inr(-(ashaFee + 4000))}`);
+    await expect(paper).toContainText(`All bills${inr(doctor.fee + 4000)}`);
+    await expect(paper).toContainText(`Paid${inr(-(doctor.fee + 4000))}`);
     await expect(paper).toContainText('Total due₹0');
     await pressPrint(desk);
   });
@@ -758,8 +802,8 @@ test('front desk', async ({ clinic }) => {
     );
     expect(await billedToday(till)).toEqual({
       ...billsMade,
-      OPD: sum([billsMade.OPD!, -ashaFee]),
-      Total: sum([billsMade.Total!, -ashaFee]),
+      OPD: sum([billsMade.OPD!, -doctor.fee]),
+      Total: sum([billsMade.Total!, -doctor.fee]),
     });
     const cancelled = till.page.getByRole('table', {
       name: 'Bills cancelled on this day',
@@ -768,7 +812,7 @@ test('front desk', async ({ clinic }) => {
       1
     );
     // Only now can the desk take the visit off the list.
-    await openDoctorDay(desk, ashaDoctor);
+    await openDoctorDay(desk, doctor.name);
     await cancelVisit(desk, asha, 'Smoke: booked by mistake');
     await desk.open(`/statement/${asha.id}`, 'Patient statement');
     const paper = desk.main.getByRole('article');
@@ -778,6 +822,23 @@ test('front desk', async ({ clinic }) => {
     await expect(desk.main.getByText(/^Cancelled on/)).toContainText('by mistake');
     const print = await openPaper(desk);
     await expect(print).toContainText('This bill was cancelled on');
+  });
+
+  await clinic.job('the audit log says who made and took what', boss, async () => {
+    await boss.open('/reports/audit', 'Audit log');
+    const sentences = [
+      `Opened the welcome message for patient ${asha.uhid} in WhatsApp`,
+      `Made bill ${eshaBill.no} of ₹360, ₹100 paid`,
+      'Took ₹200 (Card), receipt RCP/',
+      `Admitted a patient, admission ${ipNo}`,
+      `Added the charge ${room.name} to admission ${ipNo}`,
+      'Took a deposit of ₹1,000 (Cash), receipt RCP/',
+      `Made bill ${finalBill.no} of ₹4,000`,
+      `Discharged the patient of admission ${ipNo}`,
+    ];
+    await expectInAudit(boss, sentences, await nameOf(desk));
+    await boss.open('/reports/audit', 'Audit log');
+    await expectInAudit(boss, [`Made bill ${sale.no} of ₹100`], await nameOf(pharmacy));
   });
 
   await clinic.job('count the cash of the day', desk, async () => {
@@ -810,14 +871,38 @@ test('pharmacy', async ({ clinic }) => {
   const { page } = desk;
   const medicine = clinic.name('tablet');
   const patient = newPerson(clinic, 'Pooja');
+  // The older batch has a price with paise, the newer one costs more.
+  const older = {
+    no: 'SMOKE1',
+    mfg: monthsAhead(-20),
+    expiry: monthsAhead(1),
+    mrp: 99.5,
+  };
+  const newer = {
+    no: 'SMOKE2',
+    mfg: monthsAhead(-3),
+    expiry: monthsAhead(18),
+    mrp: 120,
+  };
 
-  await clinic.job('add a medicine, once for two clicks', desk, async () => {
-    await addMedicine(desk, medicine, 20);
-    await expect(page.getByRole('group', { name: medicine })).toHaveCount(1);
-    await desk.open('/pharmacy/medicines', 'Medicines');
-    await page.getByLabel('Find a medicine').fill(medicine);
-    await expect(desk.row(medicine)).toHaveCount(1);
-    await expect(desk.row(medicine)).toContainText('Out of stock');
+  await clinic.job('add a medicine with its first stock, once', desk, async () => {
+    const batch = { ...older, mfg: monthsAhead(1), packs: 1 };
+    const dialog = await fillMedicine(desk, medicine, { lowStockAt: 20, batch });
+    await dialog.getByRole('button', { name: 'Add medicine' }).click();
+    const mfgDate = dialog.getByLabel('Mfg. date');
+    await expect(mfgDate).toHaveAccessibleDescription(
+      'The manufacturing date is in the future.'
+    );
+    await mfgDate.fill(older.mfg);
+    await saveMedicine(desk, medicine);
+    const row = await findMedicine(desk, medicine);
+    await expect(row).toHaveCount(1);
+    for (const text of [
+      ...[older.no, older.mfg, older.expiry, '₹99.50 for 10'],
+      ...['10 tablets', 'Running low'],
+    ]) {
+      await expect(row).toContainText(text);
+    }
     await desk.menu('Pharmacy', WORDS.pharmacyTitle);
     const low = page.getByRole('table', { name: 'Medicines running low' });
     await expect(low.getByRole('row').filter({ hasText: medicine })).toHaveCount(1);
@@ -833,15 +918,31 @@ test('pharmacy', async ({ clinic }) => {
     await row.getByLabel('Expiry').fill('13/2031');
     await desk.button('Add stock').click();
     await expect(row.getByLabel('Expiry')).toHaveAttribute('aria-invalid', 'true');
+    await expect(row.getByLabel('Mfg. date')).toHaveAttribute('aria-invalid', 'true');
     await page.getByLabel('Supplier').fill(clinic.name('Supplier'));
-    // The older batch has a price with paise, the newer one costs more.
+    // More of the batch that is there, and a new one.
     await receiveStock(desk, medicine, [
-      { no: 'SMOKE1', expiry: monthsAhead(1), packs: 3, mrp: 99.5 },
-      { no: 'SMOKE2', expiry: monthsAhead(18), packs: 10, mrp: 120 },
+      { ...older, packs: 2 },
+      { ...newer, packs: 10 },
     ]);
     const added = page.getByRole('table', { name: 'Added to stock' });
     await expect(added.getByRole('row').filter({ hasText: medicine })).toHaveCount(2);
-    await expectStock(desk, medicine, 130);
+    await expectStock(desk, medicine, { tablets: 130, batches: 2 });
+    const rows = desk.row(medicine);
+    await expect(rows.nth(0)).toContainText(older.no);
+    for (const text of [newer.no, newer.mfg, newer.expiry, '₹120 for 10']) {
+      await expect(rows.nth(1)).toContainText(text);
+    }
+  });
+
+  await clinic.job('correct the manufacturing date of a batch', desk, async () => {
+    await openMedicine(desk, medicine);
+    await desk.button(`${newer.mfg}, manufacturing date of batch ${newer.no}`).click();
+    const dialog = desk.dialog(`Manufacturing date of batch ${newer.no}`);
+    await dialog.getByLabel('Mfg. date').fill(monthsAhead(-4));
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(desk.row(newer.no)).toContainText(monthsAhead(-4));
   });
 
   await clinic.job('see what expires soon and what runs low', desk, async () => {
@@ -888,7 +989,7 @@ test('pharmacy', async ({ clinic }) => {
     const paper = await openPaper(desk);
     await expect(paper).toContainText('One Hundred Ninety Nine Rupees Only');
     await pressPrint(desk);
-    await expectStock(desk, medicine, 110);
+    await expectStock(desk, medicine, { tablets: 110, batches: 2 });
     await desk.open('/pharmacy/bills', 'Pharmacy bills');
     await expect(desk.row(patient.name)).toHaveCount(1);
     await expect(desk.row(stripSale.no)).toContainText('₹199');
@@ -912,7 +1013,7 @@ test('pharmacy', async ({ clinic }) => {
     await expect(desk.row('SMOKE2')).toContainText('₹36');
     await expect(desk.main).toContainText('₹0.50');
     await expect(amountOf(desk, 'Balance due')).toHaveText('₹0');
-    await expectStock(desk, medicine, 97);
+    await expectStock(desk, medicine, { tablets: 97, batches: 1 });
   });
 
   await clinic.job('edit a medicine', desk, async () => {
@@ -946,7 +1047,7 @@ test('pharmacy', async ({ clinic }) => {
       h1Sale = await newBill(desk, 'PH');
     });
     await expect(desk.main).toContainText('Dr Smoke Outside');
-    await expectStock(desk, medicine, 92);
+    await expectStock(desk, medicine, { tablets: 92, batches: 1 });
   });
 
   await clinic.job('print the Schedule H1 register', desk, async () => {
@@ -996,7 +1097,7 @@ test('pharmacy', async ({ clinic }) => {
     await expect(desk.button('Take payment')).toHaveCount(0);
     await counter.open(stay, admitted.name);
     await expect(amountOf(counter, 'Total so far')).toHaveText('₹120');
-    await expectStock(desk, medicine, 82);
+    await expectStock(desk, medicine, { tablets: 82, batches: 1 });
   });
 
   await clinic.job('correct the stock', desk, async () => {
@@ -1019,7 +1120,7 @@ test('pharmacy', async ({ clinic }) => {
     await dialog.getByLabel('Reason').fill('Smoke: found one');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toBeHidden();
-    await expectStock(desk, medicine, 79);
+    await expectStock(desk, medicine, { tablets: 79, batches: 1 });
   });
 
   await clinic.job('a cancelled sale brings its tablets back', desk, async () => {
@@ -1030,7 +1131,7 @@ test('pharmacy', async ({ clinic }) => {
       Pharmacy: sum([billsMade.Pharmacy!, -199]),
       Total: sum([billsMade.Total!, -199]),
     });
-    await expectStock(desk, medicine, 99);
+    await expectStock(desk, medicine, { tablets: 99, batches: 2 });
     await openMedicine(desk, medicine);
     await expect(desk.row('SMOKE1')).toContainText('20 tablets');
     await desk.open('/pharmacy/bills', 'Pharmacy bills');
@@ -1229,8 +1330,7 @@ test('owner', async ({ clinic }) => {
   const { page } = boss;
   const doctor = { name: clinic.name('Dr'), fee: 500, followUpFee: 200, share: '62.5' };
   const dressing = { name: clinic.name('dressing'), price: 120 };
-  // There nobody may change what could keep the next visitor out.
-  const isPublicDemo = await page.getByText(/^Public demo\./).isVisible();
+  const isDemo = await isPublicDemo(boss);
 
   await clinic.job('the numbers on Home are those of the lists', boss, async () => {
     // Read one after the other, so somebody's payment in between means again.
@@ -1449,41 +1549,24 @@ test('owner', async ({ clinic }) => {
     }
   });
 
-  const footer = `Smoke ${clinic.tag}`;
-  await clinic.job('change the details of the clinic, and back', boss, async () => {
-    await boss.menu('Settings', 'Clinic details');
-    if (isPublicDemo) {
-      await footerBox(boss).fill(footer);
-      await boss.button('Save clinic details').click();
-      await expect(page.getByText(SWITCHED_OFF)).toBeVisible();
-      await boss.open('/settings/clinic', 'Clinic details');
-      await expect(footerBox(boss)).not.toHaveValue(footer);
-      return;
-    }
+  await clinic.job('wrong details of the clinic are not saved', boss, async () => {
+    // Right ones are not tried: they would change what the clinic has written there.
     const gst = page.getByLabel('Pharmacy GST number');
-    const gstBefore = await gst.inputValue();
-    await gst.fill('27AAPFU0939F1Z');
-    await boss.button('Save clinic details').click();
-    await expect(gst).toHaveAccessibleDescription(/A GST number has 15 letters/);
-    await gst.fill(gstBefore);
-    const before = withoutSmoke(await footerBox(boss).inputValue());
-    const isOnPaper = async (isThere: boolean) => {
-      await openBill(boss, firstBill);
-      const paper = await openPaper(boss);
-      await expect(paper).toContainText(firstBill.no);
-      if (before) await expect(paper).toContainText(before);
-      await expect(paper.getByText(footer)).toHaveCount(isThere ? 1 : 0);
-    };
-    await footerBox(boss).fill(`${before} ${footer}`.trim());
-    await saveClinic(boss);
-    await isOnPaper(true);
-    await boss.menu('Settings', 'Clinic details');
-    await footerBox(boss).fill(before);
-    await saveClinic(boss);
-    await isOnPaper(false);
-    await boss.menu('Settings', 'Clinic details');
-    await expect(footerBox(boss)).toHaveValue(before);
-    await expect(gst).toHaveValue(gstBefore);
+    const review = page.getByLabel('Google review link');
+    for (const [box, wrong, problem] of [
+      [gst, '27AAPFU0939F1Z', /A GST number has 15 letters/],
+      [review, 'www.example.com', /Enter a link that starts with https:\/\//],
+    ] as const) {
+      await boss.menu('Settings', 'Clinic details');
+      const before = await box.inputValue();
+      await box.fill(wrong);
+      await boss.button('Save clinic details').click();
+      if (isDemo) await expect(page.getByText(WORDS.switchedOff)).toBeVisible();
+      else await expect(box).toHaveAccessibleDescription(problem);
+      await page.reload();
+      await boss.arrive('Clinic details');
+      await expect(box).toHaveValue(before);
+    }
   });
 
   const member = { fullName: clinic.name('Meera'), username: `smoke.${clinic.tag}` };
@@ -1509,19 +1592,30 @@ test('owner', async ({ clinic }) => {
     await dialog.getByLabel('Username').fill(member.username);
     await dialog.getByRole('radio', { name: /^Lab/ }).check();
     await dialog.getByRole('button', { name: 'Add staff' }).click();
-    if (isPublicDemo) {
-      await expect(dialog.getByText(SWITCHED_OFF)).toBeVisible();
+    if (isDemo) {
+      await expect(dialog.getByText(WORDS.switchedOff)).toBeVisible();
       await expect(await list()).toHaveCount(0);
       return;
     }
     await expect(dialog.getByRole('heading', { name: 'Login is ready' })).toBeVisible();
-    const temporary = await temporaryPassword(dialog);
+    await expect(dialog.getByText(`Send this to ${member.fullName}:`)).toBeVisible();
+    const steps = await copySteps(office);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(office.row(member.fullName)).toContainText('Temporary password');
     await expect(office.row(member.fullName)).toContainText('Never');
 
+    // From here on with nothing but the steps, not even where the app is.
+    const stepAfter = (words: string) => steps.split(words)[1]!.split('\n')[0]!;
+    const temporary = stepAfter('Temporary password: ');
+    const username = stepAfter('Username: ');
+    await staff.page.goto(stepAfter('Open '));
+    expect(new URL(staff.page.url()).origin).toBe(new URL(office.page.url()).origin);
+    await staff.arrive('Sign in');
+    // No password has a zero in it.
+    await signInWith(staff, username, `${temporary.slice(0, -1)}0`);
+    await expect(staff.page.getByText('Wrong username or password.')).toBeVisible();
     // The first sign-in leads to a password of their own, and nowhere else.
-    await signInWith(staff, member.username, temporary);
+    await signInWith(staff, username, temporary);
     await staff.arrive('Choose a new password');
     await staff.page.goto('/lab');
     await staff.arrive('Choose a new password');
@@ -1554,7 +1648,7 @@ test('owner', async ({ clinic }) => {
     // Another desk: the next screen is already that of the pharmacy.
     const role = await openMember();
     await role.getByRole('radio', { name: /^Pharmacy/ }).check();
-    await role.getByRole('button', { name: 'Save', exact: true }).click();
+    await role.getByRole('button', { name: 'Save role' }).click();
     await expect(role).toBeHidden();
     await expect(office.row(member.fullName)).toContainText('pharmacy');
     // The button at the top is another one now, and leaves the title more room.
@@ -1597,9 +1691,9 @@ test('owner', async ({ clinic }) => {
     if (!isPublicDemo) return;
     await boss.button('Add a link').click();
     const dialog = boss.dialog('Add a link');
-    await dialog.getByLabel('Name of the assistant').fill(footer);
+    await dialog.getByLabel('Name of the assistant').fill(`Smoke ${clinic.tag}`);
     await dialog.getByRole('button', { name: 'Make the link' }).click();
-    await expect(dialog.getByText(SWITCHED_OFF)).toBeVisible();
+    await expect(dialog.getByText(WORDS.switchedOff)).toBeVisible();
     await boss.open('/settings/assistants', 'Assistants');
     await expect(boss.main.getByText('No links yet')).toBeVisible();
   });
@@ -1632,12 +1726,13 @@ test('owner', async ({ clinic }) => {
       `Added ${dressing.name} to the price list at ₹90`,
       `Changed ${dressing.name} on the price list, now ₹120`,
       `Cancelled bill ${secondBill.no} of ₹500`,
+      `Made bill ${firstBill.no} of ₹620, ₹620 paid`,
       `Refunded ₹120 (Cash), voucher ${voucher}`,
       `Corrected ₹620 on receipt ${receipt} from Cash to UPI`,
-      ...(isPublicDemo
+      'Took ₹120 (Cash), receipt RCP/',
+      ...(isDemo
         ? []
         : [
-            'Changed the clinic details',
             `Added ${member.fullName} to the staff as lab`,
             `Changed the role of ${member.fullName} to pharmacy`,
             `Gave ${member.fullName} a new temporary password`,
@@ -1651,6 +1746,238 @@ test('owner', async ({ clinic }) => {
 
   await clinic.job('sign out, and "back" shows nothing', boss, () =>
     signOutForGood(clinic, 'owner', '/reports/day-end', 'Day-end collection')
+  );
+});
+
+test('doctor', async ({ clinic }) => {
+  const desk = await clinic.desk('doctor');
+  const { page } = desk;
+  const boss = await clinic.desk('owner');
+  const counter = await clinic.desk('front_desk');
+  // The password is typed here, so nothing of it is recorded.
+  const pen = await clinic.secondWindow(desk, { isSecret: true });
+  const asksPassword = !(await isPublicDemo(desk));
+
+  const [own, other] = [newPerson(clinic, 'Savita'), newPerson(clinic, 'Tarun')];
+  const colleague = { name: clinic.name('Dr'), fee: 500, followUpFee: 200, share: '50' };
+  let doctorName: string;
+  let patient: Patient;
+  let stay: string;
+  let ipNo: string;
+  let otherStay: string;
+  await clinic.job('the desk admits a patient of this doctor', counter, async () => {
+    await boss.open('/settings/staff', 'Staff logins');
+    const username = process.env.E2E_USER_DOCTOR!.toLowerCase();
+    const login = boss.main
+      .getByRole('row')
+      .filter({ has: boss.page.getByText(username, { exact: true }) });
+    const works = await login.getByText(/^Doctor: /).innerText();
+    doctorName = works.replace('Doctor: ', '');
+    await addDoctor(boss, colleague);
+
+    patient = await register(counter, own);
+    await admit(counter, own, doctorName);
+    stay = new URL(counter.page.url()).pathname;
+    ipNo = await factOf(counter, 'Admission no.').innerText();
+    await register(counter, other);
+    await admit(counter, other, colleague.name);
+    otherStay = new URL(counter.page.url()).pathname;
+  });
+
+  await clinic.job(
+    'the desk writes the summary and cannot sign it',
+    counter,
+    async () => {
+      await counter.open(stay, own.name);
+      await expect(counter.main.getByText('Not started', { exact: true })).toBeVisible();
+      await counter.follow(
+        counter.main.getByRole('link', { name: 'Write summary' }),
+        SUMMARY_TITLE
+      );
+      const form = counter.page;
+      await form.getByLabel('Date of discharge').fill(inDays(0));
+      await form.getByLabel('BP (mmHg)').fill('120/80');
+      await form.getByLabel('Diagnosis').fill(`Smoke fever ${clinic.tag}`);
+      await form.getByLabel('Treatment given').fill('IV fluids\nPlatelets watched');
+      await counter.button('Add a medicine').click();
+      const medicine = form.getByRole('group', { name: 'Medicine 1' });
+      await medicine.getByLabel('Medicine', { exact: true }).fill('Smoke tablet 650');
+      await medicine.getByLabel('Dose').fill('1 tablet');
+      await medicine.getByLabel('When').fill('Night');
+      await medicine.getByLabel('For how long').fill('5 days');
+      await form.getByLabel('Follow-up').fill('After 5 days');
+      await counter.button('Save draft').click();
+      await expect(counter.main.getByText('Saved.').first()).toBeVisible();
+      await expect(
+        counter.main.getByText(`It can be printed after ${doctorName} has signed.`)
+      ).toBeVisible();
+      await expect(counter.button('Sign summary')).toHaveCount(0);
+      await expect(counter.button('Print')).toHaveCount(0);
+      await counter.menu('IPD', WORDS.ipdTitle);
+      await expect(counter.row(own.name)).toContainText('Draft');
+    }
+  );
+
+  const listed = (list: string, person: Person) =>
+    page
+      .getByRole('table', { name: list, exact: true })
+      .getByRole('row')
+      .filter({ hasText: person.name });
+  await clinic.job('Home has the own patients, and no others', desk, async () => {
+    await desk.menu('Home');
+    await expect(listed('To sign', own)).toContainText(ipNo);
+    await expect(listed('To sign', own)).toContainText(patient.uhid);
+    // Once on the screen, though the patient is admitted now as well.
+    await expect(desk.row(own.name)).toHaveCount(1);
+    await expect(listed('Signed', own)).toHaveCount(0);
+    await expect(desk.main).not.toContainText(other.name);
+    await expect(desk.main).not.toContainText('₹');
+    await desk.follow(
+      listed('To sign', own).getByRole('link', { name: own.name }),
+      SUMMARY_TITLE
+    );
+    await expect(page.getByLabel('Diagnosis')).toHaveValue(`Smoke fever ${clinic.tag}`);
+    await expect(desk.button('Print')).toHaveCount(0);
+  });
+
+  await clinic.job('sign the summary with the own password', pen, async () => {
+    await pen.open(`${stay}/summary`, SUMMARY_TITLE);
+    if (asksPassword) {
+      const dialog = await openSigning(pen, doctorName);
+      await typeSecret(passwordBox(dialog), `wrong-${randomUUID()}`);
+      await dialog.getByRole('button', { name: 'Sign summary' }).click();
+      await expect(dialog.getByRole('alert')).toHaveText('The password is wrong.', {
+        timeout: PATIENCE,
+      });
+      await dialog.getByRole('button', { name: 'Go back' }).click();
+      await expect(pen.button('Print')).toHaveCount(0);
+    }
+    await signSummary(pen, doctorName, asksPassword);
+  });
+
+  await clinic.job('print the signed summary on a whole sheet', desk, async () => {
+    await desk.open(`${stay}/summary`, SUMMARY_TITLE);
+    const paper = desk.main.getByRole('article');
+    await expect(paper).toHaveAttribute('data-paper', 'full');
+    const today = formatDay(inDays(0));
+    for (const text of [
+      ...[own.name, patient.uhid, ipNo, '120/80', `Smoke fever ${clinic.tag}`],
+      ...['Platelets watched', 'Smoke tablet 650', '1 tabletNight5 days', 'After 5 days'],
+      ...[`Admitted on${today}`, `Discharged on${today}`, `Signed by ${doctorName}`],
+    ]) {
+      await expect(paper).toContainText(text);
+    }
+    await pressPrint(desk);
+    await desk.menu('Home');
+    await expect(listed('Signed', own)).toHaveCount(1);
+    await expect(listed('To sign', own)).toHaveCount(0);
+  });
+
+  await clinic.job('the desk prints a signed summary, no more', counter, async () => {
+    await counter.open(stay, own.name);
+    await expect(counter.main.getByText('Signed', { exact: true })).toBeVisible();
+    await expect(
+      counter.main.getByText(`${doctorName}, ${formatDay(inDays(0))}`)
+    ).toBeVisible();
+    await counter.follow(
+      counter.main.getByRole('link', { name: 'Open summary' }),
+      SUMMARY_TITLE
+    );
+    await expect(counter.main.getByRole('article')).toContainText('Smoke tablet 650');
+    await expect(counter.button('Correct summary')).toHaveCount(0);
+    await expect(counter.page.getByLabel('Diagnosis')).toHaveCount(0);
+    await pressPrint(counter);
+    await counter.menu('IPD', WORDS.ipdTitle);
+    await expect(counter.row(own.name)).toContainText('Signed');
+  });
+
+  await clinic.job('correct a signed summary and sign it again', pen, async () => {
+    await pen.open(`${stay}/summary`, SUMMARY_TITLE);
+    await pen.button('Correct summary').click();
+    await pen
+      .dialog('Correct this summary?')
+      .getByRole('button', { name: 'Correct summary' })
+      .click();
+    const diagnosis = pen.page.getByLabel('Diagnosis');
+    await expect(diagnosis).toHaveValue(`Smoke fever ${clinic.tag}`);
+    await expect(pen.button('Print')).toHaveCount(0);
+    await diagnosis.fill(`Smoke cough ${clinic.tag}`);
+    await signSummary(pen, doctorName, asksPassword);
+    const paper = pen.main.getByRole('article');
+    await expect(paper).toContainText('Corrected summary, version 2');
+    await expect(paper).toContainText(`Smoke cough ${clinic.tag}`);
+    await pen.follow(pen.main.getByRole('link', { name: 'Version 1' }), SUMMARY_TITLE);
+    await expect(paper).toContainText('Replaced by a corrected version');
+    await expect(paper).toContainText(`Smoke fever ${clinic.tag}`);
+    await pen.follow(
+      pen.main.getByRole('link', { name: 'Open version 2' }),
+      SUMMARY_TITLE
+    );
+    await expect(paper).toContainText(`Smoke cough ${clinic.tag}`);
+  });
+
+  await clinic.job('the patient of another doctor does not exist', desk, async () => {
+    await desk.expecting(/^\/ipd\/\d+\/summary/, async () => {
+      // The answer is that for a stay that is not there at all.
+      for (const path of [otherStay, '/ipd/2147483647']) {
+        await desk.open(`${path}/summary`, 'Not found');
+        await expect(desk.main.getByText('IPD stay not found')).toBeVisible();
+        await expect(desk.main).not.toContainText(other.name);
+      }
+    });
+  });
+
+  await clinic.job('the money and the file of a patient are closed', desk, async () => {
+    await counter.open(stay, own.name);
+    await chargeOther(counter, { name: 'Smoke room', price: 100 });
+    await counter.follow(
+      counter.main.getByRole('link', { name: 'Discharge', exact: true }),
+      `Discharge ${own.name}`
+    );
+    await counter.button('Discharge and make final bill').click();
+    const bill = await newBill(counter, 'IPD');
+
+    for (const path of [
+      ...[bill.address, `${bill.address}/print`, stay, `${stay}/interim`],
+      ...[`/patients/${patient.id}`, `/statement/${patient.id}`],
+      `/patients?q=${encodeURIComponent(own.name)}`,
+    ]) {
+      await desk.open(path, 'Not allowed');
+      await expect(desk.main).not.toContainText(own.name);
+    }
+    const found = await page.request.post('/api/patients/search', {
+      data: { q: own.name },
+    });
+    expect(found.status(), 'the search for patients').toBe(403);
+    // After the discharge the summary is still there.
+    await desk.menu('Home');
+    await expect(listed('Signed', own)).toHaveCount(1);
+    await expect(desk.row(own.name)).toHaveCount(1);
+  });
+
+  await clinic.job('the audit log has the signatures, not the words', boss, async () => {
+    await boss.open('/reports/audit', 'Audit log');
+    const who = await nameOf(counter);
+    await expectInAudit(
+      boss,
+      [`Started the discharge summary of admission ${ipNo}`],
+      who
+    );
+    await expect(boss.main).not.toContainText(/Smoke (fever|cough)/);
+    await boss.open('/reports/audit', 'Audit log');
+    const sentences = [
+      `Signed the discharge summary of admission ${ipNo}`,
+      `Opened the discharge summary of admission ${ipNo} again to correct it, now version 2`,
+      `Signed the discharge summary of admission ${ipNo}, version 2`,
+      ...(asksPassword
+        ? [`Wrong password for signing the discharge summary of admission ${ipNo}`]
+        : []),
+    ];
+    await expectInAudit(boss, sentences, await nameOf(desk));
+  });
+
+  await clinic.job('sign out, and "back" shows nothing', desk, () =>
+    signOutForGood(clinic, 'doctor', `${stay}/summary`, SUMMARY_TITLE)
   );
 });
 
@@ -1719,6 +2046,8 @@ test('everyone', async ({ clinic }) => {
     '/dues',
     '/statement/1',
   ];
+  /** For the front desk and the doctor. */
+  const SUMMARY = '/ipd/1/summary';
   const DISPENSARY = [
     '/pharmacy',
     '/pharmacy/sale/new',
@@ -1728,6 +2057,7 @@ test('everyone', async ({ clinic }) => {
     '/pharmacy/h1-register',
   ];
   const LABORATORY = ['/lab', '/lab/bill/new'];
+  const BILLS = ['/pharmacy/bills', '/lab/bills'];
   const REFUSED: [Role, screens: string[], files: string[]][] = [
     [
       'front_desk',
@@ -1736,17 +2066,25 @@ test('everyone', async ({ clinic }) => {
     ],
     [
       'pharmacy',
-      [...COUNTER, ...LABORATORY, '/lab/bills', ...MANAGEMENT],
+      [...COUNTER, SUMMARY, ...LABORATORY, '/lab/bills', ...MANAGEMENT],
       ['/reports/doctors/csv', '/reports/dues/csv'],
     ],
     [
       'lab',
-      [...COUNTER, ...DISPENSARY, '/pharmacy/bills', ...MANAGEMENT],
+      [...COUNTER, SUMMARY, ...DISPENSARY, '/pharmacy/bills', ...MANAGEMENT],
       ['/reports/doctors/csv', '/reports/dues/csv'],
+    ],
+    [
+      'doctor',
+      [
+        ...['/patients', '/patients/new', '/patients/1', '/ipd', '/reports/day-end'],
+        ...[...COUNTER, ...DISPENSARY, ...LABORATORY, ...BILLS, ...MANAGEMENT],
+      ],
+      ['/reports/doctors/csv', '/reports/dues/csv', '/reports/day-end/csv'],
     ],
   ];
 
-  for (const role of ['owner', 'front_desk', 'pharmacy', 'lab'] as const) {
+  for (const role of ['owner', 'front_desk', 'pharmacy', 'lab', 'doctor'] as const) {
     const desk = await clinic.desk(role);
     await clinic.job(`${role}: the menu has what it should`, desk, async () => {
       const menu = await openMenu(desk.page);
@@ -1790,7 +2128,7 @@ test('everyone', async ({ clinic }) => {
     await counter.main.getByRole('checkbox', { name: dressing.name }).check();
     await counter.button(/^Make bill/).click();
     const bill = await newBill(counter, 'OPD');
-    for (const role of ['pharmacy', 'lab'] as const) {
+    for (const role of ['pharmacy', 'lab', 'doctor'] as const) {
       const desk = await clinic.desk(role);
       for (const path of [bill.address, `${bill.address}/print`]) {
         await desk.open(path, 'Not allowed');
@@ -1827,19 +2165,16 @@ test('everyone', async ({ clinic }) => {
   await clinic.job('nothing is open without a login', stranger, async () => {
     const title = stranger.page.getByRole('heading', { level: 1 });
     await stranger.open('/login', WORDS.signInTitle);
-    const isPublicDemo = (await title.innerText()) === 'Try the demo as';
+    const isDemo = (await title.innerText()) === 'Try the demo as';
     await stranger.page.goto('/');
-    if (isPublicDemo) {
-      // The front page tells what the app is, and shows no records.
-      await expect(title).toHaveText(
-        'Clinic software your front desk can use on day one'
-      );
+    if (isDemo) {
+      await expect(title).toHaveText(WORDS.frontPageTitle);
     } else await expect(stranger.page).toHaveURL(/\/login/);
     for (const path of [
       ...['/patients', '/bills/1', '/bills/1/print', '/payments/1/print'],
       ...['/reports/day-end/csv', '/reports/dues/csv', '/reports/doctors/csv'],
-      ...['/change-password', '/choose-password', '/pharmacy/bills', '/lab/bills'],
-      ...['/ipd', ...COUNTER, ...DISPENSARY, ...LABORATORY, ...MANAGEMENT],
+      ...['/change-password', '/choose-password', '/ipd', SUMMARY, ...BILLS],
+      ...[...COUNTER, ...DISPENSARY, ...LABORATORY, ...MANAGEMENT],
     ]) {
       await stranger.page.goto(path);
       await expect(stranger.page, path).toHaveURL(/\/login/);
@@ -1858,7 +2193,52 @@ test('everyone', async ({ clinic }) => {
 
 // ---------------------------------------------------------------- parts of the jobs above
 
-const SWITCHED_OFF = 'This is switched off in the public demo.';
+const SUMMARY_TITLE = 'Discharge summary';
+
+const passwordBox = (dialog: Locator) =>
+  dialog.getByLabel('Your password', { exact: true });
+
+/** From the form of a summary to the window that asks who signs. */
+async function openSigning(pen: Desk, doctorName: string): Promise<Locator> {
+  await pen.button('Sign summary').click();
+  const dialog = pen.dialog('Sign this summary');
+  await expect(dialog.getByText(/^Signing as /)).toContainText(doctorName);
+  return dialog;
+}
+
+/** Up to the paper. Only the open demo, which has no passwords to give, asks for none. */
+async function signSummary(pen: Desk, doctorName: string, asksPassword: boolean) {
+  const dialog = await openSigning(pen, doctorName);
+  await expect(passwordBox(dialog)).toHaveCount(asksPassword ? 1 : 0);
+  if (asksPassword) {
+    await typeSecret(passwordBox(dialog), process.env.E2E_PW_DOCTOR!);
+  }
+  await dialog.getByRole('button', { name: 'Sign summary' }).click();
+  // Checking a password takes a while on purpose.
+  await expect(pen.button('Print')).toBeVisible({ timeout: PATIENCE });
+}
+
+/**
+ * What "Copy the steps" copies, which is what WhatsApp gets too. They hold a password, so
+ * no check here shows them when it fails.
+ */
+async function copySteps({ page }: Desk): Promise<string> {
+  // The clipboard belongs to the whole computer, so the page keeps the text instead.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      document.documentElement.dataset.copied = text;
+    };
+  });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Copy the steps' }).click();
+  await expect(dialog.getByText(/^Copied\./)).toBeVisible();
+  const steps = await page.evaluate(() => document.documentElement.dataset.copied!);
+  const link = dialog.getByRole('link', { name: 'Send on WhatsApp' });
+  const { origin, searchParams } = new URL((await link.getAttribute('href'))!);
+  expect(origin).toBe('https://wa.me');
+  expect(searchParams.get('text') === steps, 'WhatsApp gets the same steps').toBe(true);
+  return steps;
+}
 
 /** One of the numbers of the day at the top of Home. */
 async function homeNumber(desk: Desk, label: string): Promise<number> {
@@ -2036,25 +2416,6 @@ async function expectShare(
   ]);
 }
 
-/** Looks through the newest pages: others write in the same book. */
-async function expectInAudit(boss: Desk, sentences: string[]): Promise<void> {
-  let missing = sentences;
-  for (let i = 1; missing.length > 0 && i <= 10; i++) {
-    const text = await boss.main.innerText();
-    missing = missing.filter((sentence) => !text.includes(sentence));
-    const older = boss.page
-      .getByRole('navigation', { name: 'Pages' })
-      .getByRole('link', { name: /older/i });
-    if (missing.length === 0 || (await older.count()) === 0) break;
-    const address = boss.page.url();
-    await boss.isQuiet();
-    await older.click();
-    await expect(boss.page).not.toHaveURL(address);
-    await boss.inspect();
-  }
-  expect(missing, 'sentences that are not in the audit log').toEqual([]);
-}
-
 async function signInWith(desk: Desk, username: string, password: string) {
   const { page } = desk;
   if (!/\/login/.test(page.url())) await page.goto('/login');
@@ -2096,7 +2457,7 @@ async function signOutForGood(
   const desk = await clinic.newSession(role);
   const { page } = desk;
   await desk.open(path, title);
-  await desk.header('Register', 'Register patient');
+  await desk.menu('Home');
   await (await openMenu(page)).getByRole('button', { name: 'Sign out' }).click();
   await desk.arrive(WORDS.signInTitle);
   // Also what is on screen for a blink, until the server has answered.
@@ -2106,14 +2467,23 @@ async function signOutForGood(
     new MutationObserver(look).observe(document, { subtree: true, childList: true });
     return titles;
   });
+  const isOpenToAll = (text: string) =>
+    WORDS.signInTitle.test(text) || WORDS.frontPageTitle.test(text);
+  // To Home, then to the screen before it.
   for (let i = 0; i < 2; i++) {
     await page.goBack();
-    await expect(page).toHaveURL(/\/login/);
-    await desk.arrive(WORDS.signInTitle);
+    await expect
+      .poll(async () => {
+        const headings = await page.getByRole('heading', { level: 1 }).allInnerTexts();
+        return headings.length === 1 && headings.every(isOpenToAll);
+      })
+      .toBe(true);
+    await desk.isQuiet();
   }
+  await expect(page).toHaveURL(/\/login/);
   // Gone with the page if "back" loaded a new one, which then came from the server.
   const titles = await shown.jsonValue().catch(() => []);
-  expect(titles.filter((text) => text && !WORDS.signInTitle.test(text))).toEqual([]);
+  expect(titles.filter((text) => text && !isOpenToAll(text))).toEqual([]);
   await page.goto(path);
   await desk.arrive(WORDS.signInTitle);
 }
