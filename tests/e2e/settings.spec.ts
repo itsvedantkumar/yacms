@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expectAccessible, expectOnScale } from './checks';
-import { expect, expectNoSidewaysScroll, temporaryPassword, test } from './fixtures';
+import {
+  expect,
+  expectNoSidewaysScroll,
+  temporaryPassword,
+  test,
+  updateApp,
+} from './fixtures';
 
 // Other tests make bills at the same time, so no test here changes a GST number, a
 // seeded price or a seeded doctor.
@@ -315,13 +321,37 @@ test('someone who gets only the copied steps signs in with them', async ({
 
   await followSteps(await openAs(null), steps, 'my own secret 1');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.reload();
+  await expect(rowOf(page, fullName)).toBeVisible();
   await expect(rowOf(page, fullName)).not.toContainText(/Temporary password|Never/);
 
   await page.getByRole('button', { name: fullName }).click();
   await dialog.getByRole('button', { name: 'Make a new password' }).click();
   await expect(dialog.getByText(`Send this to ${fullName}:`)).toBeVisible();
   await followSteps(await openAs(null), await copySteps(page), 'my own secret 2');
+});
+
+test('a password is shown also when the app was updated in the meantime', async ({
+  page,
+  unique,
+}) => {
+  const fullName = unique('Nisha');
+  const { dialog, add } = await startLogin(page, fullName, 'n');
+  await updateApp(page);
+  await add.click();
+  await expect(rowOf(page, fullName).or(dialog.getByRole('listitem'))).not.toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(await temporaryPassword(dialog)).toMatch(/^\w{4}-\w{4}-\w{4}$/);
+  // Now the page may load again, and has the new login.
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(rowOf(page, fullName)).toContainText('Never');
+
+  await page.getByRole('button', { name: fullName }).click();
+  await dialog.getByRole('button', { name: 'Make a new password' }).click();
+  await expect(
+    dialog.getByRole('heading', { name: 'New password is ready' })
+  ).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(await temporaryPassword(dialog)).toMatch(/^\w{4}-\w{4}-\w{4}$/);
 });
 
 test('where the browser does not copy, the steps are selected to copy by hand', async ({

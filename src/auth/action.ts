@@ -9,6 +9,7 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from '@/domain/errors';
+import { OUTDATED_PAGE } from '@/domain/outdated-page';
 import { type Actor, assertCan, type Permission } from './permissions';
 import { requireUser } from './session';
 
@@ -55,6 +56,11 @@ type Handler<Schema extends z.ZodType, Data> = (context: {
  * path, for example `lines.0.qty`. Errors from `src/domain/errors.ts` are shown as they
  * are, any other error as a general message.
  *
+ * What a form may leave out, such as a patient nobody chose yet, needs a message of its
+ * own or `optional()`: without one, a missing value means a page from before an update.
+ * `refresh()` loads such a page again, so an action whose answer is shown only once
+ * leaves that to the window it is shown in.
+ *
  * 'own-account' instead of a permission means any signed-in user, even one who still
  * has a temporary password. It is only for changing the own password and signing out.
  */
@@ -74,8 +80,11 @@ export function authedAction<Schema extends z.ZodType, Data = undefined>(
       if (!isOwnAccount) assertCan(actor, permission);
 
       const raw = input instanceof FormData ? Object.fromEntries(input) : input;
-      const parsed = schema.safeParse(raw, { error: () => 'Please check this.' });
-      if (!parsed.success) return inputErrors(parsed.error);
+      const parsed = schema.safeParse(raw, { error: () => NO_WORDS });
+      if (!parsed.success) {
+        const isOld = parsed.error.issues.some((issue) => isNotSent(issue, raw));
+        return isOld ? OUTDATED_PAGE : inputErrors(parsed.error);
+      }
 
       const result = await handler({ db: await getDb(), actor, input: parsed.data });
       return { ok: true, ...result };
@@ -84,6 +93,19 @@ export function authedAction<Schema extends z.ZodType, Data = undefined>(
     }
   }
   return Object.assign(action, { __authed: true as const });
+}
+
+/** For a problem that the schema has no message for. */
+const NO_WORDS = 'Please check this.';
+
+/** Nothing arrived for it, though no form of this version leaves it out. */
+function isNotSent({ message, path }: z.core.$ZodIssue, raw: unknown): boolean {
+  if (message !== NO_WORDS) return false;
+  const value = path.reduce(
+    (parent, key) => (parent as Record<PropertyKey, unknown> | undefined)?.[key],
+    raw
+  );
+  return value === undefined;
 }
 
 /** Marks every field that has a problem. */

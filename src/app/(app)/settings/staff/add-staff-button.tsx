@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import type { Role } from '@/auth/permissions';
 import { Button } from '@/components/button';
@@ -24,10 +25,13 @@ export function AddStaffButton({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [login, setLogin] = useState<Login>();
+  const router = useRouter();
 
   function close() {
     setIsOpen(false);
     setLogin(undefined);
+    // Not before: after an update this loads the page again, and the password is gone.
+    if (login) router.refresh();
   }
   return (
     <>

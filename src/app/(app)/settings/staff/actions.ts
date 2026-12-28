@@ -22,7 +22,7 @@ const nameSchema = textSchema('Enter the full name.');
 /** From `DoctorSelect`, which sends nothing at all until a doctor is chosen. */
 const doctorSchema = z.union([z.literal('').transform(() => null), idSchema]).optional();
 
-/** The password is in the answer once. Only its hash is stored. */
+/** The password is in the answer once, so no `refresh()` here. Only its hash is stored. */
 export const addStaff = authedAction(
   'user.manage',
   z.object({
@@ -34,19 +34,18 @@ export const addStaff = authedAction(
   async ({ db, actor, input }) => {
     const password = temporaryPassword();
     await createUser(db, actor, { ...input, password });
-    refresh();
     const username = normalizeUsername(input.username);
     return { data: { fullName: input.fullName, username, password } };
   }
 );
 
+/** As above. */
 export const resetStaffPassword = authedAction(
   'user.manage',
   z.object({ userId: idSchema }),
   async ({ db, actor, input: { userId } }) => {
     const password = temporaryPassword();
     await resetPassword(db, actor, { userId, password });
-    refresh();
     return { data: { password } };
   }
 );

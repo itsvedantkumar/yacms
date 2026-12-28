@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { istDate } from '../../src/domain/dates';
 import { expectAccessible } from './checks';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test, updateApp } from './fixtures';
 
 // Both browsers make links in one list, so each test looks only at its own.
 test.use({ role: 'owner' });
@@ -11,8 +11,14 @@ const rowOf = (page: Page, label: string) =>
   main(page).getByRole('row').filter({ hasText: label });
 
 /** Ends with the message on screen, and returns it with the address in it. */
-async function makeLink(page: Page, person: string, label: string) {
+async function makeLink(
+  page: Page,
+  person: string,
+  label: string,
+  { isUpdated = false } = {}
+) {
   await page.goto('/settings/assistants');
+  if (isUpdated) await updateApp(page);
   await page.getByRole('button', { name: 'Add a link' }).click();
   const form = page.getByRole('dialog', { name: 'Add a link' });
   await form.getByLabel('For').selectOption({ label: person });
@@ -70,6 +76,20 @@ function monthIn(days: number): string {
   const [year, month] = istDate(new Date(Date.now() + days * 86_400_000)).split('-');
   return `${month}/${year}`;
 }
+
+test('a link is shown also when the app was updated in the meantime', async ({
+  page,
+  unique,
+}) => {
+  const label = unique('Late');
+  const { ready } = await makeLink(page, 'Farah Example (pharmacy)', label, {
+    isUpdated: true,
+  });
+  await page.waitForLoadState('networkidle');
+  await expect(ready).toBeVisible();
+  await ready.getByRole('button', { name: 'Done' }).click();
+  await expect(rowOf(page, label)).toContainText('Working');
+});
 
 test('an assistant adds stock through its link, until the owner turns it off', async ({
   page,
@@ -173,8 +193,6 @@ test('the message with the link is shown once, and not lost by a slip', async ({
     'Meera Example (front desk)',
     label
   );
-  // The first link of all also moves the button "Add a link", behind this window.
-  await expect(page.locator('main tr').filter({ hasText: label })).toHaveCount(1);
   await page.mouse.click(5, 5);
   // Chrome lets a page refuse the first Escape only.
   for (let press = 0; press < 3; press++) await page.keyboard.press('Escape');
@@ -211,6 +229,7 @@ test('the message with the link is shown once, and not lost by a slip', async ({
   expect(kept).not.toContain(token);
   await ready.getByRole('button', { name: 'Done' }).click();
   await expect(ready).toBeHidden();
+  await expect(rowOf(page, label)).toContainText('Working');
   await page.reload();
   await expect(rowOf(page, label)).toContainText('Working');
   expect(await page.content()).not.toContain(token);
@@ -232,9 +251,11 @@ test('the link of a person without access can be turned off, and stays off', asy
   await dialog.getByText('Pharmacy: medicine sales').click();
   await dialog.getByRole('button', { name: 'Add staff' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(rowOf(page, person)).toBeVisible();
 
   const { ready, url } = await makeLink(page, `${person} (pharmacy)`, label);
   await ready.getByRole('button', { name: 'Done' }).click();
+  await expect(rowOf(page, label)).toBeVisible();
   const assistant = await playwright.request.newContext({
     storageState: { cookies: [], origins: [] },
   });

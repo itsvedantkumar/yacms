@@ -70,6 +70,40 @@ test('bad input gives one plain message per field', async () => {
   });
 });
 
+test('a page from before an update, which lacks a box, is asked to reload', async () => {
+  const handler = vi.fn(async () => {});
+  const nested = schema.extend({
+    lines: z.array(z.object({ qty: z.string(), price: z.string() })),
+  });
+  const action = authedAction('patient.create', nested, handler);
+  const lines = [{ qty: '1', price: '2' }];
+  const outdated = {
+    ok: false,
+    isOutdated: true,
+    message:
+      'The app was updated while this page was open. Nothing was saved. Reload the page and try again.',
+  };
+  expect(await action(IDLE, form({ name: 'Asha' }))).toEqual(outdated);
+  const old = { ...good, lines: [{ qty: '1' }] } as unknown as z.input<typeof nested>;
+  expect(await action(IDLE, old)).toEqual(outdated);
+  expect(handler).not.toHaveBeenCalled();
+  await action(IDLE, { ...good, lines });
+  expect(handler).toHaveBeenCalledOnce();
+});
+
+test('a choice nobody made is no old page', async () => {
+  const choice = z.object({
+    role: z.enum(['a', 'b'], { error: 'Choose one.' }).optional(),
+    patientId: z.number({ error: 'Choose the patient.' }),
+  });
+  const action = authedAction('patient.create', choice, async () => {});
+  expect(await action(IDLE, form({}))).toEqual({
+    ok: false,
+    message: 'Not saved yet. Check the form and save it again.',
+    fieldErrors: { patientId: 'Choose the patient.' },
+  });
+});
+
 test('domain errors reach the user as written', async () => {
   expect(await throwing(new ConflictError('Already done.'))(IDLE, good)).toEqual({
     ok: false,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { Button } from '@/components/button';
 import { Dialog, DialogButtons } from '@/components/dialog';
@@ -17,17 +18,20 @@ type Link = { message: string; personName: string };
 const OpenContext = createContext(() => {});
 
 /**
- * Around the page, because the first link moves the button from the empty list to the row
- * above the table: a window that belonged to the button would close with the only copy
- * of the link in it.
+ * Around the page, because the button is in the empty list first and then in the row above
+ * the table: a window that belonged to the button could close with the only copy of the
+ * link in it.
  */
 export function AddLink({ people, children }: { people: Person[]; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [link, setLink] = useState<Link>();
+  const router = useRouter();
 
   function close() {
     setIsOpen(false);
     setLink(undefined);
+    // Not before: after an update this loads the page again, and the link is gone.
+    if (link) router.refresh();
   }
   return (
     <OpenContext value={() => setIsOpen(true)}>

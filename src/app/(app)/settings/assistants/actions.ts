@@ -8,7 +8,10 @@ import { idSchema, textSchema } from '@/domain/form-schemas';
 import { createAssistantLink, revokeAssistantLink } from '@/services/assistant-links';
 import { getClinicName } from '@/services/clinic-name';
 
-/** The link is in the answer once, inside the message. Only its hash is stored. */
+/**
+ * The link is in the answer once, inside the message, so no `refresh()` here. Only its
+ * hash is stored.
+ */
 export const addLink = authedAction(
   'user.manage',
   z.object({
@@ -18,7 +21,6 @@ export const addLink = authedAction(
   async ({ db, actor, input }) => {
     const clinicName = await getClinicName(db);
     const { url } = await createAssistantLink(db, actor, input);
-    refresh();
     return { data: { message: connectMessage(url, clinicName) } };
   }
 );
