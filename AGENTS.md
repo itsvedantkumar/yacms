@@ -2,7 +2,71 @@
 
 Yet Another Clinic Management System: doctors and OPD slots, patients, receipts, and OPD, IPD, pharmacy and lab billing for a small Indian clinic. A public template: no clinic's name, letters or colours outside `clinic.config.ts`.
 
-[docs/spec.md](../docs/spec.md) sections 2 to 6 are binding. Why the stack looks like this: [docs/decisions](../docs/decisions).
+[docs/spec.md](docs/spec.md) sections 2 to 6 are binding. Why the stack looks like this: [docs/decisions](docs/decisions).
+
+This file is for coding agents, in the template or in a clinic's own copy of it. People start at [README.md](README.md).
+
+## Start here
+
+- Node 24. No `node_modules` folder yet? Run `npm ci` before anything else: every command here needs it.
+- `npm run dev`: the app on port 3000, with its database inside the app (nothing to install).
+- Done means that you ran `npm run check` and it passes; never hand that over to the person. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
+- When a request leaves a detail open that is easy to change later (the choices in a list, the place of a field), take the usual one, finish the work and say what you chose. Do not stop to ask.
+- Never put real patient details in a test, a picture, an issue or a commit.
+
+| Path                                        | Holds                                              |
+| ------------------------------------------- | -------------------------------------------------- |
+| `clinic.config.ts`                          | The clinic's first names, ID letters and colours   |
+| `src/domain`                                | Pure rules: money, dates, errors, form parts       |
+| `src/services`                              | Every write of clinic records, with its permission |
+| `src/db/schema.ts`, `drizzle/`              | Tables, and the migrations made from them          |
+| `src/app/(app)`                             | The signed-in screens, one folder per address      |
+| `src/components`                            | The parts screens are built from                   |
+| `tests/unit`, `tests/services`, `tests/e2e` | Rules, database writes, browsers                   |
+| `docs`                                      | The spec, the screens, the data model, going live  |
+
+## Set up a clinic
+
+Do it to the end: there is no password, code or account to wait for. You make up the first password or setup code yourself, and the person changes it.
+
+It takes the clinic's name, the pharmacy's name, two to five letters that start every patient ID, and the owner's name. Where you were not told one, choose something plain (the clinic's name with "Pharmacy", its first letters, "Owner") and say what you chose. The clinic's names and the letters can be changed in Settings, Clinic; the name of a login cannot.
+
+**On this computer**
+
+1. `npm ci`.
+2. Put the names and the letters in `clinic.config.ts`. A new database takes them from there once; after that they change only in Settings.
+3. With the app stopped, make the owner's login, with a password of 10 or more characters that you make up:
+   `NEW_USER_PASSWORD='…' npm run user:create -- --username owner --name "<owner's name>" --role owner`
+4. `npm run dev`, and see that `http://localhost:3000/login` answers.
+5. Tell the person the address, the username and the password, and write the password nowhere else. The app makes them choose their own at the first sign-in. Tell them too that `npm run dev` in this folder starts the app again: it may stop when you do.
+
+The data is in `.data/pglite`; without that folder the clinic starts again from nothing.
+
+**Online, for a person without a terminal.** Give them "Put it online" in the README: one button and three steps in the browser. You cannot press it for them.
+
+**Online, from a terminal where `vercel whoami` answers**
+
+1. `vercel project create <name>`, then `vercel link --yes --project <name>`.
+2. A Postgres database in Singapore, on the free plan unless told otherwise: `vercel integration add neon --name <name>-db --billing-plan free_v3 --meta region=sin1 --meta auth=false -e production --no-env-pull`. Without `-e production`, previews would change the real data too. Without the last option the online database's address lands in `.env.local`, and `npm run dev` would write to it.
+3. A setup code of 8 or more characters that is not easy to guess: `vercel env add SETUP_CODE --environment production --sensitive --value '…'`.
+4. `vercel deploy --prod --yes`. The build runs the checks, makes the tables and builds the site.
+5. Tell the person the address and the setup code. They type the code on the setup page, the clinic's name, their own name and a password. They do it at once: until then the code is all that keeps a stranger out.
+6. If they want the code kept and later improvements: `git remote rename origin upstream` when `origin` is the template, `gh repo create <name> --private --source . --push`, then `vercel git connect`.
+
+Before real patients: [docs/going-live.md](docs/going-live.md).
+
+## Add a field to a record
+
+Do every step, in the order of [docs/build-order.md](docs/build-order.md), and finish with the checks under "Start here". For an optional text field on a patient:
+
+1. `src/db/schema.ts`: a nullable column in `patients`, like `guardianName`. Then `npm run db:generate -- --name <what>` writes the migration; never write or edit one by hand.
+2. `src/components/patients/patient-schema.ts`: the rule in `patientSchema`.
+3. `src/components/patients/patient-fields.tsx`: `PatientDraft`, `NEW_PATIENT`, and the input in `PatientFields` (outside `short` unless the counter needs it).
+4. `src/app/(app)/patients/[id]/edit/draft.ts`: the saved value into the draft.
+5. `src/services/patients.ts`: `PatientDetails` and `cleanDetails`, where empty text becomes null.
+6. Show it: `Details` in `src/app/(app)/patients/[id]/page.tsx`, and its words in `FIELD_WORDS` (`src/app/(app)/reports/audit/sentence.ts`) for the audit log.
+7. Tests: `tests/unit/forms.test.ts`, `tests/services/patients.test.ts`, `tests/services/reports.test.ts` (the words of the audit log), `tests/e2e/patients.spec.ts`.
+8. `docs/data-model.md`, and `docs/spec.md` sections 2 and 3.
 
 ## Commands
 
@@ -26,11 +90,11 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 
 ## Conventions
 
-- `src/domain` is pure: no database, no network. `src/services` holds every database write. `@/` is `src/`.
+- `src/domain` is pure: no database, no network. `src/services` holds every write of clinic records; sign-in writes its own in `src/auth`. `@/` is `src/`.
 - Money is integer paise, in `*_paise` columns and `*Paise` names. Use `src/domain/money.ts` and `computeBill`; never do rupee arithmetic by hand. `formatINR` writes a minus that no line can break after; tests write `formatINR(-120_00)`, not `-₹120`.
 - "Today", bill dates and report days are India time: `istDate()` and `istDayRange()`, never `toISOString()` or the server's clock zone.
 - Errors staff may see are the classes in `src/domain/errors.ts`, in plain words.
-- `logAudit` takes the transaction of the change it records. Detail holds ids and amounts only.
+- `logAudit` takes the transaction of the change it records. Detail holds ids, numbers, amounts, dates, reasons and the names of changed fields, never a person's details.
 - Database tests call `createTestDb()` from `tests/helpers/db.ts`, one per file, and close it. PGlite has a single connection, so it cannot show a race.
 - Drizzle wraps database errors: the constraint name is on `error.cause.constraint`.
 - A migration creates the one `clinic_settings` row, so code may rely on it. Update it; never insert or delete it.
@@ -40,13 +104,13 @@ Yet Another Clinic Management System: doctors and OPD slots, patients, receipts,
 
 ## Assistant links
 
-- Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](../docs/assistant-link.md).
+- Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](docs/assistant-link.md).
 - A new tool needs an area check and a row in the abuse list (`docs/spec.md` section 6 and that file).
 - `prepare` must never call `createPatient`: a rollback does not give the patient number back.
 
 ## Building a screen
 
-Look: [docs/decisions/0004-workbench-design-system.md](../docs/decisions/0004-workbench-design-system.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the header, `loading`, `error` and `not-found`.
+Look: [docs/decisions/0004-workbench-design-system.md](docs/decisions/0004-workbench-design-system.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the header, `loading`, `error` and `not-found`.
 
 ### Page
 
@@ -94,7 +158,7 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 
 ### Forms, lists, dates
 
-- `useForm(action, { getInput })`, with `useRequestId()` for `createBill`, discharge, payment, refund and stock in. The action is an `authedAction` in `actions.ts` beside the page; schema parts are in `src/domain/form-schemas.ts`. End with `redirect()`, or `refresh()` from `next/cache`.
+- `useForm(action, { getInput })`, with `useRequestId()` for `createBill`, discharge, payment, refund, stock in and stock correction. The action is an `authedAction` in `actions.ts` beside the page; schema parts are in `src/domain/form-schemas.ts`. End with `redirect()`, or `refresh()` from `next/cache`.
 - Fields: `TextField`, `SelectField`, `TextAreaField`, `PasswordField`, `ChoiceCards` (`selectOnPhone` for doctors), `MoneyInput` (holds text; `typedPaise` and `moneyText` in `money-text.ts`). Mark what may stay empty with `optional`. No `required` attribute. Short boxes stand two in a row in a `FieldGrid`. A passing message goes in `status`, beside the label, where nothing moves for it.
 - `FormError` and `SubmitButton` end a form: in the pane where there is a total, else below the cards. `sticky` keeps the button in reach on a phone, except where an amount must be seen first (discharge). Where it takes money it gets the `payments` of the input, and shows the amount and mode above itself there.
 - `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
@@ -110,19 +174,28 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 1. Add it with its permission to `ROUTES` in `nav.ts` (and to `MENU` there only for a new menu line).
 2. Add a screen to `SCREENS` in `tests/e2e/screens.ts`; a page outside `ROUTES` also goes in `OTHER_ROUTES`.
 
-Then `tests/unit/pages-guarded.test.ts` opens it as every role and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes, no amount over two lines) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
+Then `tests/unit/pages-guarded.test.ts` opens it as every role, if it needs a permission, and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes, no amount over two lines) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
 
 ### End-to-end spec
 
-One file per area in `tests/e2e`, with `test` and `expect` from `./fixtures`: `test.use({ role: 'front_desk' })` signs `page` in, `openAs('owner')` opens a second window, `unique('Asha')` makes a name nobody else has. A browser error such as a blocked script fails the test.
+One file per area in `tests/e2e`, with `test` and `expect` from `./fixtures`: `test.use({ role: 'front_desk' })` signs `page` in, `openAs('owner')` opens a second window, `unique('Asha')` makes a name nobody else has. A browser error in `page`, such as a blocked script, fails the test.
 
 Both browsers and all files run at once against one database. Register your own patients, never count rows of a whole list, and expect other tests' money in the reports. PGlite is slow: wait for what appears, never for a time or `networkidle`.
 
 Seeded by `scripts/seed-e2e.ts` (users and bill ids in `tests/e2e/seed-data.ts`):
 
 - Clinic "Example Clinic", pharmacy "Example Pharmacy", no GST numbers, a review link. Five logins; `doctor` signs for Dr Test One.
-- Every weekday 10:00 to 13:00: Dr Test One (limit 3, Rs 500, follow-up Rs 200) and Dr Test Two (limit 20, Rs 500, follow-up Rs 0). Share 70%.
+- Every day 10:00 to 13:00: Dr Test One (limit 3, Rs 500, follow-up Rs 200) and Dr Test Two (limit 20, Rs 500, follow-up Rs 0). Share 70%.
 - OPD: Dressing 500, Injection 100, ECG 300, Nebulisation 150, Suturing 800. IPD: Room 1500, Nursing 500, Doctor visit 700 (doctor fee), IV fluids 250, Oxygen 400. Lab: Complete blood count 300, Blood sugar 80, Thyroid profile 550, Lipid profile 600, Urine routine 120.
 - Medicines, packs of 10 at Rs 100: Paracetamol 500 (batch PCM-A expires in 60 days, then PCM-B), Cetirizine 10 (expired only), Cough syrup (5 bottles, reorder at 20), Azithromycin 500 (Schedule H1).
 - Patients Asha Example (9800000001) and Ravi Sample (9800000002). Per browser: `seeded` bills in every state, an admitted patient with a deposit and a discharged one, all read-only outside `bill.spec.ts`; the admitted `Ward Sample <browser>`, whose account any spec may add to; and `seeded.roundStay`, the stay of `Round Sample <browser>` since three days ago with yesterday's charges (room, nursing at Rs 400, doctor visit), for `ipd.spec.ts` only; `seeded.longStay` (`Long Stay Sample <browser>`, 25 charges over five days); and under Dr Test One `seeded.draftStay` (`Summary Sample <browser>`, a draft summary) and `seeded.signedStay` (`Signed Sample <browser>`, discharged, summary signed).
 - With `E2E_STAFF_BILLING=off` the seed turns "only the owner bills" on, after making the bills.
+
+## Releases
+
+For maintainers of the template. A version is a tag on `main`; the number in `package.json` is not used.
+
+- When a batch of pull requests is on `main` and the public demo works: `gh release create vX.Y.Z --target main --generate-notes`.
+- The notes are the pull request titles, so a title is one plain sentence about what changed for the clinic.
+- A new feature raises the middle number, a fix the last.
+- `npm run build && npx tsx scripts/readme-pictures.ts` retakes the pictures of the README when a screen in them has changed.
