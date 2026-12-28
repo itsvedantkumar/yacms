@@ -4,3 +4,8 @@ docs/spec.md
 docs/research
 drizzle
 package-lock.json
+# Written by Next.js and Vercel in a build. A deploy from a terminal does not upload .gitignore.
+.next
+.vercel
+next-env.d.ts
+vercel.json

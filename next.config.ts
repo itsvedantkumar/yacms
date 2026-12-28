@@ -11,7 +11,7 @@ const securityHeaders = [
 const noRobots = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
 
 const nextConfig: NextConfig = {
-  // The instructions for coding agents are in .omp/AGENTS.md, not generated ones.
+  // The instructions for coding agents are in AGENTS.md, not generated ones.
   agentRules: false,
   experimental: { agentUpgrade: false },
   serverExternalPackages: ['@electric-sql/pglite'],

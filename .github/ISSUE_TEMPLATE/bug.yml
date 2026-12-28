@@ -1,0 +1,54 @@
+name: Something is wrong
+description: A screen, a bill, a print or a command does not do what it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Sign in as front desk
+        2. Open OPD, New visit
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - The public demo
+        - My own copy, online
+        - My computer
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen
+      options:
+        - Phone
+        - Tablet
+        - Computer
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Patients
+      options:
+        - label: There are no real patient details in this report or its pictures.
+          required: true
