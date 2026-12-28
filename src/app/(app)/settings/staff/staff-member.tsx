@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import type { Role } from '@/auth/permissions';
 import { Button } from '@/components/button';
@@ -44,10 +45,13 @@ type Props = {
 export function StaffMember({ user, isSelf, doctors, clinic }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [password, setPassword] = useState<string>();
+  const router = useRouter();
 
   function close() {
     setIsOpen(false);
     setPassword(undefined);
+    // Not before: after an update this loads the page again, and the password is gone.
+    if (password) router.refresh();
   }
   return (
     <>

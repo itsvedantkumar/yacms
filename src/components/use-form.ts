@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from 'next/navigation';
 import type { ActionState } from '@/auth/action';
+import { OUTDATED_PAGE } from '@/domain/outdated-page';
 
 type Action<Input, Data> = (
   previous: ActionState,
@@ -27,14 +28,7 @@ export async function sendAction<Input, Data>(
   } catch (error) {
     // Moving to another page also arrives here.
     unstable_rethrow(error);
-    if (unstable_isUnrecognizedActionError(error)) {
-      return {
-        ok: false,
-        isOutdated: true,
-        message:
-          'The app was updated while this page was open. Nothing was saved. Reload the page and try again.',
-      };
-    }
+    if (unstable_isUnrecognizedActionError(error)) return OUTDATED_PAGE;
     return {
       ok: false,
       message: 'The server did not answer. Check the internet connection and try again.',

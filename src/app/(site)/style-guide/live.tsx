@@ -16,6 +16,7 @@ import { MoneyInput } from '@/components/money-input';
 import { PatientLines } from '@/components/patients/patient-hit';
 import { ONE_PAYMENT, PaymentFields } from '@/components/payment-fields';
 import { SearchResults } from '@/components/search-box';
+import { OUTDATED_PAGE } from '@/domain/outdated-page';
 import { PATIENTS } from './samples';
 import { State, States } from './specimen';
 
@@ -152,13 +153,7 @@ export function FormErrorStates() {
         />
       </State>
       <State label="The app was updated meanwhile">
-        <FormError
-          state={{
-            ok: false,
-            isOutdated: true,
-            message: 'The app was updated while this page was open. Nothing was saved.',
-          }}
-        />
+        <FormError state={OUTDATED_PAGE} />
       </State>
     </States>
   );

@@ -115,6 +115,17 @@ export function temporaryPassword(dialog: Locator): Promise<string> {
   return step.locator('strong').innerText();
 }
 
+/** From here on every answer to this page says that it comes from a newer version. */
+export async function updateApp(page: Page): Promise<void> {
+  await page.route('**/*', async (route) => {
+    const sent = route.request().headers();
+    if (!sent['next-action'] && !sent['rsc']) return route.fallback();
+    const response = await route.fetch();
+    const headers = { ...response.headers(), 'x-nextjs-deployment-id': 'newer' };
+    await route.fulfill({ response, headers });
+  });
+}
+
 /** What the page itself shows, without the menu and the header around it. */
 export function main(page: Page): Locator {
   return page.getByRole('main');
