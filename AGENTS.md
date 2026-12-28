@@ -10,7 +10,7 @@ This file is for coding agents, in the template or in a clinic's own copy of it.
 
 - Node 24. No `node_modules` folder yet? Run `npm ci` before anything else: every command here needs it.
 - `npm run dev`: the app on port 3000, with its database inside the app (nothing to install).
-- Done means that you ran `npm run check` and it passes; never hand that over to the person. When it fails, fix the cause and run it again; do not stop with errors left. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
+- Done means that you ran `npm run check` and it passes; never hand that over to the person. When it fails, fix the cause and run it again; do not stop with errors left. Its tests may print thousands of `TimeoutOverflowWarning` lines, which come from PGlite and are not a failure: wait a minute or two for the summary. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
 - When a request leaves a detail open that is easy to change later (the choices in a list, the place of a field), take the usual one, finish the work and say what you chose. Do not stop to ask.
 - Never put real patient details in a test, a picture, an issue or a commit.
 
