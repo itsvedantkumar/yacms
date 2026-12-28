@@ -10,7 +10,7 @@ This file is for coding agents, in the template or in a clinic's own copy of it.
 
 - Node 24. No `node_modules` folder yet? Run `npm ci` before anything else: every command here needs it.
 - `npm run dev`: the app on port 3000, with its database inside the app (nothing to install).
-- Done means that you ran `npm run check` and it passes; never hand that over to the person. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
+- Done means that you ran `npm run check` and it passes; never hand that over to the person. When it fails, fix the cause and run it again; do not stop with errors left. Its tests may print thousands of `TimeoutOverflowWarning` lines, which come from PGlite and are not a failure: wait a minute or two for the summary. A change someone can see also passes its browser test: `npm run build && npx playwright test <area> --project chromium`, where the areas are the files in `tests/e2e`. Markdown changed: `npx tsx scripts/check-docs.ts`.
 - When a request leaves a detail open that is easy to change later (the choices in a list, the place of a field), take the usual one, finish the work and say what you chose. Do not stop to ask.
 - Never put real patient details in a test, a picture, an issue or a commit.
 
@@ -67,6 +67,14 @@ Do every step, in the order of [docs/build-order.md](docs/build-order.md), and f
 6. Show it: `Details` in `src/app/(app)/patients/[id]/page.tsx`, and its words in `FIELD_WORDS` (`src/app/(app)/reports/audit/sentence.ts`) for the audit log.
 7. Tests: `tests/unit/forms.test.ts`, `tests/services/patients.test.ts`, `tests/services/reports.test.ts` (the words of the audit log), `tests/e2e/patients.spec.ts`.
 8. `docs/data-model.md`, and `docs/spec.md` sections 2 and 3.
+
+A field with a fixed list of choices takes the same steps, built like `sex` and not like a text field. For a patient's language, empty when not known:
+
+- Step 1: `export const language = pgEnum('language', ['hindi', 'english'])` beside `sex`, and the nullable column `language: language('language')`.
+- Labels: `LANGUAGE_LABELS: Record<NonNullable<Patient['language']>, string>` in `src/components/format.ts`, beside `SEX_LABELS`. Use it wherever the value is shown.
+- Step 2: `language: z.enum(language.enumValues, { error: 'Choose a language from the list.' }).nullable()`.
+- Step 3: in `PatientDraft` it is `Language | null`, with `type Language = NonNullable<(typeof patients.$inferSelect)['language']>`, and `null` in `NEW_PATIENT`. Add it to the `Exclude` of the `text` helper, which is for typed text only. The input is a `SelectField` with `<option value="">Not known</option>` first, `value={value.language ?? ''}` and `onChange={(event) => onChange({ ...value, language: (event.target.value || null) as Language | null })}`.
+- Steps 4 and 5: `language` as it is in the draft, and `input.language ?? null` in `cleanDetails`; no empty text to turn into null.
 
 ## Commands
 
