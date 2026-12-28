@@ -1691,9 +1691,9 @@ test('owner', async ({ clinic }) => {
     if (!isPublicDemo) return;
     await boss.button('Add a link').click();
     const dialog = boss.dialog('Add a link');
-    await dialog.getByLabel('Name of the assistant').fill(footer);
+    await dialog.getByLabel('Name of the assistant').fill(`Smoke ${clinic.tag}`);
     await dialog.getByRole('button', { name: 'Make the link' }).click();
-    await expect(dialog.getByText(SWITCHED_OFF)).toBeVisible();
+    await expect(dialog.getByText(WORDS.switchedOff)).toBeVisible();
     await boss.open('/settings/assistants', 'Assistants');
     await expect(boss.main.getByText('No links yet')).toBeVisible();
   });
