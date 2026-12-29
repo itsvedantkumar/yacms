@@ -56,11 +56,11 @@ A bill looks the same in both panes and on its own page (`/bills/[id]`): the pat
 
 ## Tabs
 
-| Section  | Tabs                                            | On                                                                |
-| -------- | ----------------------------------------------- | ----------------------------------------------------------------- |
-| Pharmacy | Alerts, Medicines, Bills, H1 register           | `/pharmacy`, medicines, one medicine, pharmacy bills, H1 register |
-| Lab      | Samples and reports, Lab bills                  | `/lab`, `/lab/bills`                                              |
-| Settings | Clinic, Doctors, Price lists, Staff, Assistants | every settings screen                                             |
+| Section  | Tabs                                            | On                                                                              |
+| -------- | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| Pharmacy | Alerts, Medicines, Bills, H1 register           | `/pharmacy`, medicines, one medicine, one delivery, pharmacy bills, H1 register |
+| Lab      | Samples and reports, Lab bills                  | `/lab`, `/lab/bills`                                                            |
+| Settings | Clinic, Doctors, Price lists, Staff, Assistants | every settings screen                                                           |
 
 The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
@@ -79,14 +79,18 @@ The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
 A record that does not exist shows "Not found" inside the app, with what is missing ("Bill not found") and a button to Home.
 
+## Photos
+
+A kept photo is shown small (on a delivery as wide as its column) and opens at full size in a new tab. A supplier's bill is for the owner and pharmacy, on `/pharmacy/deliveries/[id]`, which the batch on the medicine's page links to. Without a photo that screen says "No photo of the bill". Prescriptions are on the patient's page for all but doctor, by the date written on them, with who sent each and "Show all prescriptions" for older ones. Only the owner has "Remove", and is asked first. No screen uploads a photo.
+
 ## Patients
 
-| Route                 | Who may open it | Its one job                                                                                                                                            |
-| --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/patients`           | all but doctor  | Newest patients, or what the header search found                                                                                                       |
-| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                     |
-| `/patients/[id]`      | all but doctor  | Balance, history, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
-| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                |
+| Route                 | Who may open it | Its one job                                                                                                                                                                         |
+| --------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/patients`           | all but doctor  | Newest patients, or what the header search found                                                                                                                                    |
+| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                  |
+| `/patients/[id]`      | all but doctor  | Balance, history with the prescription photos, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
+| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                             |
 
 ## Front desk
 
@@ -107,15 +111,16 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Pharmacy
 
-| Route                      | Who may open it      | Its one job                                                                              |
-| -------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
-| `/pharmacy`                | pharmacy             | "Running low" and "Expired or expiring soon"; "Add stock", and "New sale" for the owner  |
-| `/pharmacy/sale/new`       | pharmacy             | Sell medicines                                                                           |
-| `/pharmacy/stock-in`       | pharmacy             | "Add stock": enter a delivery                                                            |
-| `/pharmacy/bills`          | front desk, pharmacy | Find pharmacy bills; "New sale" for the owner                                            |
-| `/pharmacy/medicines`      | pharmacy             | One row per batch in stock; "Add medicine" (with its first stock), "Add stock"           |
-| `/pharmacy/medicines/[id]` | pharmacy             | One medicine: batches, manufacturing dates and corrections; "Edit medicine", "Add stock" |
-| `/pharmacy/h1-register`    | pharmacy             | Schedule H1 sales                                                                        |
+| Route                       | Who may open it      | Its one job                                                                              |
+| --------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| `/pharmacy`                 | pharmacy             | "Running low" and "Expired or expiring soon"; "Add stock", and "New sale" for the owner  |
+| `/pharmacy/sale/new`        | pharmacy             | Sell medicines                                                                           |
+| `/pharmacy/stock-in`        | pharmacy             | "Add stock": enter a delivery                                                            |
+| `/pharmacy/bills`           | front desk, pharmacy | Find pharmacy bills; "New sale" for the owner                                            |
+| `/pharmacy/medicines`       | pharmacy             | One row per batch in stock; "Add medicine" (with its first stock), "Add stock"           |
+| `/pharmacy/medicines/[id]`  | pharmacy             | One medicine: batches, manufacturing dates and corrections; "Edit medicine", "Add stock" |
+| `/pharmacy/deliveries/[id]` | pharmacy             | One delivery: the photo of the supplier's bill beside what was entered                   |
+| `/pharmacy/h1-register`     | pharmacy             | Schedule H1 sales                                                                        |
 
 ## Lab
 
@@ -137,7 +142,7 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 | `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"                                            |
 | `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                                                             |
 | `/settings/staff`        | owner           | "Bills and payments" panel (who may bill); staff logins; "Add staff"; a new login shows the steps to pass on |
-| `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off                                                         |
+| `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off; how many photos are kept and the room they take        |
 
 ## Outside the menu
 
@@ -153,14 +158,17 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Addresses used by the app (not screens)
 
-| Route                         | Who may open it                                 | Its one job                                                              |
-| ----------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| `/api/health`                 | anyone; database check needs `HEALTH_KEY`       | Say the app is up                                                        |
-| `/api/patients/search`        | all but doctor                                  | Patient search as you type                                               |
-| `/api/medicines/search`       | pharmacy                                        | Medicine search for a sale                                               |
-| `/api/medicines/for-delivery` | pharmacy                                        | Medicine search for stock-in                                             |
-| `/api/assistant/[token]`      | anyone with the link                            | An assistant adds data through it ([assistant links](assistant-link.md)) |
-| `/api/assistant`              | anyone with a token, in `Authorization: Bearer` | The same, with the token in a header                                     |
-| `/reports/day-end/csv`        | all but doctor (others get only their own)      | Download day-end                                                         |
-| `/reports/doctors/csv`        | owner                                           | Download doctors' share                                                  |
-| `/reports/dues/csv`           | front desk                                      | Download pending payments                                                |
+| Route                           | Who may open it                                 | Its one job                                                              |
+| ------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `/api/health`                   | anyone; database check needs `HEALTH_KEY`       | Say the app is up                                                        |
+| `/api/patients/search`          | all but doctor                                  | Patient search as you type                                               |
+| `/api/medicines/search`         | pharmacy                                        | Medicine search for a sale                                               |
+| `/api/medicines/for-delivery`   | pharmacy                                        | Medicine search for stock-in                                             |
+| `/api/assistant/[token]`        | anyone with the link                            | An assistant adds data through it ([assistant links](assistant-link.md)) |
+| `/api/assistant`                | anyone with a token, in `Authorization: Bearer` | The same, with the token in a header                                     |
+| `/api/assistant/[token]/photos` | anyone with the link                            | An assistant uploads one photo                                           |
+| `/api/assistant/photos`         | anyone with a token, in `Authorization: Bearer` | The same, with the token in a header                                     |
+| `/photos/[id]`                  | by kind of photo (below)                        | One kept photo at full size                                              |
+| `/reports/day-end/csv`          | all but doctor (others get only their own)      | Download day-end                                                         |
+| `/reports/doctors/csv`          | owner                                           | Download doctors' share                                                  |
+| `/reports/dues/csv`             | front desk                                      | Download pending payments                                                |

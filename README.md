@@ -65,7 +65,7 @@ The day in numbers, day-end collection with a cash count, each doctor's share, p
 
 ### What it leaves out
 
-Notes and prescriptions of OPD visits, typed lab results, insurance, ABHA and offline use.
+Typed notes and prescriptions of OPD visits (a photo of a prescription can be kept), typed lab results, insurance, ABHA and offline use.
 
 ## Put it online
 
