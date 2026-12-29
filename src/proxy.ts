@@ -11,7 +11,7 @@ const PUBLIC_PATHS = [
   '/api/health',
   '/robots.txt',
 ];
-// Below an assistant link there is nothing, but a redirect would repeat its token.
+// Further below an assistant link there is nothing, but a redirect would repeat its token.
 const PUBLIC_PREFIXES = ['/r/', '/api/assistant/'];
 
 /**
@@ -63,9 +63,10 @@ function contentSecurityPolicy(nonce: string): string {
 }
 
 /**
- * Not the address of an assistant link: Next.js copies the body of a request that comes
- * through here, and when it is too large writes the address, with the token, to the log.
+ * Not the address of an assistant link, nor that of its photos: Next.js copies the body of
+ * a request that comes through here, and when it is too large writes the address, with the
+ * token, to the log.
  */
 export const config = {
-  matcher: '/((?!_next/|favicon.ico$|api/assistant(?:/[^/]+)?/?$).*)',
+  matcher: '/((?!_next/|favicon.ico$|api/assistant(?:/[^/]+){0,2}/?$).*)',
 };

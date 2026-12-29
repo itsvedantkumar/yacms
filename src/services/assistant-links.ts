@@ -31,6 +31,7 @@ import { assertNotPublicDemo } from '@/domain/demo';
 import { NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
 import { hashToken } from './bills/share';
+import { dropUploads } from './photos';
 
 /*
  * Private links through which the AI assistant of a member of staff adds to the app, and
@@ -211,6 +212,7 @@ export async function revokeAssistantLink(
     if (revoked) {
       // `keepDraft` waits for the row above and then keeps nothing more.
       await tx.update(assistantDrafts).set({ content: null }).where(isUnsavedOf(linkId));
+      await dropUploads(tx, linkId);
       await logAudit(tx, actor, 'assistant_link.revoke', 'assistant_link', linkId);
     } else if ((await tx.$count(assistantLinks, isLink)) === 0) {
       throw new NotFoundError('Link not found.');
