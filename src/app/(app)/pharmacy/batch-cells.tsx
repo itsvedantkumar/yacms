@@ -26,7 +26,10 @@ type MrpProps = { batch: Pick<MedicineBatch, 'packMrpPaise' | 'packSize'> };
 export function MrpCell({ batch: { packMrpPaise, packSize } }: MrpProps) {
   return (
     <span className="tabular-nums">
-      {formatINR(packMrpPaise)} {packSize === 1 ? 'each' : `for ${packSize}`}
+      {formatINR(packMrpPaise)}{' '}
+      <span className="whitespace-nowrap">
+        {packSize === 1 ? 'each' : `for ${packSize}`}
+      </span>
     </span>
   );
 }

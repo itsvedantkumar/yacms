@@ -5,34 +5,52 @@ import { linkButtonClass, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay, formatTime } from '@/components/format';
+import { PhotoStrip } from '@/components/photo-strip';
 import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { BillRow } from '@/services/bills';
 import type { AdmissionRow, VisitRow } from '@/services/patient-history';
+import type { PhotoFacts } from '@/services/photos';
 import { FeeBadge } from '../../opd/visit-facts';
 
 type Props = {
   actor: Actor;
   patientId: number;
   visits: VisitRow[];
+  /** All of them, a photo for each page, the newest first. */
+  prescriptions: PhotoFacts[];
   bills: BillRow[];
   admissions: AdmissionRow[];
-  /** Visits and bills to show; the lists hold one more when there are older ones. */
+  /** How many of each to show; the visits and bills hold one more when there are older ones. */
   shown: number;
 };
 
-/** Visits, bills and admissions, as far as there are any. */
-export function History({ actor, patientId, visits, bills, admissions, shown }: Props) {
-  if (visits.length + bills.length + admissions.length === 0) {
+/** Visits, prescriptions, bills and admissions, as far as there are any. */
+export function History({
+  actor,
+  patientId,
+  visits,
+  prescriptions: photos,
+  bills,
+  admissions,
+  shown,
+}: Props) {
+  if (visits.length + photos.length + bills.length + admissions.length === 0) {
     return (
       <EmptyState title="Nothing here yet">
         {can(actor, 'statement.read')
-          ? 'Visits, bills and admissions of this patient will be listed here.'
-          : 'Your bills for this patient will be listed here.'}
+          ? 'Visits, prescriptions, bills and admissions of this patient will be listed here.'
+          : 'Prescriptions and your bills for this patient will be listed here.'}
       </EmptyState>
     );
   }
+  const prescriptions = [
+    ...Map.groupBy(
+      photos,
+      ({ groupId, writtenOn }) => `${groupId} ${writtenOn}`
+    ).values(),
+  ];
   const showAll = (rows: unknown[], label: string) =>
     rows.length > shown && (
       <Link
@@ -48,6 +66,17 @@ export function History({ actor, patientId, visits, bills, admissions, shown }: 
       {visits.length > 0 && (
         <Section title="Visits" more={showAll(visits, 'Show all visits')}>
           <Visits visits={visits.slice(0, shown)} />
+        </Section>
+      )}
+      {prescriptions.length > 0 && (
+        <Section
+          title="Prescriptions"
+          more={showAll(prescriptions, 'Show all prescriptions')}
+        >
+          <Prescriptions
+            prescriptions={prescriptions.slice(0, shown)}
+            canRemove={can(actor, 'photo.remove')}
+          />
         </Section>
       )}
       {bills.length > 0 && (
@@ -123,6 +152,53 @@ function VisitBill({ visit }: { visit: VisitRow }) {
     <Link href={`/bills/${visit.billId}`} className={`${linkClass} whitespace-nowrap`}>
       {visit.billNo}
     </Link>
+  );
+}
+
+function Prescriptions({
+  prescriptions,
+  canRemove,
+}: {
+  /** The pages of each. */
+  prescriptions: PhotoFacts[][];
+  canRemove: boolean;
+}) {
+  return (
+    <DataTable
+      caption="Prescriptions"
+      rows={prescriptions}
+      rowKey={([first]) => first!.id}
+      empty={null}
+      columns={[
+        {
+          header: 'Written on',
+          className: 'wide:w-54',
+          cell: ([first]) => (
+            <>
+              {formatDay(first!.writtenOn!)}
+              <div className="text-small font-normal text-quiet">
+                Sent by {first!.sentBy}
+                {first!.linkLabel && ` through ${first!.linkLabel}`}
+              </div>
+            </>
+          ),
+        },
+        {
+          header: 'Photos',
+          isLong: true,
+          cell: (pages) => (
+            <div className="py-1.5">
+              <PhotoStrip
+                photos={pages}
+                label={`Prescription of ${formatDay(pages[0]!.writtenOn!)}`}
+                size="thumb"
+                canRemove={canRemove}
+              />
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }
 

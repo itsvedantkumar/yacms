@@ -11,9 +11,11 @@ import {
   lt,
   lte,
   ne,
+  notExists,
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { type Actor, assertCan } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -24,7 +26,9 @@ import {
   medicineBatches,
   medicines,
   patients,
+  photos,
   stockMovements,
+  users,
 } from '@/db/schema';
 import { istDate, istDayRange } from '@/domain/dates';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
@@ -248,21 +252,35 @@ export async function saveMedicine(
 /** They decide whether a sale asks for a prescriber, its tax, and if it can be made. */
 const LOGGED_VALUES = ['scheduleH1', 'gstRateBp', 'isActive'] as const;
 
+/** With the delivery whose bill can be looked at: the newest one with a photo of it. */
+export type ReceivedBatch = MedicineBatch & { billDeliveryId: string | null };
+
 /** With every batch it ever had, earliest expiry first. */
 export async function getMedicine(
   db: Db,
   actor: Actor,
   medicineId: number
-): Promise<{ medicine: Medicine; batches: MedicineBatch[] }> {
+): Promise<{ medicine: Medicine; batches: ReceivedBatch[] }> {
   assertCan(actor, 'stock.manage');
   const [medicine] = await db
     .select()
     .from(medicines)
     .where(eq(medicines.id, medicineId));
   if (!medicine) throw new NotFoundError('Medicine not found.');
+  const billed = db
+    .selectDistinctOn([stockMovements.batchId], {
+      batchId: stockMovements.batchId,
+      deliveryId: stockMovements.requestId,
+    })
+    .from(stockMovements)
+    .innerJoin(photos, eq(photos.deliveryId, stockMovements.requestId))
+    .where(eq(stockMovements.kind, 'stock_in'))
+    .orderBy(asc(stockMovements.batchId), desc(stockMovements.id))
+    .as('billed');
   const batches = await db
-    .select()
+    .select({ ...getTableColumns(medicineBatches), billDeliveryId: billed.deliveryId })
     .from(medicineBatches)
+    .leftJoin(billed, eq(billed.batchId, medicineBatches.id))
     .where(eq(medicineBatches.medicineId, medicineId))
     .orderBy(asc(medicineBatches.expiry), asc(medicineBatches.id));
   return { medicine, batches };
@@ -521,6 +539,71 @@ export async function receiveStock(
     }
     return added;
   });
+}
+
+export type SavedDelivery = {
+  /** The request id it was saved with. */
+  id: string;
+  receivedOn: string;
+  supplier: string | null;
+  by: string;
+  lines: (Pick<
+    MedicineBatch,
+    'medicineId' | 'batchNo' | 'expiry' | 'packSize' | 'packMrpPaise'
+  > & { medicineName: string; unit: string; units: number })[];
+};
+
+/** What one delivery put into stock, to compare with the bill of the supplier. */
+export async function getDelivery(
+  db: Db,
+  actor: Actor,
+  requestId: string
+): Promise<SavedDelivery> {
+  assertCan(actor, 'stock.manage');
+  const earlier = alias(stockMovements, 'earlier');
+  const rows = await db
+    .select({
+      line: {
+        medicineId: medicines.id,
+        medicineName: medicines.name,
+        unit: medicines.unit,
+        batchNo: medicineBatches.batchNo,
+        expiry: medicineBatches.expiry,
+        packSize: medicineBatches.packSize,
+        packMrpPaise: medicineBatches.packMrpPaise,
+        units: stockMovements.qtyDelta,
+      },
+      supplier: medicineBatches.supplier,
+      isNewBatch: notExists(
+        db
+          .select({ id: earlier.id })
+          .from(earlier)
+          .where(
+            and(
+              eq(earlier.batchId, stockMovements.batchId),
+              lt(earlier.id, stockMovements.id)
+            )
+          )
+      ).mapWith(Boolean),
+      by: users.fullName,
+      at: stockMovements.createdAt,
+    })
+    .from(stockMovements)
+    .innerJoin(medicineBatches, eq(medicineBatches.id, stockMovements.batchId))
+    .innerJoin(medicines, eq(medicines.id, medicineBatches.medicineId))
+    .innerJoin(users, eq(users.id, stockMovements.createdBy))
+    .where(
+      and(eq(stockMovements.requestId, requestId), eq(stockMovements.kind, 'stock_in'))
+    )
+    .orderBy(asc(stockMovements.id));
+  const [first] = rows;
+  if (!first) throw new NotFoundError('Delivery not found.');
+  // A batch keeps the supplier it first came from, so one that was there already tells less.
+  const { supplier } = rows.find(({ isNewBatch }) => isNewBatch) ?? first;
+  return {
+    ...{ id: requestId, receivedOn: istDate(first.at), supplier, by: first.by },
+    lines: rows.map(({ line }) => line),
+  };
 }
 
 /** The same form sent twice at once: the second waits here and then finds the first. */

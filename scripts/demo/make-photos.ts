@@ -1,6 +1,7 @@
 /*
  * Draws the two photos of the demo and of the browser tests, into `scripts/demo/photos`:
- * a supplier's bill and a prescription. Everybody and everything on them is made up.
+ * a supplier's bill and a prescription. Everybody and everything on them is made up. They
+ * have no date, because the seeds keep them with a new one each time.
  *
  *   npx tsx scripts/demo/make-photos.ts
  */
@@ -18,7 +19,7 @@ const SIGNATURE = `<svg class="signature" viewBox="0 0 240 90"><path d="M8 62C30
   38S20 88 34 70 74 30 78 44s-14 28 0 20 18-26 26-18-8 24 6 16 22-34 28-20-10 28 6 18 26-22
   40-16 20 6 48-10M20 80c60-12 130-14 196-6"/></svg>`;
 
-/** Medicines, pack sizes and prices as in `catalog.ts`; the rates are before GST. */
+/** `PHOTOGRAPHED_DELIVERY` in `catalog.ts` enters these lines. The rates are before GST. */
 const BILL = `
   <header>
     <div>
@@ -27,7 +28,7 @@ const BILL = `
     </div>
     <div class="right">
       <h2>Tax invoice</h2>
-      <p>No. <b>ED/2026/0412</b><br>Date <b>28 Dec 2026</b></p>
+      <p>No. <b>ED/0412</b></p>
     </div>
   </header>
   <section class="to">
@@ -43,15 +44,15 @@ const BILL = `
     </thead>
     <tbody>
       <tr>
-        <td>Ibuprofen 400</td><td>IBX2607</td><td>06/2028</td><td>15</td>
+        <td>Ibuprofen 400</td><td>IBX2607</td><td>06/2030</td><td>15</td>
         <td>30${TICK}</td><td>28.00</td><td>20.00</td><td>600.00</td>
       </tr>
       <tr>
-        <td>Cetirizine 10</td><td>CTZ1184</td><td>09/2028</td><td>10</td>
+        <td>Cetirizine 10</td><td>CTZ1184</td><td>09/2030</td><td>10</td>
         <td>40${TICK}</td><td>18.00</td><td>12.50</td><td>500.00</td>
       </tr>
       <tr>
-        <td>Pantoprazole 40</td><td>PNT0935</td><td>03/2028</td><td>15</td>
+        <td>Pantoprazole 40</td><td>PNT0935</td><td>12/2030</td><td>15</td>
         <td>40${TICK}</td><td>140.00</td><td>96.00</td><td>3,840.00</td>
       </tr>
     </tbody>
@@ -82,7 +83,7 @@ const PRESCRIPTION = `
   <section class="patient">
     <p>Patient<br><b>Asha Example</b></p>
     <p>Age and sex<br><b>34 y, Female</b></p>
-    <p>Date<br><b>28 Dec 2026</b></p>
+    <p>Weight<br><b>58 kg</b></p>
   </section>
   <p class="finding"><b>Complaint:</b> fever and sore throat for 2 days</p>
   <p class="finding"><b>Found:</b> temperature 100.4 °F, throat red, chest clear</p>

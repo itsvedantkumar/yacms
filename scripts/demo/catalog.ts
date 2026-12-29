@@ -271,6 +271,24 @@ export const MEDICINES: DemoMedicine[] = [
   },
 ];
 
+/**
+ * The delivery whose bill is on `photos/supplier-bill.webp`, where `make-photos.ts` printed
+ * these batches. Packs and prices are those of `MEDICINES`.
+ */
+export const PHOTOGRAPHED_DELIVERY: {
+  supplier: string;
+  mfgDate: string;
+  batches: Record<string, { batchNo: string; expiry: string }>;
+} = {
+  supplier: 'Example Distributors',
+  mfgDate: '2026-01-01',
+  batches: {
+    'Ibuprofen 400': { batchNo: 'IBX2607', expiry: '2030-06-30' },
+    'Cetirizine 10': { batchNo: 'CTZ1184', expiry: '2030-09-30' },
+    'Pantoprazole 40': { batchNo: 'PNT0935', expiry: '2030-12-31' },
+  },
+};
+
 type Prescription = [medicine: string, qty: number][];
 /** Sold together, with the number of units. */
 export const PRESCRIPTIONS: Record<'adult' | 'child', Prescription[]> = {

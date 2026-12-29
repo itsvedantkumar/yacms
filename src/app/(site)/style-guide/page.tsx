@@ -8,7 +8,16 @@ import { Buttons, Choices, Fields, Links, Payment, Search } from './controls';
 import { Colours, Corners, Icons, Layout, Spacing, Type } from './foundations';
 import { type Section, SECTIONS } from './manifest';
 import { MenuAndHeader } from './menu-and-header';
-import { Badges, Cards, Dialogs, Messages, Numbers, SectionTabs, Tables } from './parts';
+import {
+  Badges,
+  Cards,
+  Dialogs,
+  Messages,
+  Numbers,
+  Photos,
+  SectionTabs,
+  Tables,
+} from './parts';
 import { Paper, Templates } from './screens';
 import { SectionNav } from './section-nav';
 
@@ -31,6 +40,7 @@ const CONTENT: Record<Section['id'], ComponentType> = {
   messages: Messages,
   cards: Cards,
   tables: Tables,
+  photos: Photos,
   tabs: SectionTabs,
   numbers: Numbers,
   dialogs: Dialogs,

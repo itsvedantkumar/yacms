@@ -35,6 +35,9 @@ export const DEMO_PASSWORDS = {
 
 export const EXPIRED_TOKEN = 'e2e-expired-link';
 
+/** A delivery of Ibuprofen 400 from Example Distributors, with a photo of its bill. */
+export const SEEDED_DELIVERY = '5eeded00-0000-4000-8000-000000000001';
+
 /** Ids of the seeded bills, written by the seed for the specs to read. */
 export type SeededBills = {
   /** OPD, Rs 1,000, nothing paid, with a phone number. Two, each changed by one test. */

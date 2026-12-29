@@ -23,6 +23,7 @@ import {
   recordPayment,
 } from '@/services/bills';
 import { createPatient } from '@/services/patients';
+import { receiveStock } from '@/services/stock';
 import { saveSummaryDraft, signSummary } from '@/services/summaries';
 import { insertUser } from '@/services/users';
 import {
@@ -30,6 +31,7 @@ import {
   type Project,
   PROJECTS,
   SEEDED_BILLS_FILE,
+  SEEDED_DELIVERY,
   type SeededBills,
   USERS,
 } from '../tests/e2e/seed-data';
@@ -39,6 +41,7 @@ import {
   makeBatch,
   makeDoctor,
   makeMedicine,
+  makePhoto,
   makeService,
   makeSitting,
 } from '../tests/helpers/fixtures';
@@ -114,8 +117,25 @@ async function seed(tx: Db): Promise<Record<Project, SeededBills>> {
   const birth = { years: 34 };
   const asha = { name: 'Asha Example', sex: 'female', phone: '9800000001' } as const;
   const ravi = { name: 'Ravi Sample', sex: 'male', phone: '9800000002' } as const;
-  await createPatient(tx, actors.front_desk, { ...asha, birth });
+  const { id: patientId } = await createPatient(tx, actors.front_desk, {
+    ...{ ...asha, birth },
+  });
+  await makePhoto(tx, {
+    ...{ kind: 'prescription', patientId, writtenOn: inDays(0) },
+    createdBy: actors.front_desk.id,
+  });
   await createPatient(tx, actors.front_desk, { ...ravi, birth });
+
+  const { id: medicineId } = await makeMedicine(tx, { name: 'Ibuprofen 400' });
+  const batch = { batchNo: 'IBX2607', mfgDate: '2026-01-01', expiry: '2030-06-30' };
+  await receiveStock(tx, actors.pharmacy, {
+    ...{ requestId: SEEDED_DELIVERY, supplier: 'Example Distributors' },
+    rows: [{ medicineId, ...batch, packSize: 15, packMrpPaise: 2_800, packs: 30 }],
+  });
+  await makePhoto(tx, {
+    ...{ kind: 'supplier_bill', deliveryId: SEEDED_DELIVERY },
+    createdBy: actors.pharmacy.id,
+  });
 
   const bills = {} as Record<Project, SeededBills>;
   for (const project of PROJECTS) {

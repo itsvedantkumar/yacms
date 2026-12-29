@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
-import { LinkButton } from '@/components/button';
+import { LinkButton, linkClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
@@ -9,7 +10,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { countUnits } from '@/domain/stock';
-import { getMedicine, type MedicineBatch } from '@/services/stock';
+import { getMedicine, type ReceivedBatch } from '@/services/stock';
 import { ExpiryCell, MrpCell } from '../../batch-cells';
 import { PharmacyLinks } from '../../pharmacy-links';
 import { CorrectStockButton } from './correct-stock-button';
@@ -25,7 +26,7 @@ export default async function MedicinePage({ params }: Props) {
   const id = idParam((await params).id);
   const { medicine, batches } = await orNotFound(getMedicine(await getDb(), actor, id));
   const today = istDate();
-  const isExpired = (batch: MedicineBatch) => batch.expiry < today;
+  const isExpired = (batch: ReceivedBatch) => batch.expiry < today;
   const present = batches.filter((batch) => batch.qtyOnHand > 0);
   const usedUp = batches.filter((batch) => batch.qtyOnHand === 0);
   const sellable = present
@@ -33,7 +34,7 @@ export default async function MedicinePage({ params }: Props) {
     .reduce((total, batch) => total + batch.qtyOnHand, 0);
   const { unit } = medicine;
 
-  const columns: Column<MedicineBatch>[] = [
+  const columns: Column<ReceivedBatch>[] = [
     { header: 'Batch', cell: (batch) => batch.batchNo },
     { header: 'Mfg.', cell: (batch) => <MfgDateButton batch={batch} /> },
     {
@@ -47,6 +48,14 @@ export default async function MedicinePage({ params }: Props) {
         <>
           {formatDay(batch.receivedOn)}
           <div className="text-small text-quiet">{batch.supplier}</div>
+          {batch.billDeliveryId && (
+            <Link
+              href={`/pharmacy/deliveries/${batch.billDeliveryId}`}
+              className={`text-small ${linkClass}`}
+            >
+              Supplier&apos;s bill
+            </Link>
+          )}
         </>
       ),
     },

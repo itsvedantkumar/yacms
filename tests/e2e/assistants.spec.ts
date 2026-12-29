@@ -1,36 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
-import { istDate } from '../../src/domain/dates';
+import type { Page } from '@playwright/test';
+import { callTool, makeLink, monthIn, newAssistant, rowOf, send } from './assistant';
 import { expectAccessible } from './checks';
-import { expect, expectNoSidewaysScroll, main, test, updateApp } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 // Both browsers make links in one list, so each test looks only at its own.
 test.use({ role: 'owner' });
-
-const rowOf = (page: Page, label: string) =>
-  main(page).getByRole('row').filter({ hasText: label });
-
-/** Ends with the message on screen, and returns it with the address in it. */
-async function makeLink(
-  page: Page,
-  person: string,
-  label: string,
-  { isUpdated = false } = {}
-) {
-  await page.goto('/settings/assistants');
-  if (isUpdated) await updateApp(page);
-  await page.getByRole('button', { name: 'Add a link' }).click();
-  const form = page.getByRole('dialog', { name: 'Add a link' });
-  await form.getByLabel('For').selectOption({ label: person });
-  await form.getByLabel('Name of the assistant').fill(label);
-  await form.getByRole('button', { name: 'Make the link' }).click();
-  const ready = page.getByRole('dialog', { name: 'Link is ready' });
-  await expect(ready).toBeVisible();
-  const message = await ready.getByLabel('Message for the assistant').inputValue();
-  const [url] = /http\S+\/api\/assistant\/[\w-]{43}(?= )/.exec(message) ?? [];
-  expect(message).toContain('Clinic app of Example Clinic (private): http');
-  return { ready, message, url: url! };
-}
 
 async function turnOff(page: Page, label: string, person: string) {
   await rowOf(page, label).getByRole('button', { name: 'Turn off' }).click();
@@ -44,37 +18,6 @@ async function turnOff(page: Page, label: string, person: string) {
   await expect(rowOf(page, label)).toContainText('Turned off');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rowOf(page, label).getByRole('button')).toHaveCount(0);
-}
-
-/** As an assistant sends it: with the link and no login. */
-const send = (
-  assistant: APIRequestContext,
-  url: string,
-  method: string,
-  params: object
-) =>
-  assistant.post(url, {
-    headers: { Accept: 'application/json, text/event-stream' },
-    data: { jsonrpc: '2.0', id: randomUUID(), method, params },
-  });
-
-async function callTool(
-  assistant: APIRequestContext,
-  url: string,
-  name: string,
-  input: object
-) {
-  const answer = await send(assistant, url, 'tools/call', { name, arguments: input });
-  expect(answer.status()).toBe(200);
-  const { result } = await answer.json();
-  expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
-  return result.structuredContent;
-}
-
-/** `02/2028`, as printed on a pack. */
-function monthIn(days: number): string {
-  const [year, month] = istDate(new Date(Date.now() + days * 86_400_000)).split('-');
-  return `${month}/${year}`;
 }
 
 test('a link is shown also when the app was updated in the meantime', async ({
@@ -106,9 +49,7 @@ test('an assistant adds stock through its link, until the owner turns it off', a
   await expect(rowOf(page, label)).toContainText('Working');
   await expectNoSidewaysScroll(page);
 
-  const assistant = await playwright.request.newContext({
-    storageState: { cookies: [], origins: [] },
-  });
+  const assistant = await newAssistant({ playwright });
   const hello = {
     protocolVersion: '2025-06-18',
     capabilities: {},
@@ -184,7 +125,7 @@ test('the message with the link is shown once, and not lost by a slip', async ({
   await expect(name).toBeFocused();
   await form.getByLabel('For').selectOption({ label: 'Omkar Example (owner)' });
   await expect(form.getByLabel('For')).toHaveAccessibleDescription(
-    'Can add: medicines and stock, doctors and their timings, price lists, new patients.'
+    'Can add: medicines and stock, doctors and their timings, price lists, new patients, prescription photos.'
   );
   await expectAccessible(page);
 
@@ -256,9 +197,7 @@ test('the link of a person without access can be turned off, and stays off', asy
   const { ready, url } = await makeLink(page, `${person} (pharmacy)`, label);
   await ready.getByRole('button', { name: 'Done' }).click();
   await expect(rowOf(page, label)).toBeVisible();
-  const assistant = await playwright.request.newContext({
-    storageState: { cookies: [], origins: [] },
-  });
+  const assistant = await newAssistant({ playwright });
   const status = async () => (await send(assistant, url, 'tools/list', {})).status();
   expect(await status()).toBe(200);
 

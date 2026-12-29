@@ -5,7 +5,7 @@ import { headerActions, ROUTES } from '../nav';
 
 const LINKS = [
   { href: '/pharmacy', label: 'Alerts' },
-  { href: '/pharmacy/medicines', label: 'Medicines' },
+  { href: '/pharmacy/medicines', label: 'Medicines', also: '/pharmacy/deliveries' },
   { href: '/pharmacy/bills', label: 'Bills' },
   { href: '/pharmacy/h1-register', label: 'H1 register' },
 ] as const;

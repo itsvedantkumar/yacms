@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type { ROUTES } from '../../src/app/(app)/nav';
 import type { Role } from '../../src/auth/permissions';
 import { istDate } from '../../src/domain/dates';
+import { SEEDED_DELIVERY } from './seed-data';
 
 /** Every screen, for the checks that go over all of them and for the pictures. */
 export type Screen = {
@@ -107,7 +108,13 @@ export const SCREENS: Screen[] = [
     role: 'front_desk',
     path: '/patients/new',
   },
-  { name: 'patient', route: '/patients/[id]', role: 'front_desk', path: patient },
+  {
+    name: 'patient',
+    route: '/patients/[id]',
+    role: 'front_desk',
+    // With a prescription.
+    path: (page) => linkOn(page, /^\/patients\/\d+$/, '/patients?q=Asha%20Example'),
+  },
   {
     name: 'patient-edit',
     route: '/patients/[id]/edit',
@@ -237,6 +244,12 @@ export const SCREENS: Screen[] = [
     route: '/pharmacy/medicines/[id]',
     role: 'pharmacy',
     path: (page) => linkOn(page, /^\/pharmacy\/medicines\/\d+$/, '/pharmacy/medicines'),
+  },
+  {
+    name: 'delivery',
+    route: '/pharmacy/deliveries/[id]',
+    role: 'pharmacy',
+    path: `/pharmacy/deliveries/${SEEDED_DELIVERY}`,
   },
   {
     name: 'h1-register',

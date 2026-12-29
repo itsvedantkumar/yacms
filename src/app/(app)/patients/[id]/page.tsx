@@ -19,6 +19,7 @@ import {
   patientVisits,
 } from '@/services/patient-history';
 import { getPatient, mayWelcome, type Patient } from '@/services/patients';
+import { patientPrescriptions } from '@/services/photos';
 import { History } from './history';
 
 export const metadata: Metadata = { title: 'Patient' };
@@ -39,11 +40,12 @@ export default async function PatientPage({ params, searchParams }: Props) {
   const patient = await orNotFound(getPatient(db, actor, patientId));
   // One more than is shown tells whether there are older ones.
   const page = { patientId, limit: shown + 1 };
-  const [balancePaise, admissions, bills, visits] = await Promise.all([
+  const [balancePaise, admissions, bills, visits, prescriptions] = await Promise.all([
     patientBalance(db, actor, patientId),
     patientAdmissions(db, actor, patientId),
     listBills(db, actor, page),
     can(actor, 'appointment.manage') ? patientVisits(db, actor, page) : [],
+    patientPrescriptions(db, actor, patientId),
   ]);
   const stay = admissions.find((admission) => admission.status === 'admitted');
   return (
@@ -74,6 +76,7 @@ export default async function PatientPage({ params, searchParams }: Props) {
           actor={actor}
           patientId={patientId}
           visits={visits}
+          prescriptions={prescriptions}
           bills={bills}
           admissions={admissions}
           shown={shown}

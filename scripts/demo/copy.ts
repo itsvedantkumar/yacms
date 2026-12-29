@@ -12,6 +12,7 @@ const TABLES: PgTable[] = [
   schema.doctorSittings,
   schema.doctorLeaves,
   schema.patients,
+  schema.photos,
   schema.services,
   schema.medicines,
   schema.medicineBatches,

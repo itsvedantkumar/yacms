@@ -28,6 +28,7 @@ import {
   type Delivery,
   type DeliveryRow,
   expiringSoon,
+  getDelivery,
   getDeliveryMedicine,
   getMedicine,
   h1Register,
@@ -53,6 +54,7 @@ import {
   makeDoctor,
   makeMedicine,
   makePatient,
+  makePhoto,
   updateSettings,
 } from '../helpers/fixtures';
 
@@ -874,6 +876,93 @@ describe('a medicine with its first stock', () => {
   });
 });
 
+describe('a delivery that was saved', () => {
+  const billOf = (deliveryId: string) =>
+    makePhoto(db, { kind: 'supplier_bill', deliveryId, createdBy: pharm.id });
+  const billIds = async (medicineId: number) =>
+    (await getMedicine(db, pharm, medicineId)).batches.map((b) => b.billDeliveryId);
+
+  test('is read back as it was entered, and nothing of another one', async () => {
+    const one = await makeMedicine(db);
+    const two = await makeMedicine(db, { unit: 'bottle' });
+    const id = randomUUID();
+    await deliver({
+      ...{ requestId: id, supplier: ' Example Distributors ' },
+      rows: [
+        tenPacksOf15(one.id),
+        { ...tenPacksOf15(two.id), batchNo: 'c-2', packSize: 1, packs: 5 },
+      ],
+    });
+    // Shortly after midnight in India, still the day before in London.
+    await db
+      .update(stockMovements)
+      .set({ createdAt: new Date('2026-12-27T19:00:00Z') })
+      .where(eq(stockMovements.requestId, id));
+    await deliver({ supplier: 'Someone Else', rows: [tenPacksOf15(one.id)] });
+    await adjust({
+      batchId: (await getMedicine(db, pharm, one.id)).batches[0]!.id,
+      ...{ qtyDelta: -4, reason: 'Broken' },
+    });
+
+    const batch = { expiry: '2099-02-28', packMrpPaise: 9_000 };
+    expect(await getDelivery(db, pharm, id)).toEqual({
+      ...{ id, supplier: 'Example Distributors', by: pharm.name },
+      receivedOn: '2026-12-28',
+      lines: [
+        {
+          ...{ medicineId: one.id, medicineName: one.name, unit: 'tablet' },
+          ...{ ...batch, batchNo: 'AB-1', packSize: 15, units: 150 },
+        },
+        {
+          ...{ medicineId: two.id, medicineName: two.name, unit: 'bottle' },
+          ...{ ...batch, batchNo: 'C-2', packSize: 1, units: 5 },
+        },
+      ],
+    });
+  });
+
+  test('has its own supplier, not that of a batch it only added to', async () => {
+    const [known, fresh] = [await makeMedicine(db), await makeMedicine(db)];
+    await deliver({ supplier: 'First Agency', rows: [tenPacksOf15(known.id)] });
+    const id = randomUUID();
+    await deliver({
+      ...{ requestId: id, supplier: 'Second Agency' },
+      rows: [tenPacksOf15(known.id), tenPacksOf15(fresh.id)],
+    });
+    expect((await getDelivery(db, pharm, id)).supplier).toBe('Second Agency');
+  });
+
+  test('that is not there, or is a correction, is not found', async () => {
+    const id = randomUUID();
+    const { id: medicineId } = await makeMedicine(db);
+    const { batchId } = await receive(tenPacksOf15(medicineId));
+    await adjust({ requestId: id, batchId, qtyDelta: 3, reason: 'Found' });
+    for (const wrong of [id, randomUUID()]) {
+      await expect(getDelivery(db, pharm, wrong)).rejects.toThrow(
+        new NotFoundError('Delivery not found.')
+      );
+    }
+  });
+
+  test('is named by its batches while a photo of its bill is kept', async () => {
+    const { id: medicineId } = await makeMedicine(db);
+    const rows = [tenPacksOf15(medicineId)];
+    const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+    await deliver({ requestId: first, rows });
+    await deliver({ rows: [{ ...rows[0]!, batchNo: 'ZZ-9', expiry: '2099-12-31' }] });
+    expect(await billIds(medicineId)).toEqual([null, null]);
+    await billOf(first);
+    // Two pages of one bill are one delivery.
+    await billOf(first);
+    expect(await billIds(medicineId)).toEqual([first, null]);
+    await deliver({ requestId: second, rows });
+    await deliver({ requestId: third, rows });
+    expect(await billIds(medicineId)).toEqual([first, null]);
+    await billOf(second);
+    expect(await billIds(medicineId)).toEqual([second, null]);
+  });
+});
+
 describe('the manufacturing date of a batch in stock', () => {
   const setMfgDate = (batchId: number, mfgDate: string) =>
     setBatchMfgDate(db, pharm, { batchId, mfgDate });
@@ -1034,6 +1123,7 @@ test('other desks cannot sell or touch the stock', async () => {
     () => saleTaxRules(db, front),
     () => saveMedicine(db, front, { ...NEW_MEDICINE, name: 'X' }),
     () => getMedicine(db, front, 1),
+    () => getDelivery(db, front, randomUUID()),
     () => listMedicines(db, front),
     () => lowStock(db, front),
     () => receiveStock(db, front, { requestId: randomUUID(), rows: [tenPacksOf15(1)] }),

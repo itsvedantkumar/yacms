@@ -14,6 +14,7 @@ import {
   type LinkState,
   listAssistantLinks,
 } from '@/services/assistant-links';
+import { photoRoom } from '@/services/photos';
 import { SettingsTabs } from '../settings-tabs';
 import { turnOffLink } from './actions';
 import { AddLink, AddLinkButton } from './add-link-button';
@@ -28,6 +29,9 @@ const STATES: Record<LinkState, [Tone, string]> = {
 };
 
 const inWords = (areas: LinkArea[]) => areas.map((area) => AREA_WORDS[area]).join(', ');
+
+const megabytes = (bytes: number) =>
+  (bytes / 1_000_000).toLocaleString('en-IN', { maximumFractionDigits: 1 });
 
 const COLUMNS: Column<AssistantLinkRow>[] = [
   {
@@ -91,9 +95,10 @@ const COLUMNS: Column<AssistantLinkRow>[] = [
 export default async function AssistantsPage() {
   const actor = await requirePermission('user.manage');
   const db = await getDb();
-  const [links, people] = await Promise.all([
+  const [links, people, room] = await Promise.all([
     listAssistantLinks(db, actor),
     linkPeople(db, actor),
+    photoRoom(db, actor),
   ]);
   const hasLinks = links.length > 0;
   return (
@@ -116,15 +121,24 @@ export default async function AssistantsPage() {
           empty={
             <EmptyState title="No links yet" action={<AddLinkButton />}>
               A link lets one person&apos;s AI assistant add medicines, stock, doctors,
-              prices and new patients from a photo or a message. It asks before it saves.
+              prices and new patients, and keep photos of suppliers&apos; bills and
+              prescriptions. You send it a photo, a voice note, a video or a message, and
+              it asks before it saves.
             </EmptyState>
           }
         />
         {hasLinks && (
-          <p className="text-small text-quiet">
-            A link stops working after 30 days without use. It cannot read patient
-            records, bills or payments.
-          </p>
+          <div className="space-y-1 text-small text-quiet">
+            <p>
+              A link stops working after 30 days without use. It cannot read bills or
+              payments. Of a patient it learns only the name, for a number it is given
+              with a prescription.
+            </p>
+            <p>
+              Photos kept: {room.count}, using {megabytes(room.usedBytes)} MB of{' '}
+              {megabytes(room.roomBytes)} MB.
+            </p>
+          </div>
         )}
       </Page>
     </AddLink>

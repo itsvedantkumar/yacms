@@ -13,11 +13,13 @@ import { loadActor } from '@/auth/session';
 import type { Db } from '@/db/client';
 import * as schema from '@/db/schema';
 import { financialYear, istDate } from '@/domain/dates';
+import { formatExpiry } from '@/domain/stock';
 import { listOpd } from '@/services/appointments';
 import { logAudit } from '@/services/audit';
 import { createPatient } from '@/services/patients';
-import { dues } from '@/services/patient-history';
-import { expiringSoon, listMedicines, lowStock } from '@/services/stock';
+import { dues, patientVisits } from '@/services/patient-history';
+import { deliveryPhotos, patientPrescriptions } from '@/services/photos';
+import { expiringSoon, getDelivery, listMedicines, lowStock } from '@/services/stock';
 import { getSummary, listSummaryWork } from '@/services/summaries';
 import { copyRows } from '../../scripts/demo/copy';
 import { seedDemo } from '../../scripts/demo/seed';
@@ -132,6 +134,37 @@ test.each([
     expect(await db.$count(schema.medicineBatches, isNull(mfgDate))).toBe(0);
     const listed = await listMedicines(db, actor);
     expect(listed.filter(({ batches }) => batches.length > 1).length).toBeGreaterThan(2);
+
+    // What the two photos show is what was entered.
+    const [bill] = await db
+      .select({ deliveryId: schema.photos.deliveryId })
+      .from(schema.photos)
+      .where(eq(schema.photos.kind, 'supplier_bill'));
+    const delivery = await getDelivery(db, actor, bill!.deliveryId!);
+    expect(await deliveryPhotos(db, actor, delivery.id)).toHaveLength(1);
+    expect(delivery.supplier).toBe('Example Distributors');
+    expect(
+      delivery.lines.map((line) => [
+        ...[line.medicineName, line.batchNo, formatExpiry(line.expiry)],
+        ...[line.packSize, line.units / line.packSize, line.packMrpPaise / 100],
+      ])
+    ).toEqual([
+      ['Ibuprofen 400', 'IBX2607', '06/2030', 15, 30, 28],
+      ['Cetirizine 10', 'CTZ1184', '09/2030', 10, 40, 18],
+      ['Pantoprazole 40', 'PNT0935', '12/2030', 15, 40, 140],
+    ]);
+    const [asha] = await db
+      .select()
+      .from(schema.patients)
+      .where(eq(schema.patients.name, 'Asha Example'));
+    const [prescription] = await patientPrescriptions(db, actor, asha!.id);
+    const visitsOfAsha = await patientVisits(db, actor, {
+      ...{ patientId: asha!.id, limit: 100 },
+    });
+    const { writtenOn } = prescription!;
+    expect(
+      visitsOfAsha.filter(({ date }) => date === writtenOn).map((v) => v.doctorName)
+    ).toEqual(['Dr Demo One']);
 
     // Every screen has something to show.
     const visits = (await listOpd(db, actor, { date: istDate(now) })).flatMap((doctor) =>

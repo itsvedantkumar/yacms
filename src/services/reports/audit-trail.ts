@@ -57,6 +57,10 @@ type Detail = {
   version?: number;
   /** Of a login: the doctor it signs for. */
   doctorId?: number | null;
+  /** Of photos: what they show, how many, and the delivery of a supplier's bill. */
+  kind?: string;
+  photos?: number;
+  deliveryId?: string | null;
   /** Whether the staff may make bills from then on. */
   staffBilling?: boolean;
 } & MedicineRules;

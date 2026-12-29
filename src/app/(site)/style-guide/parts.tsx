@@ -7,10 +7,13 @@ import { EmptyState } from '@/components/empty-state';
 import { TextAreaField } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Panel } from '@/components/panel';
+import { PhotoStrip } from '@/components/photo-strip';
 import { StatStrip } from '@/components/stat';
 import { BillStatusBadge, StatusBadge, type Tone } from '@/components/status-badge';
 import { Tabs } from '@/components/tabs';
 import { formatINR } from '@/domain/money';
+import prescription from '../../../../scripts/demo/photos/prescription.webp';
+import supplierBill from '../../../../scripts/demo/photos/supplier-bill.webp';
 import { ConfirmButton, DialogButton, FormErrorStates } from './live';
 import { ASHA, LONG_NAME } from './samples';
 import { PageFrame, Specimen, State, States } from './specimen';
@@ -344,6 +347,56 @@ function PhoneList() {
         </g>
       ))}
     </svg>
+  );
+}
+
+export function Photos() {
+  return (
+    <>
+      <Specimen
+        name="Small, in a list"
+        code="PhotoStrip, thumb"
+        use="The pages of one paper side by side, in their order. Pressing one opens it in a new tab."
+      >
+        <States columns={2}>
+          <State label="For the desks">
+            <PhotoStrip
+              photos={[
+                { id: 'page-1', ...prescription },
+                { id: 'page-2', ...prescription },
+              ]}
+              label="Prescription"
+              size="thumb"
+              canRemove={false}
+            />
+          </State>
+          <State label="For the owner">
+            <div inert>
+              <PhotoStrip
+                photos={[{ id: 'page-1', ...prescription }]}
+                label="Prescription"
+                size="thumb"
+                canRemove
+              />
+            </div>
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="Large, to compare with"
+        code="PhotoStrip, column"
+        use="As wide as its column, beside what was entered from it."
+      >
+        <div inert className="max-w-form">
+          <PhotoStrip
+            photos={[{ id: 'bill', ...supplierBill }]}
+            label="Supplier's bill"
+            size="column"
+            canRemove
+          />
+        </div>
+      </Specimen>
+    </>
   );
 }
 
