@@ -288,6 +288,8 @@ export async function openLink(
  * 2. `lockNewPatients`, before `save` touches a row of the clinic. Who waits here holds
  *    nothing but the own link and draft, which nobody with this lock asks for.
  * 3. The rows that the services lock, as for staff.
+ * 4. `lockLink`, before the photos and drafts of the link: `revokeAssistantLink` takes
+ *    them in this order too.
  */
 
 /**
@@ -308,6 +310,19 @@ export async function holdLink(tx: Db, { linkId }: OpenedLink): Promise<void> {
 /** So that of two links that register the same person, the second sees the first. */
 export async function lockNewPatients(tx: Db): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(5, 0)`);
+}
+
+/**
+ * Keeps the link from being turned off until the transaction ends. Nobody would clean up
+ * what is stored for it after `revokeAssistantLink` has.
+ */
+export async function lockLink(tx: Db, { linkId }: OpenedLink): Promise<void> {
+  const [working] = await tx
+    .select({ id: assistantLinks.id })
+    .from(assistantLinks)
+    .where(and(eq(assistantLinks.id, linkId), isNull(assistantLinks.revokedAt)))
+    .for('share');
+  if (!working) throw new ValidationError('This link was turned off.');
 }
 
 const isUnsavedOf = (linkId: number) =>
@@ -342,6 +357,9 @@ export async function cleanDrafts(db: Db, now = new Date()): Promise<void> {
     .where(idle(lt(createdAt, before(now, DRAFT_KEEP_HOURS * HOUR))));
 }
 
+/** When a draft made at `now` can no longer be saved. */
+export const draftEnd = (now: Date) => new Date(now.getTime() + DRAFT_MINUTES * MINUTE);
+
 /**
  * Stores what `prepare` has checked, unless the link has used up one of its limits, and
  * ends the draft before it. In a transaction that began with `holdLink`.
@@ -353,6 +371,7 @@ export async function keepDraft(
     id: string;
     content: object;
     items: number;
+    /** New ones and those looked up by their number. */
     patients: number;
     lookAlikes: string[];
   },
@@ -360,14 +379,7 @@ export async function keepDraft(
 ): Promise<void> {
   const { linkId } = link;
   const { createdAt, savedAt } = assistantDrafts;
-  // Nobody would empty a draft that comes after `revokeAssistantLink` has.
-  const [working] = await tx
-    .select({ id: assistantLinks.id })
-    .from(assistantLinks)
-    .where(and(eq(assistantLinks.id, linkId), isNull(assistantLinks.revokedAt)))
-    .for('share');
-  if (!working) throw new ValidationError('This link was turned off.');
-
+  await lockLink(tx, link);
   const [used] = await tx
     .select({
       lastHour: sql`count(*) filter (where ${gt(createdAt, before(now, HOUR))})`.mapWith(
@@ -393,7 +405,7 @@ export async function keepDraft(
   }
   if (used!.patients + draft.patients > PATIENT_CHECKS_PER_DAY) {
     throw new ValidationError(
-      `This link has checked ${PATIENT_CHECKS_PER_DAY} new patients in 24 hours, the most it may. Register the others at the desk.`
+      `This link has checked ${PATIENT_CHECKS_PER_DAY} patients in 24 hours, the most it may. Do the others in the app.`
     );
   }
   if (used!.saved + draft.items > SAVED_CHANGES_PER_DAY) {
@@ -409,7 +421,7 @@ export async function keepDraft(
     ...draft,
     linkId,
     createdAt: now,
-    expiresAt: new Date(now.getTime() + DRAFT_MINUTES * MINUTE),
+    expiresAt: draftEnd(now),
   });
 }
 

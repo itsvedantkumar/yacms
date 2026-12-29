@@ -138,6 +138,25 @@ export async function getPatient(
   return row;
 }
 
+/** `31` and `000031` are both ABC-000031. */
+const hasDigits = (digits: string) =>
+  sql`ltrim(substring(${patients.uhid} from '[0-9]+$'), '0') = ${digits.replace(/^0+/, '')}`;
+const hasUhid = (typed: string) => sql`lower(${patients.uhid}) = lower(${typed})`;
+
+/** The one patient with this number: all of it, or its digits alone. */
+export async function findPatientByNumber(
+  db: Db,
+  actor: Actor,
+  typed: string
+): Promise<Pick<Patient, 'id' | 'uhid' | 'name'> | null> {
+  assertCan(actor, 'patient.read');
+  const [found] = await db
+    .select({ id: patients.id, uhid: patients.uhid, name: patients.name })
+    .from(patients)
+    .where(/^\d+$/.test(typed) ? hasDigits(typed) : hasUhid(typed));
+  return found ?? null;
+}
+
 /** By phone, patient ID or part of the name; the first 20 by name. */
 export async function searchPatients(
   db: Db,
@@ -149,15 +168,8 @@ export async function searchPatients(
   if (text.length < 2 || text.length > 60) return [];
 
   const match = /^\d+$/.test(text)
-    ? or(
-        ilike(patients.phone, `${text}%`),
-        // `31` and `000031` both find ABC-000031.
-        sql`ltrim(substring(${patients.uhid} from '[0-9]+$'), '0') = ${text.replace(/^0+/, '')}`
-      )
-    : or(
-        ilike(patients.name, `%${text.replace(/[\\%_]/g, '\\$&')}%`),
-        sql`lower(${patients.uhid}) = lower(${text})`
-      );
+    ? or(ilike(patients.phone, `${text}%`), hasDigits(text))
+    : or(ilike(patients.name, `%${text.replace(/[\\%_]/g, '\\$&')}%`), hasUhid(text));
   return db
     .select()
     .from(patients)
@@ -242,7 +254,7 @@ function isWholeBetween(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-function isCalendarDay(text: string): boolean {
+export function isCalendarDay(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   // JavaScript turns 30 February into 2 March, so compare after the round trip.
   const date = new Date(`${text}T00:00:00Z`);
