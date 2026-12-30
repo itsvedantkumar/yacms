@@ -633,7 +633,7 @@ test('the laptop notices the next photo also when one was removed while it waite
 
   await add('#0a0');
   await expect(addDialog(laptop)).toBeHidden();
-  await expect(main(laptop).getByRole('status')).toHaveText(
+  await expect(laptop.locator('[data-toast]')).toHaveText(
     'The photo from the phone is saved.'
   );
   await expect(main(laptop).getByRole('img')).toHaveCount(1);
