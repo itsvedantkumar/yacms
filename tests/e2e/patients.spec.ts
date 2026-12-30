@@ -52,7 +52,7 @@ test('registering by keyboard gives a patient ID and the next jobs', async ({
 
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await expect(page.getByText(/^[A-Z]+-\d{6}, 34 y, Female$/)).toBeVisible();
-  await expect(page.getByText('Nothing here yet')).toBeVisible();
+  await expect(page.getByText('No visits or bills yet')).toBeVisible();
   const id = page.url().split('/').pop();
   // The header has a "New visit" too, but not for this patient.
   const hrefOf = (label: string) =>

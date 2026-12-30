@@ -6,7 +6,7 @@ Everyone has a login of their own and sees only what their job needs, on a phone
 
 ## Front desk
 
-Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD), receipts to print or send on WhatsApp (those of a stay on a quarter of an A4 sheet), pending payments, one statement per patient. A welcome message and a request for a Google review are prepared for WhatsApp; a person sends them.
+Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD), receipts to print or send on WhatsApp (those of a stay on a quarter of an A4 sheet), pending payments, one statement per patient. A welcome message and a request for a Google review are prepared for WhatsApp; a person sends them. Photos of prescriptions are kept with the patient: a phone reads a code on the computer's screen and takes the photo.
 
 ![Booking a visit: the patient, the doctor and the sitting at the left, the token and the fee to collect at the right](images/opd-visit.png)
 

@@ -698,15 +698,15 @@ export const assistantDrafts = pgTable(
   (t) => [index('assistant_drafts_link_created_at_idx').on(t.linkId, t.createdAt)]
 );
 
-/** Sent through an assistant link: a supplier's bill or a prescription, nothing else. */
+/** A supplier's bill or a prescription, nothing else. */
 export const photos = pgTable(
   'photos',
   {
     /** Random; the upload answers it. */
     id: uuid('id').primaryKey(),
-    /** Null for one that was not sent through a link. */
+    /** Null for one added on the patient's page. */
     linkId: integer('link_id').references(() => assistantLinks.id),
-    /** The person the link acts as. */
+    /** Who added it, or the person the link acts as. */
     createdBy: createdBy(),
     createdAt: createdAt(),
     /** WebP. Empty in an upload that expired. Only `readPhoto` selects it. */
@@ -716,7 +716,10 @@ export const photos = pgTable(
     height: integer('height').notNull(),
     /** Of an upload that nothing was saved with; null once kept. */
     expiresAt: timestamptz('expires_at'),
-    /** The draft that names it; groups the pages of one prescription. */
+    /**
+     * The draft that names it, or the request of the patient's page. Groups the pages of
+     * one prescription.
+     */
     draftId: uuid('draft_id'),
     /** Null until kept. */
     kind: photoKind('kind'),

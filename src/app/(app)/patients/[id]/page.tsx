@@ -10,7 +10,11 @@ import { WelcomeButton } from '@/components/patients/message-buttons';
 import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
+import { appUrl } from '@/domain/app-url';
+import { istDate } from '@/domain/dates';
+import { isPublicDemo } from '@/domain/demo';
 import { formatINR } from '@/domain/money';
+import { squareCode } from '@/domain/square-code';
 import { listBills } from '@/services/bills';
 import {
   type AdmissionRow,
@@ -20,6 +24,7 @@ import {
 } from '@/services/patient-history';
 import { getPatient, mayWelcome, type Patient } from '@/services/patients';
 import { patientPrescriptions } from '@/services/photos';
+import { AddPrescription } from './add-prescription';
 import { History } from './history';
 
 export const metadata: Metadata = { title: 'Patient' };
@@ -29,13 +34,15 @@ const ALL = 1000;
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string }>;
+  /** `add=prescription` comes from the code that a phone reads. */
+  searchParams: Promise<{ all?: string; add?: string }>;
 };
 
 export default async function PatientPage({ params, searchParams }: Props) {
   const actor = await requirePermission('patient.read');
   const patientId = idParam((await params).id);
-  const shown = (await searchParams).all ? ALL : SHORT;
+  const { all, add } = await searchParams;
+  const shown = all ? ALL : SHORT;
   const db = await getDb();
   const patient = await orNotFound(getPatient(db, actor, patientId));
   // One more than is shown tells whether there are older ones.
@@ -77,6 +84,20 @@ export default async function PatientPage({ params, searchParams }: Props) {
           patientId={patientId}
           visits={visits}
           prescriptions={prescriptions}
+          addPrescription={
+            <AddPrescription
+              patient={{ id: patientId, name: patient.name, uhid: patient.uhid }}
+              today={istDate()}
+              photos={prescriptions.length}
+              // Only an address: whoever opens it has to sign in.
+              code={
+                isPublicDemo()
+                  ? null
+                  : squareCode(`${appUrl()}/patients/${patientId}?add=prescription`)
+              }
+              opensAtOnce={add === 'prescription'}
+            />
+          }
           bills={bills}
           admissions={admissions}
           shown={shown}

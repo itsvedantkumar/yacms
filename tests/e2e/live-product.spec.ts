@@ -134,7 +134,7 @@ test('front desk', async ({ clinic }) => {
     await desk.arrive(person.name);
     asha = await patientOnScreen(desk, person);
     await expect(desk.main.getByText(`${asha.uhid}, 34 y, Female`)).toBeVisible();
-    await expect(desk.main.getByText('Nothing here yet')).toBeVisible();
+    await expect(desk.main.getByText('No visits or bills yet')).toBeVisible();
     await search(desk, asha.phone);
     await expect(desk.row(asha.name)).toHaveCount(1);
   });

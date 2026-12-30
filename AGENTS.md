@@ -114,7 +114,7 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 ## Assistant links
 
 - Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](docs/assistant-link.md).
-- A link adds medicines and stock, doctors, prices and new patients, and keeps photos of suppliers' bills and prescriptions (`src/services/photos.ts`, `/api/assistant/.../photos`). Of a patient it reads only the name, for a number. Only `readPhoto` selects a photo's `content`.
+- A link adds medicines and stock, doctors, prices and new patients, and keeps photos of suppliers' bills and prescriptions (`src/services/photos.ts`, `/api/assistant/.../photos`). Prescriptions also come from the patient's page (`addPrescription`). Of a patient it reads only the name, for a number. Only `readPhoto` selects a photo's `content`.
 - A new tool needs an area check and a row in the abuse list (`docs/spec.md` section 6 and that file).
 - `prepare` must never call `createPatient`: a rollback does not give the patient number back.
 
@@ -175,7 +175,8 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 - `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
 - An existing bill beside something is `BillPane` (`src/app/(app)/bills/bill-pane.tsx`), so it looks the same everywhere. A label with an amount is `AmountLine`.
 - Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.
-- Kept photos are shown with `PhotoStrip` (`thumb` in a list, `column` beside something); `canRemove` is `can(actor, 'photo.remove')`.
+- Kept photos are shown with `PhotoStrip` (`thumb` in a list, `column` beside something); `canRemove` is `can(actor, 'photo.remove')`. A screen that takes one makes it small in the browser first (`photo-page.ts` beside the patient's page), because Vercel takes 4.5 MB a request.
+- What differs between a phone in the hand and a computer on a desk, such as the camera, uses the variants `handheld:` and `desk:`, which also look at the kind of pointer. For the width alone: `phone:` and `wide:`.
 - `SearchBox` routes are `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`), never `GET`: the text would reach the request log. Patients: `RegisterPatientForm`, and `PatientFields` with `patientSchema` to edit.
 - Lists take `empty={<EmptyState …>}` that says what to do next; `BillStatusBadge` for bills, else `StatusBadge`. Red is for errors, expired and out of stock; money still to come is amber.
 - A row opens with `rowHref`, or with `opensDialog` and a button with `rowLinkClass` as its first cell; no blue link then. A blue link in a cell goes somewhere else than the row. Money columns show ₹0; a missing phone is left out of a person's line, and "Not given" in a list of details.

@@ -39,6 +39,8 @@ Two kinds, and no other file:
 
 The assistant first sends the photo to the link's address with `/photos` at the end (`<app>/api/assistant/photos` with the header), one photo a request, as JPEG, PNG or WebP. It gets back an id and names it in `prepare`; `save` keeps the photo. For a prescription, give it the patient number. The summary names the patient the app has under that number: check that it is the right one. An assistant that cannot send a file can still save the changes, without the photo.
 
+A prescription can also be added without an assistant: **Add prescription** on the patient's page.
+
 The app keeps a smaller copy as WebP, without the photo's hidden data such as the place it was taken. Only the owner can remove one, and it cannot be brought back. Nothing is removed by itself. When the room for photos is full, new ones are refused.
 
 ## Tried with a real assistant

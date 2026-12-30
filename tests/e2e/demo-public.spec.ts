@@ -180,6 +180,22 @@ test('no assistant link is made, and the address for them answers nobody', async
   expect((await page.request.get(address)).status()).toBe(404);
 });
 
+test('the demo takes no photo of a visitor', async ({ page }) => {
+  await page.goto('/login');
+  await enter(page, 'Front desk');
+  await page.goto('/patients');
+  await main(page).getByRole('table').getByRole('link').first().click();
+  await main(page).getByRole('button', { name: 'Add prescription' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add prescription' });
+  await expect(
+    dialog.getByText('Adding photos is switched off in the public demo.')
+  ).toBeVisible();
+  await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await expect(dialog.getByRole('img')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test('a role that is not one of the five signs nobody in', async ({ page, context }) => {
   await page.goto('/login');
   const button = page.getByRole('button', { name: 'Owner', exact: true });

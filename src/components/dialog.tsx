@@ -27,6 +27,8 @@ export function Dialog({ title, onClose, children }: Props) {
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => {
+        // Leaving the browser's window for choosing a file is told here too.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

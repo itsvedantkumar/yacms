@@ -81,16 +81,18 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Photos
 
-A kept photo is shown small (on a delivery as wide as its column) and opens at full size in a new tab. Where there are more pages, each says which it is. A supplier's bill is for the owner and pharmacy, on `/pharmacy/deliveries/[id]`, which the batch on the medicine's page links to. Without a photo that screen says "No photo of the bill". Prescriptions are on the patient's page for all but doctor, by the date written on them, with who sent each and "Show all prescriptions" for older ones. Only the owner has "Remove", and is asked first. No screen uploads a photo.
+A kept photo is shown small (on a delivery as wide as its column) and opens at full size in a new tab. Where there are more pages, each says which it is. A supplier's bill is for the owner and pharmacy, on `/pharmacy/deliveries/[id]`, which the batch on the medicine's page links to. Without a photo that screen says "No photo of the bill". Prescriptions come first in the history on the patient's page for all but doctor, by the date written on them, with who added each and "Show all prescriptions" for older ones. Only the owner has "Remove", and is asked first.
+
+"Add prescription" beside that heading opens a window for 1 to 4 photos and the date. On a laptop it shows a square code: a phone's camera reads it, the phone opens the same patient ready to take the photo (after signing in, if needed), and the laptop shows the photo by itself. A photo on the computer can be chosen too. On a phone it has "Take photo" and "Choose a photo". It is the only screen that takes a photo; the bill of a delivery comes through an [assistant link](assistant-link.md).
 
 ## Patients
 
-| Route                 | Who may open it | Its one job                                                                                                                                                                         |
-| --------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/patients`           | all but doctor  | Newest patients, or what the header search found                                                                                                                                    |
-| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                  |
-| `/patients/[id]`      | all but doctor  | Balance, history with the prescription photos, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
-| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                             |
+| Route                 | Who may open it | Its one job                                                                                                                                                                                                         |
+| --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/patients`           | all but doctor  | Newest patients, or what the header search found                                                                                                                                                                    |
+| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                                                  |
+| `/patients/[id]`      | all but doctor  | Balance, prescription photos with "Add prescription", the rest of the history, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
+| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                                                             |
 
 ## Front desk
 

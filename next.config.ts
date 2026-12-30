@@ -13,7 +13,11 @@ const noRobots = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
 const nextConfig: NextConfig = {
   // The instructions for coding agents are in AGENTS.md, not generated ones.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    // The four pages of a prescription (`PAGE_BYTES`) in one request. Vercel takes 4.5 MB.
+    serverActions: { bodySizeLimit: '4.2mb' },
+  },
   serverExternalPackages: ['@electric-sql/pglite'],
   headers: async () => [
     { source: '/:path*', headers: securityHeaders },

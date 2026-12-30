@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { ValidationError } from './errors';
+import { PHOTO_SIDE } from './photo-limits';
 
 const JPEG = [0xff, 0xd8, 0xff];
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -16,16 +17,19 @@ export function sniffPhoto(bytes: Uint8Array): 'jpeg' | 'png' | 'webp' | null {
   return null;
 }
 
-/** The photo upright, as WebP of at most 1800 pixels a side, without its hidden data. */
-export async function shrinkPhoto(
-  bytes: Buffer
-): Promise<{ content: Buffer; width: number; height: number }> {
+export type SmallPhoto = { content: Buffer; width: number; height: number };
+
+/** The photo upright, as WebP of at most `PHOTO_SIDE`, without its hidden data. */
+export async function shrinkPhoto(bytes: Buffer): Promise<SmallPhoto> {
   try {
     const { data, info } = await sharp(bytes, {
       limitInputPixels: 50_000_000,
       autoOrient: true,
     })
-      .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
+      .resize({
+        ...{ width: PHOTO_SIDE, height: PHOTO_SIDE },
+        ...{ fit: 'inside', withoutEnlargement: true },
+      })
       .webp({ quality: 72 })
       // The next photo waits for this one.
       .timeout({ seconds: 20 })
