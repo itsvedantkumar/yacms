@@ -27,6 +27,21 @@
   <img src="docs/images/banner.png" width="880" alt="The OPD screen on a computer with a fee about to be collected, and the owner's home screen on a phone">
 </p>
 
+## Tell it by photo, voice note or video
+
+Connect the AI assistant you already message, and send it the change instead of typing it into the app: a photo of a supplier's bill, a voice note with the new prices, a video of the doctor's board. It shows what it understood and saves after your yes.
+
+<a href="docs/images/assistant.png"><img src="docs/images/assistant.png" alt="A chat: a photo of a supplier's bill is sent, the assistant lists the three medicines it read and asks whether to save, then a voice note changes two prices. Beside it the app on a phone, with the photo of the bill above what was entered"></a>
+
+<sub>The messages are from a try with Instinct and made-up data, shortened.</sub>
+
+- **What it adds:** medicines and stock, doctors and their timings, price lists, new patients. A whole bill or price list goes in one message.
+- **What the app keeps:** the photo of a supplier's bill with its delivery, and the photo of a prescription on the patient's page. No voice note or video is kept.
+- **What it cannot do:** bills, payments, staff or settings.
+- **Which assistants:** any that can add an MCP link or call a web address. On 30 December 2026 we tried Instinct over iMessage with made-up data: from a photo of a bill, a voice note and a video it got every medicine, batch and price right, and it asked before each save. The voice was a computer's. The app runs no AI, so how well a voice note or a video is understood depends on your assistant.
+
+**Connect one:** in the app, **Settings → Assistants → Add a link**, copy the message and send it to your assistant. Then send a photo. [How it works and its limits](docs/assistant-link.md)
+
 ## What each desk gets
 
 Everyone has a login of their own and sees only what their job needs.
@@ -58,8 +73,6 @@ Bills, and which samples and reports are waiting.
 ### Owner
 
 The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.
-
-**AI assistant:** the owner can give a staff member a private link, so their assistant adds stock, doctors, prices and new patients from a photo and asks before it saves.
 
 <a href="docs/images/owner.png"><img src="docs/images/owner.png" alt="The owner's home screen: money collected today, pending payments, visits, and a chart of the last seven days"></a>
 

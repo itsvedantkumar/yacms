@@ -37,6 +37,19 @@ The assistant first sends the photo to the link's address with `/photos` at the 
 
 The app keeps a smaller copy as WebP, without the photo's hidden data such as the place it was taken. Only the owner can remove one, and it cannot be brought back. Nothing is removed by itself. When the room for photos is full, new ones are refused.
 
+## Tried with a real assistant
+
+On 30 December 2026 with Instinct, over iMessage, on a copy of the app with made-up data. It did not add the link as an MCP server but used it over plain HTTP. One try of each:
+
+| Sent                                                                | What it did                                                                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| A photo of a supplier's bill, slightly turned, with three medicines | Read all three lines right, used the two medicines that were there, added the third, and kept the photo with the delivery |
+| A voice note of 8 seconds: one new price, one changed price         | Understood both, and asked whether "Plaster" was a new line or the "Dressing" already on the list                         |
+| A video of 18 seconds: a strip in view, the delivery told by voice  | Took the month of manufacture from the picture and the number of strips from the voice; batch, expiry and MRP right       |
+| A photo of a prescription, with the patient number and the date     | Showed the patient's name, and kept the photo on the patient's page                                                       |
+
+It asked before every save. The voice was a computer's, clear and without noise, and the photos were drawn, not taken in a shop: expect more mistakes with real ones.
+
 ## Connect a client that sends headers
 
 Use `<app>/api/assistant` as the address, with the header `Authorization: Bearer <token>`. The token is the last part of the link. This keeps the token out of the hosting's request log.
@@ -68,9 +81,10 @@ Uploading a photo is not a tool: it is a request of its own to the upload addres
 | Size of a request                             | 150,000 bytes                                             |
 | Size of a photo                               | 4,000,000 bytes and 50 million pixels                     |
 | Photos of one link                            | 40 in an hour, 100 in 24 hours                            |
+| Photos sent at once, by all links             | one is opened and 10 wait; another is refused at once     |
 | An upload nothing is saved with               | 60 minutes, longer while its draft can be saved           |
 | Photos of a supplier's bill in one draft      | 8                                                         |
-| Prescriptions in one draft                    | 10, of 4 photos each                                      |
+| Prescriptions in one draft                    | 10, of 4 photos each; the same patient and date once      |
 | Date on a prescription                        | 2000-01-01 to today                                       |
 | All photos together                           | `PHOTO_STORAGE_MB`, 400 MB when unset                     |
 | Changes in one draft                          | 100                                                       |
@@ -135,7 +149,7 @@ The test files are `tests/services/assistant-mcp.test.ts`, `tests/services/assis
 | Handing out a working link in the public demo                                              | `no assistant link is made, and the address for them answers nobody`; `in the public demo there is nothing here`; `no link can be made in the public demo`                                                                                                                                                                                                                                                                                                   |
 | Injection through a text field                                                             | `no text can break the summary or the database`                                                                                                                                                                                                                                                                                                                                                                                                              |
 | An oversized upload, with or without a length                                              | `a photo of more than 4,000,000 bytes is refused, with and without a length`                                                                                                                                                                                                                                                                                                                                                                                 |
-| A file that is not a photo, or a picture built to exhaust memory                           | `what is not a JPEG, PNG or WebP is refused, whatever it calls itself`; `a picture of too many pixels is refused before it is opened`                                                                                                                                                                                                                                                                                                                        |
+| A file that is not a photo, or a picture built to exhaust memory                           | `what is not a JPEG, PNG or WebP is refused, whatever it calls itself`; `a picture of too many pixels is refused before it is opened`; `photos sent at once are opened one at a time, 10 wait, and a broken one holds up none`                                                                                                                                                                                                                               |
 | Location or hidden data in a photo; a file that is two things at once                      | `a photo is made smaller, loses its location and is kept as WebP`                                                                                                                                                                                                                                                                                                                                                                                            |
 | Filling the database with photos                                                           | `a link sends 40 photos an hour and 100 in 24 hours`; `when the room is full a photo is refused`; `an upload that nothing was saved with is gone after 60 minutes; one a draft holds lasts as long as the draft`; `turning a link off deletes its uploads that nothing was saved with`                                                                                                                                                                       |
 | A lost link reading photos                                                                 | `no answer of a link has a photo, and what is kept of a saved draft has no name`                                                                                                                                                                                                                                                                                                                                                                             |
