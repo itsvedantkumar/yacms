@@ -2431,12 +2431,7 @@ async function expectShare(
   );
   // Before the name are the initials.
   expect(texts.shift()).toContain(doctor.name);
-  expect(texts).toEqual([
-    String(items),
-    inr(billed),
-    inr(share),
-    inr(billed - share),
-  ]);
+  expect(texts).toEqual([String(items), inr(billed), inr(share), inr(billed - share)]);
 }
 
 async function signInWith(desk: Desk, username: string, password: string) {
