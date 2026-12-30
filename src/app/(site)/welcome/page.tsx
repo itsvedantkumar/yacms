@@ -208,7 +208,7 @@ export default async function WelcomePage() {
             >
               <Image
                 src={ownerLaptop}
-                alt="The owner’s home screen: money collected today, a chart of the last seven days, pending payments and the doctors of the day"
+                alt="The owner’s home screen: money collected today, a chart of the last 14 days, pending payments and the doctors of the day"
                 sizes="(min-width: 1120px) 800px, (min-width: 768px) 75vw, 100vw"
                 className={PICTURE}
               />
