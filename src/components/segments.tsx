@@ -1,0 +1,140 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { type ReactNode, useId, useRef } from 'react';
+import { Select } from './field';
+import { useEarlyInput } from './use-early-input';
+
+/** The grey track, in a card and on the ground of a page. */
+const TRACK = 'flex min-w-0 flex-wrap gap-1 rounded-lg segment-track p-1 print:hidden';
+const PART =
+  'flex min-h-9 flex-auto items-center justify-center gap-1.5 rounded-sm px-3 text-center font-medium text-quiet pointer-coarse:min-h-control max-lg:min-h-control';
+const CHOSEN = 'bg-surface text-accent-dark shadow-chosen';
+
+export type SegmentLink = {
+  href: string;
+  label: string;
+  /** Quiet text after the label, such as "3 of 20" or `Away`. */
+  end?: ReactNode;
+  /** The same for a list on a phone, which holds only text. */
+  endText?: string;
+  isCurrent: boolean;
+};
+
+/** One of a few screens, or one of the doctors of a day: each part is a link. */
+export function Segments({
+  label,
+  links,
+  current = 'page',
+  selectOnPhone = false,
+}: {
+  /** Names the group, for screen readers. */
+  label: string;
+  links: SegmentLink[];
+  /** `true` where the parts are not screens of their own. */
+  current?: 'page' | 'true';
+  /** For names that may be long or many: a list to choose from on a phone. */
+  selectOnPhone?: boolean;
+}) {
+  const router = useRouter();
+  return (
+    <>
+      {selectOnPhone && (
+        <div className="md:hidden print:hidden">
+          <Select
+            aria-label={label}
+            value={links.find(({ isCurrent }) => isCurrent)?.href}
+            onChange={(event) => router.push(event.target.value)}
+          >
+            {links.map(({ href, label, endText }) => (
+              <option key={href} value={href}>
+                {endText ? `${label}, ${endText}` : label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+      <nav
+        aria-label={label}
+        className={`${TRACK} ${selectOnPhone ? 'max-md:hidden' : ''}`}
+      >
+        {links.map(({ href, label, end, isCurrent }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isCurrent ? current : undefined}
+            className={`${PART} ${isCurrent ? CHOSEN : 'hover:text-ink'}`}
+          >
+            {label}
+            {end && <span className="font-normal tabular-nums">{end}</span>}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+type Choice<Value> = {
+  value: Value;
+  label: string;
+  /** What it says in the list of a phone, where there is room. */
+  longLabel?: string;
+  count?: number;
+};
+
+/** Filters what is on the screen already: one part chosen, on a phone from a list. */
+export function SegmentChoice<Value extends string>({
+  legend,
+  choices,
+  value,
+  onChange,
+}: {
+  legend: string;
+  choices: Choice<Value>[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  const name = useId();
+  const ref = useRef<HTMLFieldSetElement>(null);
+  useEarlyInput(ref);
+  return (
+    <fieldset ref={ref} className="min-w-0 print:hidden">
+      <legend className="sr-only">{legend}</legend>
+      <div className="md:hidden">
+        <Select
+          aria-label={legend}
+          value={value}
+          onChange={(event) => onChange(event.target.value as Value)}
+        >
+          {choices.map(({ value, label, longLabel = label, count }) => (
+            <option key={value} value={value}>
+              {count === undefined ? longLabel : `${longLabel} (${count})`}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className={`${TRACK} max-md:hidden`}>
+        {choices.map((choice) => (
+          <label
+            key={choice.value}
+            className={`${PART} relative cursor-pointer hover:text-ink has-checked:bg-surface has-checked:text-accent-dark has-checked:shadow-chosen has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={choice.value}
+              checked={value === choice.value}
+              onChange={() => onChange(choice.value)}
+              className="absolute inset-0 cursor-pointer appearance-none focus-visible:outline-none"
+            />
+            {choice.label}
+            {choice.count !== undefined && (
+              <span className="font-normal tabular-nums">{choice.count}</span>
+            )}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

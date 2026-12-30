@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { headerActions, menuItems, ROUTES } from '@/app/(app)/nav';
+import { mainJob, menuGroups, ROUTES } from '@/app/(app)/nav';
 import { can, type Role } from '@/auth/permissions';
 import { bills, billType, payments } from '@/db/schema';
 import { createTestDb } from '../helpers/db';
@@ -76,9 +76,9 @@ test.each<[role: Role, staffBilling: boolean, label: string | undefined]>([
   ['owner', false, 'New visit'],
   ['doctor', true, undefined],
   ['doctor', false, undefined],
-])('the button of the %s with staff billing %s is %s', (role, staffBilling, label) => {
+])('the main job of the %s with staff billing %s is %s', (role, staffBilling, label) => {
   const actor = { id: 1, role, name: 'Test', staffBilling };
-  expect(headerActions(actor).primary?.label).toBe(label);
+  expect(mainJob(actor)?.label).toBe(label);
 });
 
 test('a doctor may open only Home, summaries and the pages about the own login', () => {
@@ -92,10 +92,12 @@ test('a doctor may open only Home, summaries and the pages about the own login',
     ...['/', '/not-allowed', '/change-password', '/ipd/[id]/summary'],
     ...['/bills/[id]', '/bills/[id]/print', '/payments/[id]/print'],
   ]);
-  expect(menuItems(doctor).map(({ label }) => label)).toEqual(['Home']);
-  expect(headerActions(doctor)).toEqual({
-    ...{ search: false, register: false, primary: null },
-  });
+  const menu = menuGroups(doctor).map(({ title, items }) => [
+    title,
+    ...items.map(({ label }) => label),
+  ]);
+  expect(menu).toEqual([['Clinic', 'Home']]);
+  expect(mainJob(doctor)).toBeNull();
 });
 
 test('a doctor opens no bill and no receipt, whatever it is for', async () => {

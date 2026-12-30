@@ -368,8 +368,10 @@ test('front desk', async ({ clinic }) => {
   await clinic.job('start again with a half-filled form', desk, async () => {
     await desk.open('/opd/new', 'New visit');
     await pickPatient(desk, chitra);
-    await startAgain(page, 'New visit');
-    await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('');
+    await startAgain(page);
+    await expect(
+      page.getByRole('combobox', { name: 'Patient', exact: true })
+    ).toHaveValue('');
     await expect(desk.main).not.toContainText(chitra.name);
   });
 

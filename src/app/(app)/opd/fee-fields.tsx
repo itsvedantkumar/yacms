@@ -41,6 +41,8 @@ export type VisitFeeDraft = {
   consultation: Consultation;
   lines: ItemLine[];
   bill: ComputedBill;
+  /** What is wrong with the discount, which `bill` then leaves out. */
+  discountError?: string;
   extras: Extras;
   setExtras: (extras: Extras) => void;
   payments: PaymentDraft[];
@@ -69,12 +71,13 @@ export function useVisitFee(
   const [payments, setPayments] = useState(ONE_PAYMENT);
   const lines = itemLines(extras.items, services, doctorId);
   const paise = [consultation.paise, ...lines.map((line) => line.paise)];
-  const { bill } = previewBill(toBillLines(paise), extras.discount.amount);
+  const { bill, error } = previewBill(toBillLines(paise), extras.discount.amount);
   return {
     services,
     consultation,
     lines,
     bill,
+    discountError: error,
     extras,
     setExtras,
     payments,

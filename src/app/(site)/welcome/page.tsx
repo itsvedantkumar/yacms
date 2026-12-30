@@ -114,7 +114,7 @@ export default async function WelcomePage() {
   await connection();
   if (!isPublicDemo()) notFound();
   return (
-    <>
+    <div data-site="welcome">
       <a
         href="#content"
         className="absolute top-2 left-2 z-30 rounded-md bg-surface px-3 py-2 not-focus:sr-only"
@@ -310,7 +310,7 @@ export default async function WelcomePage() {
           </ul>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
 

@@ -52,7 +52,6 @@ export default async function BillPage({ params, searchParams }: Props) {
       subtitle={BILL_TYPE_LABELS[bill.type]}
       back={backLink(bill)}
       menu={bill.type}
-      flush
     >
       <Split
         mode="stack"

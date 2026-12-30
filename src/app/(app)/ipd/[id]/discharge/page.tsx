@@ -29,7 +29,6 @@ export default async function DischargePage({ params }: Props) {
     <Page
       title={`Discharge ${patient.name}`}
       back={{ href: `/ipd/${admissionId}`, label: 'Back to the stay' }}
-      flush={hasLines}
     >
       {!hasLines ? (
         <EmptyState

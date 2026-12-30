@@ -13,7 +13,7 @@ import {
   type MedicineStock,
 } from '@/services/stock';
 import { ExpiryCell } from './batch-cells';
-import { PharmacyLinks, saleButton, stockInButton } from './pharmacy-links';
+import { PharmacyButtons, PharmacyLinks } from './pharmacy-links';
 
 export const metadata: Metadata = { title: 'Pharmacy' };
 
@@ -28,15 +28,9 @@ export default async function PharmacyPage() {
     <Page
       title="Pharmacy"
       tabs={<PharmacyLinks actor={actor} />}
-      actions={
-        <>
-          {saleButton(actor)}
-          {stockInButton(actor)}
-        </>
-      }
-      flush
+      actions={<PharmacyButtons actor={actor} />}
     >
-      <div className="grid flex-1 content-start @5xl/main:grid-cols-2 @5xl/main:content-stretch">
+      <div className="grid flex-1 gap-gap beside:grid-cols-2 beside:items-start">
         <LowStock rows={low} />
         <Expiring rows={expiring} />
       </div>
@@ -84,7 +78,7 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
 
 function Expiring({ rows }: { rows: ExpiringBatch[] }) {
   return (
-    <section className="min-w-0 page-blocks border-line @max-5xl/main:pt-0 @5xl/main:border-l">
+    <section className="min-w-0 page-blocks border-line">
       <h2 className="mb-3">Expired or expiring soon</h2>
       <DataTable
         caption="Batches that expire within 90 days or have expired"

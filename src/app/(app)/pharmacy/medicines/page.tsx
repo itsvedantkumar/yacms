@@ -3,7 +3,7 @@ import { requirePermission } from '@/auth/page-access';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { listMedicines, listSuppliers } from '@/services/stock';
-import { PharmacyLinks, stockInButton } from '../pharmacy-links';
+import { PharmacyButtons, PharmacyLinks } from '../pharmacy-links';
 import { MedicineList } from './medicine-list';
 
 export const metadata: Metadata = { title: 'Medicines' };
@@ -21,7 +21,7 @@ export default async function MedicinesPage() {
       suppliers={suppliers}
       today={istDate()}
       tabs={<PharmacyLinks actor={actor} />}
-      stockInButton={stockInButton(actor)}
+      buttons={<PharmacyButtons actor={actor} />}
     />
   );
 }

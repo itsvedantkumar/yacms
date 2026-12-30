@@ -8,8 +8,9 @@ import {
   Download,
   FlaskConical,
   HeartPulse,
+  House,
+  IndianRupee,
   KeyRound,
-  LayoutDashboard,
   LogOut,
   Menu,
   Pencil,
@@ -31,13 +32,14 @@ import {
 
 /** Every picture the app uses, by what it stands for. */
 export const ICONS = {
-  home: LayoutDashboard,
+  home: House,
   patients: Users,
   opd: Stethoscope,
   ipd: Bed,
   pharmacy: Pill,
   lab: FlaskConical,
   dues: Wallet,
+  money: IndianRupee,
   reports: ChartColumn,
   settings: Settings,
   search: Search,

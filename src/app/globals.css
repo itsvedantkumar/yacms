@@ -6,28 +6,39 @@
   --font-sans: 'Inter Variable', system-ui, sans-serif;
 
   --font-weight-*: initial;
-  --font-weight-normal: 450;
-  --font-weight-medium: 550;
-  --font-weight-semibold: 640;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   /* Paper only. */
   --font-weight-bold: 700;
 
   --text-*: initial;
+  --text-tiny: 12px;
+  --text-tiny--line-height: 16px;
   --text-small: 13px;
   --text-small--line-height: 18px;
-  --text-body: 15px;
-  --text-body--line-height: 22px;
-  --text-title: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  /* Of a card or a dialog. */
+  --text-title: 16px;
   --text-title--line-height: 24px;
-  --text-number: 26px;
-  --text-number--line-height: 32px;
-  --text-number--letter-spacing: -0.02em;
+  /* Of a page. */
+  --text-heading: 26px;
+  --text-heading--line-height: 32px;
+  --text-heading--letter-spacing: -0.015em;
+  --text-number: 28px;
+  --text-number--line-height: 34px;
+  --text-number--letter-spacing: -0.015em;
+  /* What is about to be collected. */
+  --text-amount: 34px;
+  --text-amount--line-height: 42px;
+  --text-amount--letter-spacing: -0.015em;
   --text-display: 44px;
   --text-display--line-height: 48px;
   --text-display--letter-spacing: -0.02em;
   /* Inside boxes and buttons. */
-  --text-control: 15px;
-  --text-control--line-height: 22px;
+  --text-control: 14px;
+  --text-control--line-height: 20px;
   --text-paper-small: 12px;
   --text-paper-small--line-height: 16px;
   --text-paper-body: 14px;
@@ -40,57 +51,94 @@
   --color-*: initial;
   --color-white: #fff;
   --color-black: #000;
-  --color-ink: #14171f;
-  --color-quiet: #5d6779;
-  --color-line: #e4e7ec;
-  --color-line-soft: #eef0f4;
-  --color-line-strong: #cfd4dd;
+  --color-ink: #101828;
+  /* Between the two: menu entries and names of groups. */
+  --color-text: #344054;
+  --color-quiet: #566073;
+  --color-line: #e6eaf2;
+  /* Behind a quiet status. */
+  --color-line-soft: #edf0f6;
+  /* Around buttons and the search. */
+  --color-line-strong: #d3d9e5;
+  --color-line-hover: #aab4c6;
   /* Borders of boxes to type in. */
-  --color-edge: #868e9e;
-  /* Table heads, quiet areas and the side pane. */
-  --color-page: #f8f9fb;
+  --color-edge: #8390a8;
+  /* Behind the cards. */
+  --color-ground: color-mix(in srgb, var(--clinic-accent) 5%, #fafbfb);
+  /* Behind the choices of a `Segments`. */
+  --color-track: color-mix(in srgb, var(--clinic-accent) 8%, #eceff3);
+  /* Quiet areas inside a card. */
+  --color-page: color-mix(in srgb, var(--clinic-accent) 2%, #fafbfc);
+  --color-hover: color-mix(in srgb, var(--clinic-accent) 2%, #fcfdfe);
   --color-surface: #fff;
   /* From clinic.config.ts, set in layout.tsx. */
   --color-accent: var(--clinic-accent);
   --color-accent-dark: var(--clinic-accent-dark);
   --color-tint: color-mix(in srgb, var(--clinic-accent) 9%, white);
-  --color-accent-soft: color-mix(in srgb, var(--clinic-accent) 25%, white);
+  --color-accent-soft: color-mix(in srgb, var(--clinic-accent) 22%, white);
+  /* The bars of the days before today. */
+  --color-accent-bar: color-mix(in srgb, var(--clinic-accent) 30%, white);
   --color-danger: #b42318;
   --color-danger-dark: #8f1c13;
   --color-danger-tint: #fdecea;
-  --color-warn: #8a4a00;
+  --color-warn: #8f4a00;
   --color-warn-tint: #fff1dc;
   --color-warn-line: #f3d9ae;
-  --color-good: #12693a;
-  --color-good-tint: #e7f6ec;
-  --color-menu: #111827;
-  --color-menu-ink: #aab2c2;
-  --color-menu-active: #253049;
-  --color-menu-line: #283246;
+  --color-good: #0b6b46;
+  --color-good-tint: #e4f6ed;
+  /* Behind the initials of a person, and the initials. */
+  --color-avatar-1: color-mix(in srgb, var(--clinic-accent) 13%, white);
+  --color-avatar-ink-1: var(--clinic-accent-dark);
+  --color-avatar-2: #dff5ec;
+  --color-avatar-ink-2: #0b5e40;
+  --color-avatar-3: #ffeeda;
+  --color-avatar-ink-3: #854600;
+  --color-avatar-4: #efe7fe;
+  --color-avatar-ink-4: #5b2fae;
+  --color-avatar-5: #dcf2f9;
+  --color-avatar-ink-5: #0a5670;
+  --color-avatar-6: #fde6ee;
+  --color-avatar-ink-6: #99204f;
   --color-paper-quiet: #404040;
   --color-paper-line: #d4d4d4;
 
   --radius-*: initial;
-  /* Badges and menu items. */
-  --radius-sm: 6px;
-  /* Buttons and boxes. */
-  --radius-md: 8px;
-  /* Cards. */
-  --radius-lg: 10px;
-  /* Dialogs. */
-  --radius-xl: 12px;
+  /* Small buttons and token numbers. */
+  --radius-sm: 8px;
+  /* Buttons, boxes and menu entries. */
+  --radius-md: 10px;
+  /* What holds several of those: a `Segments`, a list under a box. */
+  --radius-lg: 12px;
+  --radius-card: 16px;
+  --radius-dialog: 20px;
 
   --shadow-*: initial;
-  --shadow-pop: 0 8px 24px rgb(20 23 31 / 12%), 0 2px 6px rgb(20 23 31 / 8%);
-  --shadow-dialog: 0 24px 64px rgb(20 23 31 / 24%), 0 4px 12px rgb(20 23 31 / 10%);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 16px rgb(16 24 40 / 4%);
+  /* Under the one card in the clinic's colour. */
+  --shadow-filled: 0 8px 20px color-mix(in srgb, var(--clinic-accent) 24%, transparent);
+  /* Under the chosen part of a `Segments`. */
+  --shadow-chosen: 0 1px 3px rgb(16 24 40 / 14%);
+  --shadow-pop: 0 12px 32px rgb(16 24 40 / 14%);
+  --shadow-dialog: 0 24px 64px rgb(16 24 40 / 28%);
 
-  --spacing-menu: 232px;
-  --spacing-header: 56px;
-  --spacing-pane: 400px;
-  --spacing-gutter: 24px;
-  --spacing-search: 320px;
+  --spacing-menu: 248px;
+  --spacing-header: 72px;
+  --spacing-pane: 380px;
+  /* The side column of a home screen and of a patient. */
+  --spacing-aside: 340px;
+  --spacing-gutter: 32px;
+  /* Between two cards. */
+  --spacing-gap: 20px;
+  --spacing-search: 420px;
   --spacing-control: 40px;
-  --spacing-row: 48px;
+  /* Left and right in a button. */
+  --spacing-button: 16px;
+  /* A button in a row of a list. */
+  --spacing-little: 32px;
+  --spacing-row: 54px;
+  --spacing-mark: 34px;
+  --container-page: 1400px;
+  --container-dialog: 420px;
   --container-form: 720px;
   --container-auth: 400px;
   /* Paper: A5, and the text of a quarter of A4 and of a whole one. */
@@ -125,13 +173,18 @@
     @slot;
   }
 }
-/* Where a `Split` has no room for its pane beside the content. A phone is not asked by the
-   width of the page: `page-body` is no container there. */
+/* Where a `Split` has no room for its pane beside the content, and where it has. A phone is
+   not asked by the width of the page: `page-body` is no container there. */
 @custom-variant stacked {
   @media screen and (width < 48rem) {
     @slot;
   }
-  @container main (width < 64rem) {
+  @container main (width < 58rem) {
+    @slot;
+  }
+}
+@custom-variant beside {
+  @container main (width >= 58rem) {
     @slot;
   }
 }
@@ -164,8 +217,86 @@
   @media (pointer: coarse), (width < 64rem) {
     :root {
       --spacing-control: 44px;
+      --spacing-little: 44px;
+      --text-control: 16px;
+    }
+  }
+  @media (width < 64rem) {
+    :root {
+      --spacing-header: 64px;
+      --spacing-gutter: 16px;
+    }
+  }
+  @media (width < 48rem) {
+    :root {
+      --spacing-gap: 12px;
+      --text-heading: 24px;
+      --text-number: 24px;
+    }
+  }
+
+  /* Paper and the public front page have a design of their own, older than that of the
+     screens. What they inherit was worked out from the sizes above, so it is said again. */
+  :is([data-paper], [data-site='welcome']) {
+    --font-weight-normal: 450;
+    --font-weight-medium: 550;
+    --font-weight-semibold: 640;
+    --text-body: 15px;
+    --text-body--line-height: 22px;
+    --text-title: 18px;
+    --text-title--line-height: 24px;
+    --text-number: 26px;
+    --text-number--line-height: 32px;
+    --text-number--letter-spacing: -0.02em;
+    --text-control: 15px;
+    --text-control--line-height: 22px;
+    --color-ink: #14171f;
+    --color-quiet: #5d6779;
+    --color-line: #e4e7ec;
+    --color-line-soft: #eef0f4;
+    --color-line-strong: #cfd4dd;
+    --color-line-hover: #868e9e;
+    --color-edge: #868e9e;
+    --color-page: #f8f9fb;
+    --color-hover: #f8f9fb;
+    --color-accent-soft: color-mix(in srgb, var(--clinic-accent) 25%, white);
+    --color-warn: #8a4a00;
+    --color-good: #12693a;
+    --color-good-tint: #e7f6ec;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+    --radius-card: 10px;
+    --shadow-card: none;
+    --spacing-header: 56px;
+    --spacing-gutter: 24px;
+    --spacing-search: 320px;
+    --spacing-button: 12px;
+    --spacing-mark: 32px;
+    font-weight: var(--font-weight-normal);
+  }
+  [data-site='welcome'] {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  html:has([data-site='welcome']) {
+    scroll-padding-top: 96px;
+  }
+  @media (pointer: coarse), (width < 64rem) {
+    :is([data-paper], [data-site='welcome']) {
       --text-control: 16px;
       --spacing-gutter: 16px;
+    }
+  }
+  @media print {
+    :is([data-paper], [data-site='welcome']) {
+      --text-body: 13px;
+      --text-body--line-height: 18px;
+      --text-small: 12px;
+      --text-small--line-height: 16px;
+      --spacing-gutter: 0px;
     }
   }
 
@@ -222,15 +353,21 @@
   }
 
   h1 {
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--text-heading--letter-spacing);
+    text-wrap: balance;
+  }
+
+  h2 {
     font-size: var(--text-title);
     line-height: var(--text-title--line-height);
     font-weight: var(--font-weight-semibold);
   }
 
-  h2 {
-    font-size: var(--text-body);
-    line-height: var(--text-body--line-height);
-    font-weight: var(--font-weight-semibold);
+  ::selection {
+    background: var(--color-accent-soft);
   }
 
   ::placeholder {
@@ -262,28 +399,9 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
-  [data-shell='menu'] :is(:focus-visible, [data-force~='focus']) {
-    outline-color: var(--color-white);
-  }
 
   button:not(:disabled) {
     cursor: pointer;
-  }
-
-  /* The parts of the header row stand in the columns of `shell`. */
-  [data-shell='menu-button'] {
-    grid-column: menu;
-
-    /* With the name of the clinic, as the title has its own row there. */
-    @variant phone {
-      grid-column: menu / actions;
-    }
-  }
-  [data-shell='title'] {
-    grid-column: title;
-  }
-  [data-shell='header'] {
-    grid-column: actions;
   }
 
   /* A form around a `Split` takes no part in the layout. */
@@ -306,138 +424,189 @@
   }
 }
 
-/* The frame of a signed-in page. `Page` takes over its columns and rows (subgrid), so that
-   the title of the page stands between the menu and the header of the layout, and on a
-   phone in a row of its own below them. */
+/* The frame of a signed-in page: the menu, and right of it the header and the `Page`. Below
+   64rem the menu is a bar at the top. */
 @utility shell {
   @media screen {
-    display: grid;
     min-height: 100dvh;
-    grid-template-columns: [menu] auto [title] minmax(0, 1fr) [actions] auto;
-    grid-template-rows:
-      [banner] auto [header] var(--spacing-header)
-      [title-band] auto [body] 1fr;
   }
-}
-/* Everything right of the menu. Below 64rem the menu is only a button in the header row. */
-@utility shell-content {
-  grid-column: 1 / -1;
-
-  @media (width >= 64rem) {
-    grid-column: title / -1;
-  }
-}
-/* One part of the header row. Its area goes on to the end of the page, because something
-   sticky never leaves its area. */
-@utility shell-bar {
-  @media screen {
-    position: sticky;
-    top: 0;
-    grid-row: header / -1;
-    align-self: start;
-    display: flex;
-    align-items: center;
-    height: var(--spacing-header);
-    border-bottom: 1px solid var(--color-line);
-    background: var(--color-surface);
-  }
-}
-/* The title on a phone. */
-@utility shell-band {
-  grid-column: 1 / -1;
-  grid-row: title-band;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-page);
-}
-/* The `<main>` of `Page`. */
-@utility shell-page {
-  @media screen {
-    grid-row: header / -1;
+  @media screen and (width >= 64rem) {
     display: grid;
-    grid-template-columns: subgrid;
-    grid-template-rows: subgrid;
-  }
-  /* A paper has its own title. */
-  @media print {
-    &:has([data-paper]) > :first-child {
-      display: none;
-    }
+    grid-template-columns: var(--spacing-menu) minmax(0, 1fr);
   }
 }
-/* Below the header row. The container is not `<main>`, because a container cannot be a
-   subgrid, and not on a phone, because older iPhones would then fix `<SubmitButton sticky>`
-   to the end of the page and not to the screen. */
+/* The `<main>` of `Page`. No container on a phone, because older iPhones would then fix
+   `<SubmitButton sticky>` to the end of the page and not to the screen. */
 @utility page-body {
   @media screen {
-    grid-column: 1 / -1;
-    grid-row: body;
     display: flex;
     flex-direction: column;
-    min-width: 0;
-    isolation: isolate;
+    gap: var(--spacing-gap);
+    max-width: var(--container-page);
+    padding: 4px var(--spacing-gutter) 56px;
+  }
+  @media screen and (width < 64rem) {
+    padding-block: 8px 40px;
   }
   @media screen and (width >= 48rem) {
     container: main / inline-size;
   }
   @media print {
-    &:not(:has([data-paper])) {
-      margin-top: 12px;
+    :where(& > :not(:last-child)) {
+      margin-bottom: 12px;
+    }
+    /* A paper has its own title. */
+    &:has([data-paper]) > [data-shell='title'] {
+      display: none;
     }
   }
-  /* An open pane without room beside the list takes the place of all else on the page. */
+  /* An open pane without room beside the list takes the place of all else but the title. */
   @variant stacked {
-    &:has([data-sheet]) :not(:has([data-sheet]), [data-sheet], [data-sheet] *) {
+    &:has([data-sheet])
+      :not(
+        :has([data-sheet]),
+        [data-sheet],
+        [data-sheet] *,
+        [data-shell='title'],
+        [data-shell='title'] *
+      ),
+    &:has([data-sheet]) [data-page-actions] {
       display: none;
     }
   }
 }
-/* The blocks of a page, of a column or of a pane: 20 px apart, with a margin around them.
-   A table that comes first starts at the line above it. */
+/* The blocks of a page, of a column or of a pane, one below the other. */
 @utility page-blocks {
   @media screen {
-    padding: 20px var(--spacing-gutter);
-
-    & > [data-table]:first-child {
-      margin-top: -21px;
-    }
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--spacing-gap);
   }
-  :where(& > :not(:last-child)) {
-    margin-bottom: 20px;
+  @media print {
+    :where(& > :not(:last-child)) {
+      margin-bottom: 20px;
+    }
   }
 }
 
-/* The padding of a card, and with it the margin that a `DataTable` in it leaves, so that
-   its lines run to the edges of the card. */
-@utility card-gutter {
+/* A white card. Inside another one it is only a part of that: no border and no shadow. The
+   gutter is its padding, and with it the margin that a `DataTable` in it leaves, so that its
+   lines run to the edges of the card. */
+@utility card {
   --spacing-gutter: 16px;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
 
   @media (width >= 48rem) {
     --spacing-gutter: 20px;
   }
+  [data-card] & {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  [data-card]:not([data-flush]) &[data-table] {
+    margin-inline: calc(-1 * var(--spacing-gutter));
+  }
+  @media print {
+    --spacing-gutter: 0px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+/* The name of a card, and what stands right of it. */
+@utility card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 64px;
+  padding: 11px var(--spacing-gutter);
+
+  [data-card] [data-card]:not([data-table]) > & {
+    min-height: 0;
+    padding: 0 0 12px;
+  }
+  @media print {
+    min-height: 0;
+    padding: 0 0 8px;
+  }
+}
+@utility card-body {
+  padding: var(--spacing-gutter);
+
+  &:not(:first-child) {
+    padding-top: 0;
+  }
+  [data-card] [data-card] > & {
+    padding: 0;
+  }
+  @media print {
+    padding: 0;
+  }
+}
+/* The one card in the clinic's colour. */
+@utility card-filled {
+  border-color: var(--color-accent);
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-dark));
+  box-shadow: var(--shadow-filled);
+  color: var(--color-white);
+
+  @media print {
+    background: none;
+    box-shadow: none;
+    color: inherit;
+  }
 }
 
-/* Content, and the side pane. */
+/* Content, and the side column. */
 @utility grid-cols-content-pane {
   grid-template-columns: minmax(0, 1fr) var(--spacing-pane);
+}
+@utility grid-cols-content-aside {
+  grid-template-columns: minmax(0, 1fr) var(--spacing-aside);
 }
 /* Two halves to compare. The right one keeps room for a table of five short columns. */
 @utility grid-cols-compare {
   grid-template-columns: minmax(0, 1fr) minmax(35rem, 1fr);
 }
-/* Stays in view beside a long list, and scrolls by itself when it is long too. */
+/* A home screen or a patient without room for two columns: one below the other, and before
+   both what has `data-first`, such as what a patient owes. */
+@utility split-aside {
+  @variant stacked {
+    & > * {
+      display: contents;
+    }
+    & [data-first] {
+      order: -1;
+    }
+  }
+}
+/* Stays in view beside a long list, and scrolls by itself when it is long too. The margin
+   makes room for the shadow of the card. */
 @utility pane-view {
   position: sticky;
   top: var(--spacing-header);
   max-height: calc(100dvh - var(--spacing-header));
+  margin: -4px -12px;
+  padding: 4px 12px 20px;
   overflow-y: auto;
 
   /* The main button, or what stands around it, stays in view while a long pane scrolls. */
   & :is([data-sticky-button], [data-pane-foot]) {
     position: sticky;
-    bottom: 8px;
+    bottom: 0;
     z-index: 1;
-    background-color: var(--color-page);
-    box-shadow: 0 0 0 8px var(--color-page);
+    background-color: var(--color-surface);
+    box-shadow: 0 0 0 8px var(--color-surface);
   }
 }
 
@@ -549,6 +718,17 @@
 @utility grid-cols-sale-line {
   grid-template-columns: minmax(0, 1fr) 264px 80px auto;
 }
+/* The grey track of `Segments`: on a card as pale as the ground, on the ground darker. */
+@utility segment-track {
+  background: var(--color-track);
+  [data-card] & {
+    background: var(--color-ground);
+  }
+}
+/* A token on a phone: number, name, fee, payment. */
+@utility grid-cols-token {
+  grid-template-columns: 32px minmax(0, 1fr) auto minmax(78px, auto);
+}
 /* A long list to tick, which scrolls so that the button below it stays in reach. */
 @utility max-h-picker {
   max-height: 55dvh;
@@ -568,6 +748,12 @@
   body:has([data-sticky-button] [data-payment-line]) {
     padding-bottom: calc(var(--spacing-control) + 70px);
   }
+  body:has([data-sticky-button]) [data-toast] {
+    bottom: calc(var(--spacing-control) + 40px);
+  }
+  body:has([data-sticky-button] [data-payment-line]) [data-toast] {
+    bottom: calc(var(--spacing-control) + 70px);
+  }
   html:has([data-sticky-button] [data-payment-line]) {
     scroll-padding-bottom: calc(var(--spacing-control) + 120px);
   }
@@ -583,16 +769,18 @@ html:has([data-sticky-line]) {
   scroll-padding-top: calc(var(--spacing-header) + 88px);
 }
 
-/* One blue button for each screen: where the page has one of its own, that of the header is
-   as white as a secondary one. A dialog stands outside `<main>` and does not count. */
-body:has(main [data-button='primary']) [data-shell='header'] [data-button='primary'] {
+/* One blue button for each screen: where the content has one, that of the title row is as
+   white as a secondary one. A dialog stands outside `<main>` and does not count. */
+main:has([data-button='primary']:not([data-shell='title'] *))
+  [data-shell='title']
+  [data-button='primary'] {
   border-color: var(--color-line-strong);
   background-color: var(--color-surface);
   color: var(--color-ink);
 
   @variant hover {
-    border-color: var(--color-edge);
-    background-color: var(--color-page);
+    border-color: var(--color-line-hover);
+    background-color: var(--color-hover);
   }
 }
 

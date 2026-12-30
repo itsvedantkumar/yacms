@@ -117,7 +117,9 @@ test('stock comes in by pack and is sold by the tablet', async ({ page, unique }
   await expect(page.getByRole('row', { name: 'DL-1' })).toContainText('02/2099');
 
   await page.goto('/pharmacy/sale/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await registerPatient(page, unique('Asha'));
   await expect(search(page)).toBeFocused();
   await addLine(page, name, '20');
@@ -319,7 +321,7 @@ test('a sale needs no mouse', async ({ page, unique }) => {
   await page.goto('/pharmacy/sale/new');
   await registerPatient(page, patient);
   await page.goto('/pharmacy/sale/new');
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patientBox).toBeFocused();
   await page.keyboard.type(patient);
   await expect(page.getByRole('option', { name: patient })).toBeVisible();
@@ -342,7 +344,7 @@ test('"New sale" in the header leaves nothing of the customer before', async ({
 }) => {
   test.slow();
   const [before, next] = [unique('Before'), unique('Next')];
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   const expectEmpty = async () => {
     await expect(patientBox).toBeFocused();
     await expect(patientBox).toHaveValue('');
@@ -364,14 +366,14 @@ test('"New sale" in the header leaves nothing of the customer before', async ({
   await page.getByLabel('Discount (₹)').fill('30');
   await page.getByLabel('Reason for discount').fill('Regular');
   await page.getByLabel('Amount received').fill('111');
-  await startAgain(page, 'New sale');
+  await startAgain(page);
   await expectEmpty();
 
   // The patient was found by hand, so the address says nothing.
   await patientBox.fill(before);
   await page.getByRole('option', { name: before }).click();
   await addLine(page, 'Paracetamol 500', '20');
-  await startAgain(page, 'New sale');
+  await startAgain(page);
   await expectEmpty();
 
   // Nothing typed yet, so there is nothing to ask.
@@ -418,7 +420,7 @@ test('the total is right across batches with different prices', async ({
 test('a sale that lacks something says what', async ({ page, unique }) => {
   await page.goto('/pharmacy/sale/new');
   await page.getByRole('button', { name: 'Make bill' }).click();
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patient).toHaveAccessibleDescription('Choose the patient.');
   await expect(patient).toBeFocused();
   await expect(search(page)).toHaveAccessibleDescription('Add at least one medicine.');
@@ -488,7 +490,7 @@ test('a bill for an admitted patient goes on the IPD account', async ({ page, un
 
   await page.getByRole('button', { name: 'Change' }).click();
   const inPatient = `Ward Sample ${project.name}`;
-  await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
   // By itself, as in the lab. It can also be paid at once.
   const onAccount = page.getByLabel('Put on IPD account');
@@ -507,7 +509,7 @@ test('a sale waits until it is known whether the patient is admitted', async ({ 
 }) => {
   const inPatient = `Ward Sample ${project.name}`;
   const pick = async () => {
-    await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+    await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(inPatient);
     await page.getByRole('option', { name: inPatient }).click();
   };
   const onAccount = page.getByLabel('Put on IPD account');

@@ -13,7 +13,7 @@ type Props = {
 /** A page outside the menu, such as "Sign in": one card in the middle of the screen. */
 export function CardPage({ banner, brand, children }: Props) {
   return (
-    <div className="flex min-h-dvh flex-col bg-page">
+    <div className="flex min-h-dvh flex-col">
       {banner}
       <main className="m-auto w-full px-gutter py-8">
         <div className="mx-auto max-w-auth">

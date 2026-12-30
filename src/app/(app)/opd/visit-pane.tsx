@@ -3,14 +3,16 @@ import { LinkButton } from '@/components/button';
 import { formatClock, formatDateTime, formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { ReviewButton } from '@/components/patients/message-buttons';
+import { CollectButton } from '@/components/payments/collect-dialog';
 import { StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
+import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
 import type { BillView } from '@/services/bills';
 import type { Service } from '@/services/catalog';
 import { BillPane, PaneHead } from '../bills/bill-pane';
 import { CancelVisitButton } from './cancel-visit-button';
-import { CollectFeeForm } from './collect-fee-form';
+
 import { shortDay } from './day-label';
 import { FeeForOwner } from './fee-for-owner';
 import { FeeBadge, PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
@@ -93,7 +95,19 @@ export function VisitPane({ actor, visit, bill, services, today, isAway }: Props
           {!isCancelled &&
             !isAway &&
             (can(actor, 'bill.create.opd') ? (
-              <CollectFeeForm visit={visit} services={services} />
+              <div className="grid gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-number font-semibold tabular-nums">
+                    {formatINR(visit.feePaise)}
+                  </span>
+                  <FeeBadge feePaise={visit.feePaise} />
+                </div>
+                <CollectButton
+                  name={patient.name}
+                  variant={visit.feePaise > 0 ? 'primary' : 'secondary'}
+                  what={{ visit: { ...visit, doctorId: visit.doctor.id }, services }}
+                />
+              </div>
             ) : (
               <FeeToCome feePaise={visit.feePaise} />
             ))}

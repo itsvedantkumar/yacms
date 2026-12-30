@@ -98,7 +98,7 @@ export function VisitBooked({
               href={opdHref({ date: visit.date, doctor: doctor.id, visit: visit.id })}
               variant="primary"
             >
-              Collect fee
+              Collect {formatINR(visit.feePaise)}
             </LinkButton>
           )}
           {mayWelcome(actor, patient) && (

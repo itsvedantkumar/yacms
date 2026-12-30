@@ -7,7 +7,7 @@ import { AmountLine } from '@/components/amount-line';
 import { ageAndSex, formatDateTime, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
-import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
+import { RefundButton, TakeDepositButton } from '@/components/payments/money-dialogs';
 import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
@@ -58,7 +58,6 @@ export default async function StayPage({ params }: Props) {
         </StatusBadge>
       }
       back={{ href: '/ipd', label: 'Back to IPD' }}
-      flush
     >
       <Split
         mode="stack"
@@ -205,7 +204,7 @@ function RunningBill({ view, actor }: { view: AdmissionView; actor: Actor }) {
         />
       </Panel>
       <div className="grid grid-cols-2 gap-2">
-        <TakePaymentButton target={target} label="Take deposit" variant="secondary" />
+        <TakeDepositButton admissionId={admission.id} />
         <LinkButton href={`/ipd/${admission.id}/discharge`}>Discharge</LinkButton>
         <LinkButton
           href={`/ipd/${admission.id}/interim`}

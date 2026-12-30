@@ -35,7 +35,6 @@ export default async function DeliveryPage({ params }: Props) {
       subtitle={formatDay(receivedOn)}
       back={{ href: '/pharmacy/medicines', label: 'Back to the medicines' }}
       tabs={<PharmacyLinks actor={actor} />}
-      flush
     >
       <Split
         mode="compare"
@@ -46,7 +45,7 @@ export default async function DeliveryPage({ params }: Props) {
               // Only where the entries stand below all the photos.
               <a
                 href="#entered"
-                className={`${linkButtonClass} -mt-3 mb-1 @5xl/main:hidden print:hidden`}
+                className={`${linkButtonClass} -mt-3 mb-1 beside:hidden print:hidden`}
               >
                 What was entered ({countUnits(lines.length, 'line')})
               </a>

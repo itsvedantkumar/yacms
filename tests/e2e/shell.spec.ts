@@ -5,7 +5,7 @@ import { expect, main, openMenu, signIn, test } from './fixtures';
 import { openPath, openScreen, type Screen, SCREENS } from './screens';
 
 const SIZES = {
-  webkit: [{ width: 393, height: 852 }],
+  webkit: [{ width: 390, height: 844 }],
   chromium: [
     { width: 820, height: 1180 },
     { width: 1280, height: 800 },
@@ -27,7 +27,8 @@ const PLACES: Record<string, string | RegExp> = {
   ipd: 'IPD',
   pharmacy: 'Pharmacy',
   lab: 'Lab',
-  dues: 'Pending payments',
+  // Then how many bills.
+  dues: /^Pending payments \d+ bills?$/,
   settings: 'Settings',
   bills: DEPARTMENT,
   payments: DEPARTMENT,
@@ -63,6 +64,8 @@ async function framesOf(page: Page, sizes: { width: number; height: number }[]) 
   const frames: Record<number, Frame> = {};
   for (const size of sizes) {
     await page.setViewportSize(size);
+    // WebKit tells the old width for a moment.
+    await page.waitForFunction((width) => window.innerWidth === width, size.width);
     frames[size.width] = await page.evaluate(frame);
   }
   return frames;
@@ -70,7 +73,7 @@ async function framesOf(page: Page, sizes: { width: number; height: number }[]) 
 
 for (const screen of SCREENS) {
   if (!(screen.route in ROUTES)) continue;
-  test(`${screen.name} has the frame of the home screen, its place in the menu and one blue button`, async ({
+  test(`${screen.name} has the frame of the home screen, its place in the menu and at most one blue button`, async ({
     openAs,
   }, { project }) => {
     const sizes = SIZES[project.name as keyof typeof SIZES];
@@ -78,13 +81,17 @@ for (const screen of SCREENS) {
     await page.goto('/');
     const home = await framesOf(page, sizes);
     await openScreen(page, screen);
-    expect(await framesOf(page, sizes), screen.name).toEqual(home);
+    const frames = await framesOf(page, sizes);
+    for (const { width } of sizes) {
+      const isCard = frames[width]!.headingTop === null;
+      const expected = isCard ? { ...home[width], headingTop: null } : home[width];
+      expect(frames[width], `${screen.name}, ${width} px`).toEqual(expected);
+    }
     await expect(currentEntry(page)).toHaveText(placesOf(screen));
     for (const size of sizes) {
       await page.setViewportSize(size);
-      // A doctor starts from the lists on Home, and the header has no button to give.
-      const count = screen.name === 'home-doctor' ? 0 : 1;
-      expect(await page.evaluate(blueButtons), `${size.width} px`).toHaveLength(count);
+      const blue = await page.evaluate(blueButtons);
+      expect(blue.length, `${size.width} px: ${blue}`).toBeLessThanOrEqual(1);
     }
   });
 }
@@ -116,14 +123,18 @@ test('a bill, its paper and its receipts mark their department', async ({
   await expect(currentEntry(page)).toHaveText(['IPD']);
 });
 
-test('the main button of the header is blue again on a page without its own', async ({
+test('the main button beside the title is blue only on a page without its own', async ({
   openAs,
 }) => {
   const page = await openAs('front_desk');
   await openPath(page, '/patients/new');
   expect(await page.evaluate(blueButtons)).toEqual(['Register patient']);
   await openPath(page, '/patients');
-  expect(await page.evaluate(blueButtons)).toEqual(['New visit']);
+  expect(await page.evaluate(blueButtons)).toEqual(['Register']);
+  for (const path of ['/', '/opd']) {
+    await openPath(page, path);
+    expect(await page.evaluate(blueButtons), path).toEqual(['New visit']);
+  }
   // A dialog has a blue button of its own, and the page behind it stays as it was.
   await openPath(page, '/opd/new');
   const before = await page.evaluate(blueButtons);
@@ -136,7 +147,7 @@ test('the frame has the sizes of the design', async ({ openAs }) => {
   const page = await openAs('owner');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  const { menu, header, title } = await page.evaluate(frame);
+  const { menu, header, title, headingTop } = await page.evaluate(frame);
   const token = (name: string) =>
     page.evaluate(
       (token) =>
@@ -146,20 +157,26 @@ test('the frame has the sizes of the design', async ({ openAs }) => {
   expect(menu!.width).toBe(await token('--spacing-menu'));
   expect(menu!.height).toBe(800);
   expect(header!.height).toBe(await token('--spacing-header'));
-  expect(title!.height).toBe(header!.height);
-  expect(title!.y).toBe(header!.y);
-  expect(title!.x).toBe(menu!.width);
-  expect(title!.x + title!.width).toBe(header!.x);
+  expect(header!.x).toBe(menu!.width);
+  expect(title!.x).toBe(menu!.width + (await token('--spacing-gutter')));
+  expect(headingTop).toBeGreaterThanOrEqual(header!.height);
+
+  // No wider than people can follow a row, on the biggest screen too.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { title: wide } = await page.evaluate(frame);
+  const most = (await token('--container-page')) - 2 * (await token('--spacing-gutter'));
+  expect(wide!.width).toBe(most);
 });
 
-test('the title and the header stay while the page scrolls', async ({ openAs }) => {
+test('the menu and the search stay while the page scrolls', async ({ openAs }) => {
   const page = await openAs('owner');
   // So low that every page has to scroll.
   await page.setViewportSize({ width: 1280, height: 200 });
   await openPath(page, '/');
   await page.evaluate(() => window.scrollTo(0, 100));
   const { menu, header, title } = await page.evaluate(frame);
-  expect([menu!.y, header!.y, title!.y]).toEqual([0, 0, 0]);
+  expect([menu!.y, header!.y]).toEqual([0, 0]);
+  expect(title!.y).toBeLessThan(0);
 });
 
 test('the first link skips the menu', async ({ openAs }) => {
@@ -173,12 +190,14 @@ test('the first link skips the menu', async ({ openAs }) => {
   await expect(main(page)).toBeFocused();
 });
 
-test('Alt+N is the main button of the header, and asks like it', async ({ openAs }) => {
+test('Alt+N starts the next visit, and asks before it empties the form', async ({
+  openAs,
+}) => {
   const page = await openAs('front_desk');
   await openPath(page, '/');
   await page.keyboard.press('Alt+n');
   await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toBeVisible();
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patient).toBeFocused();
 
   await patient.pressSequentially('Kiran');
@@ -233,7 +252,7 @@ test('a new screen has the focus at the start of its content', async ({
 });
 
 test.describe('on a phone', () => {
-  test.use({ role: 'front_desk', viewport: { width: 393, height: 852 } });
+  test.use({ role: 'front_desk', viewport: { width: 390, height: 844 } });
 
   test('the menu opens, closes in every way and gives the focus back', async ({
     page,
@@ -252,8 +271,8 @@ test.describe('on a phone', () => {
 
     await button.click();
     await expect(menu).toBeVisible();
-    // Beside the drawer, and not on the scroll bar that a browser on Linux has.
-    await page.mouse.click(330, 700);
+    // Below the menu.
+    await page.mouse.click(200, 835);
     await expect(menu).toBeHidden();
 
     await button.click();
@@ -267,30 +286,31 @@ test.describe('on a phone', () => {
   }) => {
     for (const role of ['owner', 'pharmacy', 'lab'] as const) {
       const page = await openAs(role);
+      await page.setViewportSize({ width: 390, height: 844 });
       await openPath(page, '/');
-      const header = (await page.evaluate(frame)).header!.height;
-      const name = page.locator('[data-shell=menu-button] span');
+      const bar = (await page.evaluate(frame)).menu!.height;
+      const name = page.locator('[data-shell=menu-button] p').first();
       await expect(name).toHaveText('Example Clinic');
       const isWhole = async (text: string) => {
         await name.evaluate((span, words) => (span.textContent = words), text);
-        expect((await page.evaluate(frame)).header!.height).toBe(header);
+        expect((await page.evaluate(frame)).menu!.height).toBe(bar);
         const { height, isCut } = await name.evaluate((span) => ({
           height: span.getBoundingClientRect().height,
           isCut:
             span.scrollHeight > span.clientHeight || span.scrollWidth > span.clientWidth,
         }));
-        expect(height).toBeLessThanOrEqual(header);
+        expect(height).toBeLessThanOrEqual(bar);
         return !isCut;
       };
-      for (const width of [393, 360]) {
-        await page.setViewportSize({ width, height: 852 });
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
         expect(await isWhole('Sharda Medical Centre'), `${role}, ${width} px`).toBe(true);
         expect(await isWhole('Sharda Medical Centre '.repeat(3))).toBe(false);
       }
     }
   });
 
-  test('a long title is shown in full, below the header', async ({ page, unique }) => {
+  test('a long title is shown in full', async ({ page, unique }) => {
     await openPath(page, '/');
     const home = await page.evaluate(frame);
     const name = unique('Venkatanarasimharajuvaripeta Subramaniam Lakshminarayanan');
@@ -301,7 +321,7 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Register patient' }).click();
     const title = page.getByRole('heading', { level: 1, name });
     await expect(title).toBeVisible();
-    expect(await page.evaluate(frame)).toEqual(home);
+    expect(await page.evaluate(frame)).toEqual({ ...home, headingTop: null });
     const { lines, isCut, isSplit } = await title.evaluate((heading) => {
       const text = heading.firstChild as Text;
       const range = document.createRange();
@@ -326,24 +346,5 @@ test.describe('on a phone', () => {
     });
     expect(lines).toBeGreaterThan(1);
     expect({ isCut, isSplit }).toEqual({ isCut: false, isSplit: false });
-  });
-
-  test('the search opens over the header and finds a patient', async ({ page }) => {
-    await page.goto('/ipd');
-    const button = page.getByRole('button', { name: 'Open the search' });
-    const box = page.getByRole('searchbox', { name: 'Find a patient' });
-    await expect(box).toBeHidden();
-    await button.click();
-    await expect(box).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(box).toBeHidden();
-    await expect(button).toBeFocused();
-
-    await button.click();
-    await box.fill('Asha Example');
-    await box.press('Enter');
-    await expect(page).toHaveURL(/\/patients\?q=Asha/);
-    await expect(page.getByText('Asha Example').first()).toBeVisible();
-    await expect(box).toBeHidden();
   });
 });

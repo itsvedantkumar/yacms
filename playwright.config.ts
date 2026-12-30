@@ -26,7 +26,7 @@ const laptop = {
   ...devices['Desktop Chrome'],
   viewport: LIVE_BASE_URL ? { width: 1440, height: 900 } : { width: 1280, height: 800 },
 };
-const phone = { ...devices['iPhone 14'], viewport: { width: 393, height: 852 } };
+const phone = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } };
 
 /** `next start` at this address, once the scripts have made its database. */
 function server(url: string, scripts: string[], env: Record<string, string>) {

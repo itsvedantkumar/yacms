@@ -58,7 +58,6 @@ export default async function DayEndPage({ searchParams }: Props) {
           <CsvLink href={`/reports/day-end/csv?date=${date}`} />
         </>
       }
-      flush
     >
       <PrintHead
         name={await getPublicClinicName()}

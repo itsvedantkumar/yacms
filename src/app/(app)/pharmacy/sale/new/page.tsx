@@ -28,7 +28,7 @@ export default async function NewSalePage({ searchParams }: Props) {
     saleTaxRules(db, actor),
   ]);
   return (
-    <Page title="New sale" back={{ href: '/pharmacy', label: 'Back to Pharmacy' }} flush>
+    <Page title="New sale" back={{ href: '/pharmacy', label: 'Back to Pharmacy' }}>
       <SaleForm
         key={formKey(params)}
         initialPatient={patient && toPatientHit(patient)}

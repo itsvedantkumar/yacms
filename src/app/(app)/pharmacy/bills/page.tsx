@@ -6,7 +6,7 @@ import { getDb } from '@/db/client';
 import { listBills } from '@/services/bills';
 import { BILL_LIMIT, BillList } from '../../bills/bill-list';
 import { daysAgo } from '../../reports/days';
-import { PharmacyLinks, saleButton } from '../pharmacy-links';
+import { PharmacyButtons, PharmacyLinks } from '../pharmacy-links';
 
 export const metadata: Metadata = { title: 'Pharmacy bills' };
 
@@ -31,7 +31,7 @@ export default async function PharmacyBillsPage({ searchParams }: Props) {
       title="Pharmacy bills"
       tabs={<PharmacyLinks actor={actor} />}
       filters={<DateFilter action="/pharmacy/bills" from={from} to={to} />}
-      actions={saleButton(actor)}
+      actions={<PharmacyButtons actor={actor} />}
     >
       <BillList type="pharmacy" bills={bills} />
     </Page>

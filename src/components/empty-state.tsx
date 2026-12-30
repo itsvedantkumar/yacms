@@ -12,7 +12,7 @@ type Props = {
 
 export function EmptyState({ title, children, action }: Props) {
   return (
-    <div className="rounded-lg bg-page px-4 py-10 text-center">
+    <div data-card className="card px-4 py-10 text-center">
       <p className="font-semibold">{title}</p>
       {children && <div className="mt-1 text-quiet">{children}</div>}
       {action && <div className="mt-5">{action}</div>}

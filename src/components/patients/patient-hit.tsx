@@ -1,6 +1,9 @@
 import type { Patient } from '@/services/patients';
 import { ageAndSex } from '../format';
 
+/** A patient in the list of the search, with what this person may see they owe. */
+export type FoundPatient = PatientHit & { owedPaise: number };
+
 /** The part of a patient that pickers and lists show. */
 export type PatientHit = Pick<Patient, 'id' | 'uhid' | 'name' | 'sex' | 'dob' | 'phone'>;
 

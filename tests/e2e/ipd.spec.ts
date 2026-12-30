@@ -12,7 +12,7 @@ const amountOf = (page: Page, label: string) =>
 /** Registers someone on the "Admit patient" screen and ends on the new stay. */
 async function admit(page: Page, name: string) {
   await page.goto('/ipd/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await expect(page.getByText(/^No patient found/)).toBeVisible();
   await page.getByRole('button', { name: 'Register new patient' }).click();
   const dialog = page.getByRole('dialog', { name: 'Register new patient' });
@@ -330,9 +330,9 @@ test('someone who is admitted cannot be admitted again', async ({ page, unique }
   await page.goto('/ipd/new');
   await page.getByRole('button', { name: 'Admit patient' }).click();
   await expect(
-    page.getByRole('combobox', { name: 'Patient' })
+    page.getByRole('combobox', { name: 'Patient', exact: true })
   ).toHaveAccessibleDescription('Choose the patient.');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await page.getByRole('option', { name }).click();
   await expect(page.getByText('This patient is already admitted.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Admit patient' })).toBeHidden();

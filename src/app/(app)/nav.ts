@@ -61,59 +61,84 @@ export const ROUTES = {
 
 type Href = keyof typeof ROUTES;
 export type MenuItem = { href: Href; label: string; icon: IconName };
-export type HeaderActions = {
-  /** The patient search. */
-  search: boolean;
-  /** "Register", for a new patient. */
-  register: boolean;
-  /** What this desk does all day. */
-  primary: { href: Href; label: string } | null;
-};
+export type MenuGroup = { title: string; items: MenuItem[] };
 
 /** One entry for each line; of several addresses, the first that the user may open. */
-const MENU: MenuItem[][] = [
-  [{ href: '/', label: 'Home', icon: 'home' }],
-  [{ href: '/patients', label: 'Patients', icon: 'patients' }],
-  [{ href: '/opd', label: 'OPD', icon: 'opd' }],
-  [{ href: '/ipd', label: 'IPD', icon: 'ipd' }],
-  [
-    { href: '/pharmacy', label: 'Pharmacy', icon: 'pharmacy' },
-    { href: '/pharmacy/bills', label: 'Pharmacy', icon: 'pharmacy' },
-  ],
-  [
-    { href: '/lab', label: 'Lab', icon: 'lab' },
-    { href: '/lab/bills', label: 'Lab', icon: 'lab' },
-  ],
-  [{ href: '/dues', label: 'Pending payments', icon: 'dues' }],
-  [
-    { href: '/reports', label: 'Reports', icon: 'reports' },
-    { href: '/reports/day-end', label: 'My collection', icon: 'reports' },
-  ],
-  [{ href: '/settings/clinic', label: 'Settings', icon: 'settings' }],
+const MENU: { title: string; entries: MenuItem[][] }[] = [
+  {
+    title: 'Clinic',
+    entries: [
+      [{ href: '/', label: 'Home', icon: 'home' }],
+      [{ href: '/patients', label: 'Patients', icon: 'patients' }],
+      [{ href: '/opd', label: 'OPD', icon: 'opd' }],
+      [{ href: '/ipd', label: 'IPD', icon: 'ipd' }],
+    ],
+  },
+  {
+    title: 'Departments',
+    entries: [
+      [
+        { href: '/pharmacy', label: 'Pharmacy', icon: 'pharmacy' },
+        { href: '/pharmacy/bills', label: 'Pharmacy', icon: 'pharmacy' },
+      ],
+      [
+        { href: '/lab', label: 'Lab', icon: 'lab' },
+        { href: '/lab/bills', label: 'Lab', icon: 'lab' },
+      ],
+    ],
+  },
+  {
+    title: 'Money',
+    entries: [
+      [{ href: '/dues', label: 'Pending payments', icon: 'dues' }],
+      [
+        { href: '/reports', label: 'Reports', icon: 'reports' },
+        { href: '/reports/day-end', label: 'My collection', icon: 'reports' },
+      ],
+    ],
+  },
+  {
+    title: 'Setup',
+    entries: [[{ href: '/settings/clinic', label: 'Settings', icon: 'settings' }]],
+  },
 ];
 
-const PRIMARY: { href: Href; label: string }[] = [
-  { href: '/opd/new', label: 'New visit' },
-  { href: '/pharmacy/sale/new', label: 'New sale' },
-  { href: '/lab/bill/new', label: 'New lab bill' },
+/** The empty forms for the next person, by what their buttons say. */
+export const START_LABELS = {
+  '/opd/new': 'New visit',
+  '/pharmacy/sale/new': 'New sale',
+  '/lab/bill/new': 'New lab bill',
+  '/pharmacy/stock-in': 'Add stock',
+  '/patients/new': 'Register',
+} as const satisfies Partial<Record<Href, string>>;
+export type StartHref = keyof typeof START_LABELS;
+
+/** The first of these that someone may open is what this person does all day. */
+const MAIN_JOBS: StartHref[] = [
+  '/opd/new',
+  '/pharmacy/sale/new',
+  '/lab/bill/new',
   // For the pharmacy where only the owner makes bills.
-  { href: '/pharmacy/stock-in', label: 'Add stock' },
+  '/pharmacy/stock-in',
 ];
 
-export function menuItems(actor: Actor): MenuItem[] {
-  return MENU.flatMap((entry) => entry.find(({ href }) => mayOpen(actor, href)) ?? []);
+/** The menu of this person; a group without entries is left out. */
+export function menuGroups(actor: Actor): MenuGroup[] {
+  return MENU.map(({ title, entries }) => ({
+    title,
+    items: entries.flatMap(
+      (entry) => entry.find(({ href }) => mayOpen(actor, href)) ?? []
+    ),
+  })).filter(({ items }) => items.length > 0);
 }
 
-/** The buttons at the right of the header, the same on every screen. */
-export function headerActions(actor: Actor): HeaderActions {
-  return {
-    search: mayOpen(actor, '/patients'),
-    register: mayOpen(actor, '/patients/new'),
-    primary: PRIMARY.find(({ href }) => mayOpen(actor, href)) ?? null,
-  };
+/** What Alt+N opens. Nothing for a doctor. */
+export function mainJob(actor: Actor): { href: StartHref; label: string } | null {
+  const href = MAIN_JOBS.find((job) => mayOpen(actor, job));
+  return href ? { href, label: START_LABELS[href] } : null;
 }
 
-function mayOpen(actor: Actor, href: Href): boolean {
+export function mayOpen(actor: Actor, href: Href): boolean {
   const permission = ROUTES[href];
   return permission === null || can(actor, permission);
 }

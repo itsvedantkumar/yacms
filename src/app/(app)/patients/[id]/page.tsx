@@ -73,7 +73,6 @@ export default async function PatientPage({ params, searchParams }: Props) {
           {mayWelcome(actor, patient) && <WelcomeButton patientId={patientId} />}
         </>
       }
-      flush
     >
       <Split
         mode="stack"

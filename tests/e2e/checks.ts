@@ -46,7 +46,8 @@ function brokenAmounts(): string[] {
 
 type Box = Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>;
 export type Frame = Record<'menu' | 'header' | 'title', Box | null> & {
-  headingTop: number | undefined;
+  /** `null` in the card about a person. */
+  headingTop: number | undefined | null;
   font: string | null;
 };
 
@@ -63,13 +64,14 @@ export function frame(): Frame {
   const heading = document.querySelector('[data-shell=title] h1');
   const { font, letterSpacing, color } = getComputedStyle(heading ?? document.body);
   const title = boxOf('title');
-  // On a phone a long title goes on in a second line.
-  const isPhone = window.innerWidth < 768;
   return {
     menu: boxOf('menu') ?? boxOf('menu-button'),
     header: boxOf('header'),
-    title: title && { ...title, height: isPhone ? 0 : title.height },
-    headingTop: heading?.getBoundingClientRect().top,
+    // It grows with a line below it, and on a phone with its buttons.
+    title: title && { ...title, height: 0 },
+    headingTop: document.querySelector('[data-shell=title][data-person]')
+      ? null
+      : heading?.getBoundingClientRect().top,
     font: heading && [font, letterSpacing, color].join(' '),
   };
 }
@@ -104,6 +106,8 @@ function offScale(): string[] {
   );
   const corners = scale(/^--radius-[a-z]+$/);
   const [control] = scale(/^--spacing-control$/);
+  // The button in the row of a list.
+  const [little] = scale(/^--spacing-little$/);
   // Radio buttons and tick boxes have one size of their own.
   const controls =
     '[data-button], select, input:not([type=radio], [type=checkbox], [type=hidden])';
@@ -125,13 +129,14 @@ function offScale(): string[] {
     const isPaper = paper && paperSizes.get(paper)!.includes(size);
     if (!isPaper && !textSizes.includes(size)) report(`text of ${size}px`);
 
-    const { width, height } = element.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
     const radius = parseFloat(style.borderTopLeftRadius);
-    const isRound = radius >= Math.min(width, height) / 2;
+    const isRound = radius >= Math.min(box.width, box.height) / 2;
     if (radius > 0 && !isRound && !corners.includes(radius)) {
       report(`corner of ${radius}px`);
     }
-    if (element.matches(controls) && element.offsetHeight !== control) {
+    const height = element.matches('[data-size=little]') ? little : control;
+    if (element.matches(controls) && element.offsetHeight !== height) {
       report(`control ${element.offsetHeight}px high`);
     }
   }

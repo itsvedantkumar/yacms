@@ -1,15 +1,29 @@
 import type { ReactNode } from 'react';
+import { CardHead, type CardHeadProps } from './card-head';
 
-type Props = { title?: string; className?: string; children: ReactNode };
+type Props = CardHeadProps & {
+  /** Content that runs to the edges, such as a list with lines. */
+  isFlush?: boolean;
+  /** Of the content. */
+  className?: string;
+  children: ReactNode;
+};
 
-/** A card, for what belongs together, such as one part of a form. */
-export function Panel({ title, className = '', children }: Props) {
+/** A white card, for what belongs together. Inside another card it is a part of that. */
+export function Panel({
+  title,
+  note,
+  actions,
+  isFlush = false,
+  className = '',
+  children,
+}: Props) {
   return (
-    <section
-      className={`min-w-0 rounded-lg border border-line bg-surface card-gutter p-gutter ${className}`}
-    >
-      {title && <h2 className="mb-3">{title}</h2>}
-      {children}
+    <section data-card data-flush={isFlush || undefined} className="card">
+      <CardHead {...{ title, note, actions }} />
+      <div className={`min-w-0 ${isFlush ? '' : 'card-body'} ${className}`}>
+        {children}
+      </div>
     </section>
   );
 }

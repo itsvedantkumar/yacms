@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { FrontDeskHome, LabHome, PharmacyHome } from '@/app/(app)/desk-homes';
+import { LabHome, PharmacyHome } from '@/app/(app)/desk-homes';
+import { FrontDeskHome } from '@/app/(app)/front-desk-home';
 import type { Home } from '@/app/(app)/home-parts';
 import { OwnerHome } from '@/app/(app)/owner-home';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
-import { dischargeSummaries, doctorLeaves } from '@/db/schema';
+import { bills, dischargeSummaries, doctorLeaves } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { createBill } from '@/services/bills';
 import { createTestDb, type TestDb } from '../helpers/db';
@@ -40,6 +42,9 @@ const htmlOf = async (RoleHome: Home, actor: Actor) =>
 /** The one table row with this text. */
 const rowWith = (html: string, text: string) =>
   html.match(/<tr.*?<\/tr>/g)!.filter((row) => row.includes(text));
+/** The lines of the short lists with this text. */
+const itemsWith = (html: string, text: string) =>
+  html.match(/<li.*?<\/li>/g)!.filter((item) => item.includes(text));
 
 test('a new clinic is told in one line what is still empty, and where to start', async () => {
   const html = await htmlOf(OwnerHome, owner);
@@ -52,7 +57,9 @@ test('a new clinic is told in one line what is still empty, and where to start',
   expect(html).toContain('No bill is waiting for money.');
   expect(html).toContain('No doctor sits today.');
 
-  expect(await htmlOf(FrontDeskHome, desk)).toContain('No fee is waiting.');
+  const front = await htmlOf(FrontDeskHome, desk);
+  expect(front).toContain('No visits booked today');
+  expect(front).toContain('No doctor sits today.');
   const pharmacy = await htmlOf(PharmacyHome, await makeActor(db, 'pharmacy'));
   expect(pharmacy).toContain('Nothing is running low.');
   expect(pharmacy).toContain('Nothing expires in the next 90 days.');
@@ -60,7 +67,7 @@ test('a new clinic is told in one line what is still empty, and where to start',
   expect(lab).toContain('Nothing is waiting.');
 });
 
-test('doctors show their free places, and each visit without a bill leads to its fee', async () => {
+test('doctors show their tokens, and each unpaid visit can be paid from its row', async () => {
   const doctors = [];
   for (const [name, maxPatients] of [
     ['Dr Free', 5],
@@ -88,9 +95,11 @@ test('doctors show their free places, and each visit without a bill leads to its
     const { id: patientId } = await makePatient(db, { name, createdBy });
     return makeAppointment(db, { ...sitting!, patientId, createdBy, status });
   };
-  const waiting = await book('Asha Waiting', free);
+  await book('Asha Waiting', free);
   await book('Ravi Cancelled', free, 'cancelled');
   await book('Meena Waiting', full);
+  // To be called and moved: the doctor sees nobody today.
+  await book('Kiran Moved', away);
   // Nobody has to pay for a visit to this doctor.
   const { id: doctorId } = await makeDoctor(db, { name: 'Dr Charity', newFeePaise: 0 });
   await book('Zoya Without', {
@@ -99,40 +108,74 @@ test('doctors show their free places, and each visit without a bill leads to its
   });
 
   const html = await htmlOf(FrontDeskHome, desk);
-  const [doctorRow] = rowWith(html, 'Dr Free');
-  expect(doctorRow).toContain('1 of 25');
-  expect(doctorRow).toContain(`href="/opd?doctor=${free!.doctorId}"`);
-  expect(rowWith(html, 'Dr Full')[0]).toContain('Full</span>');
-  expect(rowWith(html, 'Dr Away')[0]).toContain('Away</span>');
+  const doctorLine = (name: string) => itemsWith(html, name).at(-1);
+  expect(doctorLine('Dr Free')).toContain('1 of 25');
+  expect(doctorLine('Dr Free')).toContain(`href="/opd?doctor=${free!.doctorId}"`);
+  expect(doctorLine('Dr Full')).toContain('Full</span>');
+  expect(doctorLine('Dr Away')).toContain('Away</span>');
   const [visitRow] = rowWith(html, 'Asha Waiting');
-  expect(visitRow).toContain(`href="/opd?visit=${waiting.id}"`);
+  expect(visitRow).toMatch(/href="\/patients\/\d+"/);
   expect(visitRow).toContain('₹500');
+  expect(visitRow).toContain('Collect ₹500 from Asha Waiting');
+  expect(rowWith(html, 'Kiran Moved')[0]).not.toContain('Collect ₹');
   expect(rowWith(html, 'Ravi Cancelled')).toEqual([]);
-  expect(rowWith(html, 'Dr Charity')).toHaveLength(1);
-  expect(rowWith(html, 'Zoya Without')).toEqual([]);
+  expect(rowWith(html, 'Zoya Without')[0]).toContain('No fee');
+  // The doctor who is away counts neither with visits nor with places.
+  expect(html).toContain('Three doctors are sitting today.');
+  expect(html).toContain('3 of 46 tokens given');
+  expect(html).toContain('₹1,000');
+  expect(html).toContain('From 2 patients');
+
+  const locked = await htmlOf(FrontDeskHome, { ...desk, staffBilling: false });
+  expect(rowWith(locked, 'Asha Waiting')[0]).toContain('₹500');
+  expect(locked).not.toContain('Collect ₹');
 
   const ownerHtml = await htmlOf(OwnerHome, owner);
   expect(ownerHtml).not.toContain('Getting started');
-  expect(ownerHtml).toContain('2 fees not collected');
+  expect(ownerHtml).toContain('From 2 patients');
 });
 
-test('the owner sees the sum and number of all unpaid bills, and the five oldest', async () => {
+test('a second sitting of a doctor stands apart, because its tokens start at 1 again', async () => {
+  const { id: doctorId } = await makeDoctor(db, { name: 'Dr Twice' });
+  for (const [startTime, endTime] of [
+    ['09:00', '11:00'],
+    ['18:00', '20:00'],
+  ] as const) {
+    const sitting = await makeSitting(db, { doctorId, startTime, endTime });
+    const { id: patientId } = await makePatient(db, { createdBy: desk.id });
+    await makeAppointment(db, {
+      ...{ doctorId, sittingId: sitting.id, patientId, createdBy: desk.id },
+    });
+  }
+  const html = await htmlOf(FrontDeskHome, desk);
+  expect(rowWith(html, 'Dr Twice, 9:00 am to 11:00 am')).toHaveLength(1);
+  expect(rowWith(html, 'Dr Twice, 6:00 pm to 8:00 pm')).toHaveLength(1);
+});
+
+test('pending payments are the five oldest bills of earlier days', async () => {
   const { id: serviceId } = await makeService(db, { pricePaise: 10_000 });
   for (let i = 1; i <= 7; i++) {
     const { id: patientId } = await makePatient(db, {
       ...{ name: `Debtor ${i}`, createdBy: desk.id },
     });
-    await createBill(db, desk, {
+    const { billId } = await createBill(db, desk, {
       ...{ requestId: randomUUID(), type: 'opd', patientId, discountPaise: 0 },
       lines: [{ kind: 'service', serviceId, qty: i }],
       payments: [],
     });
+    // The seventh was made today, so it is not from an earlier day.
+    if (i < 7) {
+      const createdAt = new Date(Date.now() - (10 - i) * 24 * 60 * 60 * 1000);
+      await db.update(bills).set({ createdAt }).where(eq(bills.id, billId));
+    }
   }
-  const html = await htmlOf(OwnerHome, owner);
-  expect(rowWith(html, 'Debtor')).toHaveLength(5);
-  expect(rowWith(html, 'Debtor 5')).toHaveLength(1);
-  expect(html).toContain('7 bills');
-  expect(html).toContain('₹2,800');
+  for (const html of [
+    await htmlOf(OwnerHome, owner),
+    await htmlOf(FrontDeskHome, desk),
+  ]) {
+    const names = itemsWith(html, 'Debtor').map((item) => /Debtor \d/.exec(item)![0]);
+    expect(names).toEqual([1, 2, 3, 4, 5].map((i) => `Debtor ${i}`));
+  }
 });
 
 test('an owner who is a doctor sees the summaries that wait for the own signature', async () => {
@@ -156,10 +199,10 @@ test('an owner who is a doctor sees the summaries that wait for the own signatur
   const admissionId = await draftFor('Waiting To Sign', doctorId);
   const html = await htmlOf(OwnerHome, signer);
   expect(html).toContain(TITLE);
-  expect(rowWith(html, 'Waiting To Sign')[0]).toContain(
+  expect(itemsWith(html, 'Waiting To Sign')[0]).toContain(
     `href="/ipd/${admissionId}/summary"`
   );
-  expect(rowWith(html, 'Of Another Doctor')).toEqual([]);
+  expect(itemsWith(html, 'Of Another Doctor')).toEqual([]);
   expect(await htmlOf(OwnerHome, owner)).not.toContain(TITLE);
 });
 
@@ -171,6 +214,6 @@ test('a list with a full screen of its own shows five rows', async () => {
     await makeBatch(db, { ...batch, batchNo: `EXP${i}`, qtyOnHand: 500 });
   }
   const html = await htmlOf(PharmacyHome, pharmacy);
-  expect(rowWith(html, 'Batch EXP')).toHaveLength(5);
+  expect(itemsWith(html, 'Batch EXP')).toHaveLength(5);
   expect(html).toContain('>6</span>');
 });

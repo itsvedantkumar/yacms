@@ -6,7 +6,7 @@ const TONES = {
   warn: 'bg-warn-tint text-warn',
   /** Only for what is expired, out of stock or an error. */
   bad: 'bg-danger-tint text-danger-dark',
-  quiet: 'bg-line-soft text-quiet',
+  quiet: 'bg-line-soft text-text',
 };
 export type Tone = keyof typeof TONES;
 
@@ -14,7 +14,7 @@ export type Tone = keyof typeof TONES;
 export function StatusBadge({ tone, children }: { tone: Tone; children: string }) {
   return (
     <span
-      className={`inline-block rounded-sm px-2 py-0.5 text-small font-medium whitespace-nowrap no-underline ${TONES[tone]}`}
+      className={`inline-block rounded-full px-2.5 text-small leading-6 font-medium whitespace-nowrap tabular-nums no-underline ${TONES[tone]}`}
     >
       {children}
     </span>

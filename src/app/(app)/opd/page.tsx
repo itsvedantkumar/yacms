@@ -6,6 +6,7 @@ import { DateFilter, dayParam } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Page } from '@/components/page';
 import { Split } from '@/components/split';
+import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { getVisit, listOpd, type OpdDoctor } from '@/services/appointments';
@@ -42,11 +43,20 @@ export default async function OpdPage({ searchParams }: Props) {
     doctors.find((other) => findVisit(other, params.visit)) ??
     doctors[0];
 
-  const page = { title: 'OPD', subtitle: dayLabel(date, today), flush: true };
+  const page = {
+    title: 'OPD',
+    subtitle: dayLabel(date, today),
+    actions: (
+      <>
+        {mayBill && <LinkButton href="/opd/bill/new">Bill without a visit</LinkButton>}
+        <StartButton actor={actor} href="/opd/new" isMain />
+      </>
+    ),
+  };
   // In the column of the list, so that the pane beside it starts at the very top and its
   // main button is in view on a small laptop.
   const controls = (
-    <div className="-mx-gutter -mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-line px-gutter py-3">
+    <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="max-md:w-full">
         <DateFilter action="/opd" date={date}>
           {date !== today && (
@@ -57,11 +67,6 @@ export default async function OpdPage({ searchParams }: Props) {
           {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
         </DateFilter>
       </div>
-      {mayBill && (
-        <LinkButton href="/opd/bill/new" className="max-md:w-full">
-          Bill without a visit
-        </LinkButton>
-      )}
     </div>
   );
   if (!doctor) {

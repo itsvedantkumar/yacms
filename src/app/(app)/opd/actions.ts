@@ -80,8 +80,9 @@ export const collectVisitFee = authedAction(
   'bill.create.opd',
   z.object({ appointmentId: idSchema, ...feeFields }),
   async ({ db, actor, input: { discount, ...input } }) => {
-    await collectFee(db, actor, { ...input, discountPaise: discount });
+    const { billId } = await collectFee(db, actor, { ...input, discountPaise: discount });
     refresh();
+    return { data: { billId } };
   }
 );
 

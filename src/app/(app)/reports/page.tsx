@@ -27,7 +27,7 @@ const REPORTS = [
 export default async function ReportsPage() {
   await requirePermission('report.all');
   return (
-    <Page title="Reports" flush>
+    <Page title="Reports">
       <nav aria-label="Reports">
         <ul>
           {REPORTS.map(({ href, title, text }) => (

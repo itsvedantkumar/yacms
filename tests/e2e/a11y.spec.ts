@@ -30,7 +30,7 @@ test('the open menu and the open search on a phone can be read by everyone', asy
   await expect(await openMenu(page)).toBeVisible();
   await expectAccessible(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Open the search' }).click();
-  await expect(page.getByRole('searchbox', { name: 'Find a patient' })).toBeFocused();
+  await page.getByRole('combobox', { name: 'Find a patient' }).fill('Example');
+  await expect(page.getByRole('option').first()).toBeVisible();
   await expectAccessible(page);
 });

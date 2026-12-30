@@ -1,61 +1,12 @@
 import { Split } from '@/components/split';
-import { StatStrip } from '@/components/stat';
+import { StartButton } from '@/components/start-button';
+import { StatCards } from '@/components/stat';
 import { StatusBadge } from '@/components/status-badge';
-import { istDate } from '@/domain/dates';
-import { formatINR } from '@/domain/money';
 import { countUnits, formatExpiry } from '@/domain/stock';
-import { listOpd } from '@/services/appointments';
-import { admittedNow } from '@/services/home-numbers';
 import { labWorklist } from '@/services/lab';
 import { expiringSoon, lowStock } from '@/services/stock';
-import {
-  DoctorsToday,
-  type Home,
-  ownCollection,
-  ShortList,
-  visitsOf,
-} from './home-parts';
+import { type Home, HomePage, ownCollection, ShortList } from './home-parts';
 import { LabStatusBadge } from './lab/lab-status-badge';
-
-export const FrontDeskHome: Home = async ({ db, actor }) => {
-  const [doctors, admitted, collected] = await Promise.all([
-    listOpd(db, actor, { date: istDate() }),
-    admittedNow(db, actor),
-    ownCollection({ db, actor }),
-  ]);
-  const { booked, unpaid } = visitsOf(doctors);
-  return (
-    <>
-      <StatStrip
-        label="Today"
-        stats={[
-          { href: '/opd', value: booked, label: 'OPD visits today' },
-          { href: '/opd', value: unpaid.length, label: 'Fees not collected' },
-          { href: '/ipd', value: admitted, label: 'Admitted now' },
-          collected,
-        ]}
-      />
-      <Split
-        mode="stack"
-        pane={
-          <ShortList
-            title="Fees not collected"
-            empty="No fee is waiting."
-            rows={unpaid.map((visit) => ({
-              key: visit.id,
-              href: `/opd?visit=${visit.id}`,
-              name: visit.patient.name,
-              below: `${visit.doctor.name}, token ${visit.tokenNo}`,
-              end: formatINR(visit.feePaise),
-            }))}
-          />
-        }
-      >
-        <DoctorsToday doctors={doctors} />
-      </Split>
-    </>
-  );
-};
 
 export const PharmacyHome: Home = async ({ db, actor }) => {
   const [low, expiring, collected] = await Promise.all([
@@ -64,12 +15,30 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
     ownCollection({ db, actor }),
   ]);
   return (
-    <>
-      <StatStrip
+    <HomePage
+      actor={actor}
+      actions={
+        <>
+          <StartButton actor={actor} href="/pharmacy/stock-in" />
+          <StartButton actor={actor} href="/pharmacy/sale/new" isMain />
+        </>
+      }
+    >
+      <StatCards
         label="Today"
         stats={[
-          { href: '/pharmacy', value: low.length, label: 'Medicines running low' },
-          { href: '/pharmacy', value: expiring.length, label: 'Expired or expiring' },
+          {
+            href: '/pharmacy',
+            value: low.length,
+            label: 'Medicines running low',
+            icon: 'pharmacy',
+          },
+          {
+            href: '/pharmacy',
+            value: expiring.length,
+            label: 'Expired or expiring',
+            icon: 'warning',
+          },
           collected,
         ]}
       />
@@ -84,7 +53,7 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
               key: batch.id,
               href: `/pharmacy/medicines/${batch.medicineId}`,
               name: batch.medicineName,
-              about: `Batch ${batch.batchNo}`,
+              below: `Batch ${batch.batchNo}`,
               end: batch.isExpired ? (
                 <StatusBadge tone="bad">Expired</StatusBadge>
               ) : (
@@ -111,7 +80,7 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
           }))}
         />
       </Split>
-    </>
+    </HomePage>
   );
 };
 
@@ -122,29 +91,35 @@ export const LabHome: Home = async ({ db, actor }) => {
   ]);
   const toTake = jobs.filter((job) => job.labStatus === 'sample_pending').length;
   return (
-    <>
-      <StatStrip
+    <HomePage
+      actor={actor}
+      actions={<StartButton actor={actor} href="/lab/bill/new" isMain />}
+    >
+      <StatCards
         label="Today"
         stats={[
-          { href: '/lab', value: toTake, label: 'Samples to take' },
-          { href: '/lab', value: jobs.length - toTake, label: 'Reports to finish' },
+          { href: '/lab', value: toTake, label: 'Samples to take', icon: 'lab' },
+          {
+            href: '/lab',
+            value: jobs.length - toTake,
+            label: 'Reports to finish',
+            icon: 'reports',
+          },
           collected,
         ]}
       />
-      <div className="page-blocks">
-        <ShortList
-          title="Waiting now"
-          seeAll="/lab"
-          empty="Nothing is waiting."
-          rows={jobs.map((job) => ({
-            key: job.id,
-            href: `/bills/${job.id}`,
-            name: job.patient.name,
-            below: job.tests.join(', '),
-            end: <LabStatusBadge status={job.labStatus} />,
-          }))}
-        />
-      </div>
-    </>
+      <ShortList
+        title="Waiting now"
+        seeAll="/lab"
+        empty="Nothing is waiting."
+        rows={jobs.map((job) => ({
+          key: job.id,
+          href: `/bills/${job.id}`,
+          name: job.patient.name,
+          below: job.tests.join(', '),
+          end: <LabStatusBadge status={job.labStatus} />,
+        }))}
+      />
+    </HomePage>
   );
 };

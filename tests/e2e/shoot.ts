@@ -3,12 +3,13 @@ import { expectAccessible, expectNoSidewaysScroll, expectOnScale } from './check
 
 const PHONES = [
   { width: 360, height: 740 },
-  { width: 393, height: 852 },
+  { width: 390, height: 844 },
 ];
 const BIGGER = [
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
   { width: 1280, height: 800 },
+  { width: 1366, height: 768 },
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
 ];

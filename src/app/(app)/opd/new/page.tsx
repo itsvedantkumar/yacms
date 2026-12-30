@@ -45,7 +45,7 @@ export default async function NewVisitPage({ searchParams }: Props) {
   const services = await listServices(db, actor, 'opd', { activeOnly: true });
   const { today, asOf, doctors } = await openSittings(db, actor);
   return (
-    <Page title="New visit" back={{ href: '/opd', label: 'Back to OPD' }} flush>
+    <Page title="New visit" back={{ href: '/opd', label: 'Back to OPD' }}>
       <VisitForm
         key={formKey(params)}
         today={today}

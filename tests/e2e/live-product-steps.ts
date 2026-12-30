@@ -158,7 +158,7 @@ export async function registerInForm(desk: Desk, person: Person): Promise<void> 
 }
 
 export async function pickPatient(desk: Desk, { name }: Person): Promise<void> {
-  await desk.page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await desk.page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await desk.page.getByRole('option', { name }).click();
   await expect(desk.page.getByRole('group', { name: 'Patient' })).toContainText(name);
 }

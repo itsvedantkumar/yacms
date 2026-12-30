@@ -86,7 +86,9 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
 }) => {
   const name = unique('Asha');
   await page.goto('/opd/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await registerPatient(page, name);
   await chooseDoctor(page, 'Dr Test Two');
   await expect(sitting(page)).toBeChecked();
@@ -127,7 +129,7 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
   await expect(paper).toContainText('Six Hundred Fifty Rupees Only');
 
   await page.goto('/opd/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await page.getByRole('option', { name }).click();
   await chooseDoctor(page, 'Dr Test Two');
   await expect(page.getByRole('radio', { name: 'Follow-up ₹0' })).toBeChecked();
@@ -158,7 +160,7 @@ test('a visit type chosen before the earlier visits are known stays chosen', asy
   const fee = main(page).getByText('Fee', { exact: true });
 
   await page.goto('/opd/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await page.getByRole('option', { name }).click();
   await chooseDoctor(page, 'Dr Test Two');
   await page.getByLabel('Date').selectOption(inDays(4));
@@ -195,7 +197,7 @@ test('"New visit" in the header leaves nothing of the patient before', async ({
 }) => {
   test.slow();
   const [before, next] = [unique('Before'), unique('Next')];
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   const expectEmpty = async () => {
     await expect(patientBox).toBeFocused();
     await expect(patientBox).toHaveValue('');
@@ -216,14 +218,14 @@ test('"New visit" in the header leaves nothing of the patient before', async ({
   // The patient is in the address, and is not in the next one.
   await startFor(page, before, 'New visit');
   await fillIn();
-  await startAgain(page, 'New visit');
+  await startAgain(page);
   await expectEmpty();
 
   // The patient was found by hand, so the address says nothing.
   await patientBox.fill(before);
   await page.getByRole('option', { name: before }).click();
   await fillIn();
-  await startAgain(page, 'New visit');
+  await startAgain(page);
   await expectEmpty();
 
   await registerPatient(page, next);
@@ -248,7 +250,9 @@ test('a known patient is booked and pays without the mouse', async ({
 
   await patientIsChecked(page);
   await page.goto('/opd/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await page.keyboard.type(name);
   await expect(page.getByRole('option', { name })).toBeVisible();
   await page.keyboard.press('Enter');
@@ -486,7 +490,7 @@ test('picking a patient shows what they still owe, with a way to pay', async ({
 
   const pick = async () => {
     await page.goto('/opd/new');
-    await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+    await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
     await page.getByRole('option', { name }).click();
     await chooseDoctor(page, 'Dr Test Two');
     await expect(page.getByRole('radio', { name: 'Follow-up ₹0' })).toBeChecked();
@@ -509,7 +513,7 @@ test('what is missing is said next to it', async ({ page }) => {
   await page.goto('/opd/new');
   await page.getByRole('button', { name: 'Book and collect fee' }).click();
   await expect(
-    page.getByRole('combobox', { name: 'Patient' })
+    page.getByRole('combobox', { name: 'Patient', exact: true })
   ).toHaveAccessibleDescription('Choose the patient.');
   await expect(page.getByText('Choose the doctor.')).toBeVisible();
   await page.goto('/opd/bill/new');

@@ -44,7 +44,7 @@ test('a list and a search are kept too', async ({ page }) => {
   const loadScripts = await holdScripts(page);
   await page.goto('/ipd/new', { waitUntil: 'commit' });
   await page.getByLabel('Doctor', { exact: true }).selectOption({ index: 2 });
-  await page.getByRole('combobox', { name: 'Patient' }).fill('Asha Example');
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill('Asha Example');
   loadScripts();
   await page.getByRole('option', { name: /Asha Example/ }).click();
   await expect(page.getByRole('group', { name: 'Patient' })).toContainText('Asha');
@@ -106,7 +106,9 @@ test('typing early in the second box is not moved to the first', async ({ openAs
 
 test('a form starts in its first box', async ({ page }) => {
   await page.goto('/ipd/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
 });
 
 test('signing in works with the username typed early', async ({ openAs }) => {
@@ -127,7 +129,7 @@ test('Enter before the search has answered picks the one result', async ({ page 
   });
   await page.goto('/ipd/new');
   await expect(page.getByRole('button', { name: 'Admit patient' })).toBeEnabled();
-  const box = page.getByRole('combobox', { name: 'Patient' });
+  const box = page.getByRole('combobox', { name: 'Patient', exact: true });
   await box.fill('9800000002');
   await box.press('Enter');
   await expect(page.getByRole('group', { name: 'Patient' })).toContainText('Ravi Sample');
@@ -303,7 +305,7 @@ test('after the patient comes the next field, not the button that removes them',
   unique,
 }) => {
   test.slow();
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   // A list on a phone, else the first of the cards.
   const doctor = page
     .getByRole('combobox', { name: 'Doctor' })
@@ -359,7 +361,7 @@ test('a doctor who is missing is marked and gets the focus on every screen', asy
   page,
 }) => {
   const submit = page.getByRole('button', { name: 'Book and collect fee' });
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   const start = async (width: number) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/opd/new');
@@ -429,7 +431,7 @@ test('a search that finds nobody says so without moving the page', async ({ page
   const places = async () => [await register.boundingBox(), await doctor.boundingBox()];
   await expect(doctor).toBeVisible();
   const before = await places();
-  await page.getByRole('combobox', { name: 'Patient' }).fill('qqqqqq');
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill('qqqqqq');
   await expect(page.getByText('No patient found.')).toBeVisible();
   expect(await places()).toEqual(before);
 });

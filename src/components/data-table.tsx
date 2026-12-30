@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Key, ReactNode } from 'react';
+import { CardHead } from './card-head';
 
 export type Column<Row> = {
   header: string;
@@ -34,15 +35,23 @@ type Props<Row> = {
   isStruck?: (row: Row) => boolean;
   /** Shown instead of the table when there are no rows: an `EmptyState`. */
   empty: ReactNode;
+  /** The name of the card. Without one the table starts with its headings. */
+  title?: string;
+  /** A few quiet words right of the title. */
+  note?: ReactNode;
+  /** Buttons right of the title. */
+  actions?: ReactNode;
+  /** Below the rows: "See all". */
+  more?: ReactNode;
 };
 
-/** What opens a row: bold ink, never blue, and all of the row can be pressed. */
-export const rowLinkClass = 'row-link font-semibold';
+/** What opens a row: ink, never blue, and all of the row can be pressed. */
+export const rowLinkClass = 'row-link font-medium';
 
 const ROW =
-  'break-inside-avoid border-b border-line-soft phone:block phone:px-gutter phone:py-3';
+  'break-inside-avoid border-t border-line phone:block phone:px-gutter phone:py-3';
 const CELL =
-  'text-left wide:h-row wide:px-3 wide:py-1.5 phone:py-0.5 phone:first:font-semibold';
+  'text-left wide:h-row wide:px-2.5 wide:py-1.5 phone:py-0.5 first:font-medium';
 /** On a phone: the label on the left and a short value on the right. */
 const SHORT = 'phone:flex phone:justify-between phone:gap-4 phone:not-first:text-right';
 const LONG = 'phone:block';
@@ -55,9 +64,9 @@ const isBlank = (content: ReactNode) =>
   content === null || content === undefined || content === false || content === '';
 
 /**
- * A table that becomes a list of labelled blocks on a phone; the labels are drawn by
- * globals.css. Use it in a server component, or in a client one that owns the rows. Its
- * lines run to the edges of the page, column, pane or card it is in.
+ * A table in a card of its own, which becomes a list of labelled blocks on a phone; the
+ * labels are drawn by globals.css. Inside another card its lines run to the edges of that
+ * one. Use it in a server component, or in a client one that owns the rows.
  *
  * The roles are spelled out because browsers drop them when a table is not displayed
  * as one.
@@ -72,8 +81,21 @@ export function DataTable<Row>({
   isCurrent,
   isStruck,
   empty,
+  title,
+  note,
+  actions,
+  more,
 }: Props<Row>) {
-  if (rows.length === 0) return empty;
+  const head = <CardHead {...{ title, note, actions }} />;
+  if (rows.length === 0) {
+    if (!title) return empty;
+    return (
+      <section data-card className="card">
+        {head}
+        {empty && <div className="card-body">{empty}</div>}
+      </section>
+    );
+  }
   const hasTotals = columns.some((column) => !isBlank(column.total));
 
   function rowLook(row: Row): string {
@@ -81,92 +103,101 @@ export function DataTable<Row>({
     return [
       ROW,
       opens && 'linked-row',
-      isCurrent?.(row) ? 'bg-tint' : opens && 'hover:bg-page',
+      isCurrent?.(row) ? 'bg-tint' : opens && 'hover:bg-hover',
       isStruck?.(row) && 'text-quiet',
     ]
       .filter(Boolean)
       .join(' ');
   }
   return (
-    <div data-table className="-mx-gutter overflow-x-auto print:overflow-visible">
-      <table role="table" className="w-full border-collapse phone:block">
-        <caption className="sr-only">{caption}</caption>
-        <thead role="rowgroup" className="phone:sr-only">
-          <tr role="row" className="border-y border-line bg-page">
-            {columns.map(({ header, isNumber, className = '' }) => (
-              <th
-                key={header}
-                role="columnheader"
-                scope="col"
-                className={`h-9 px-3 text-small font-medium text-quiet ${EDGE} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
+    <section data-card data-table className="card">
+      {head}
+      <div className="overflow-x-auto first:rounded-t-card last:rounded-b-card print:overflow-visible">
+        <table role="table" className="w-full border-collapse phone:block">
+          <caption className="sr-only">{caption}</caption>
+          <thead role="rowgroup" className="phone:sr-only">
+            <tr role="row" className={title ? 'border-t border-line' : ''}>
+              {columns.map(({ header, isNumber, className = '' }) => (
+                <th
+                  key={header}
+                  role="columnheader"
+                  scope="col"
+                  className={`h-9.5 px-2.5 text-small font-medium text-quiet ${EDGE} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
+                >
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody
+            role="rowgroup"
+            className={`phone:block ${title ? '' : 'phone:*:first:border-t-0'}`}
+          >
+            {rows.map((row) => (
+              <tr
+                key={rowKey(row)}
+                role="row"
+                aria-current={isCurrent?.(row) ? 'true' : undefined}
+                className={rowLook(row)}
               >
-                {header}
-              </th>
+                {columns.map(({ header, cell, isNumber, isLong, className = '' }, i) => {
+                  const content = cell(row);
+                  return (
+                    <td
+                      key={header}
+                      role="cell"
+                      data-label={header}
+                      className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
+                    >
+                      {/* Crosses out the value, not its label on a phone. */}
+                      <div
+                        className={`min-w-0 wrap-break-word ${isStruck?.(row) ? 'line-through' : ''}`}
+                      >
+                        {rowHref && i === 0 ? (
+                          <Link
+                            href={rowHref(row)}
+                            // The list stays where it is while the pane beside it changes.
+                            scroll={!isCurrent}
+                            className={rowLinkClass}
+                          >
+                            {content}
+                          </Link>
+                        ) : (
+                          content
+                        )}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
             ))}
-          </tr>
-        </thead>
-        <tbody role="rowgroup" className="phone:block phone:border-t phone:border-line">
-          {rows.map((row) => (
-            <tr
-              key={rowKey(row)}
-              role="row"
-              aria-current={isCurrent?.(row) ? 'true' : undefined}
-              className={rowLook(row)}
+          </tbody>
+          {hasTotals && (
+            <tfoot
+              role="rowgroup"
+              // At the end of the list, not at the foot of every printed page.
+              className="phone:block phone:border-t phone:border-line-strong print:table-row-group"
             >
-              {columns.map(({ header, cell, isNumber, isLong, className = '' }, i) => {
-                const content = cell(row);
-                return (
+              <tr role="row" className={`${ROW} font-semibold`}>
+                {columns.map(({ header, total, isNumber, isLong, className = '' }) => (
                   <td
                     key={header}
                     role="cell"
                     data-label={header}
-                    className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
+                    // On the cells, because the line of the row above would win over the foot's.
+                    className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''} ${className}`}
                   >
-                    {/* Crosses out the value, not its label on a phone. */}
-                    <div
-                      className={`min-w-0 wrap-break-word ${isStruck?.(row) ? 'line-through' : ''}`}
-                    >
-                      {rowHref && i === 0 ? (
-                        <Link
-                          href={rowHref(row)}
-                          // The list stays where it is while the pane beside it changes.
-                          scroll={!isCurrent}
-                          className={rowLinkClass}
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        content
-                      )}
-                    </div>
+                    {total}
                   </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-        {hasTotals && (
-          <tfoot
-            role="rowgroup"
-            // At the end of the list, not at the foot of every printed page.
-            className="phone:block phone:border-t phone:border-line-strong print:table-row-group"
-          >
-            <tr role="row" className={`${ROW} font-semibold`}>
-              {columns.map(({ header, total, isNumber, isLong, className = '' }) => (
-                <td
-                  key={header}
-                  role="cell"
-                  data-label={header}
-                  // On the cells, because the line of the row above would win over the foot's.
-                  className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} wide:border-t wide:border-line-strong ${isNumber ? NUMBER : ''} ${isBlank(total) ? 'phone:hidden' : ''} ${className}`}
-                >
-                  {total}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        )}
-      </table>
-    </div>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {more && (
+        <div className="border-t border-line px-gutter py-1 print:hidden">{more}</div>
+      )}
+    </section>
   );
 }

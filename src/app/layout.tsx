@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   return (
     <html lang="en-IN" style={colours}>
-      <body className="bg-surface text-ink antialiased">{children}</body>
+      <body className="bg-ground text-ink antialiased">{children}</body>
     </html>
   );
 }

@@ -157,7 +157,7 @@ test('"Register" in the header leaves nothing of the patient before', async ({
   await expect(name).toBeFocused();
 
   await fill(page, { name: searched, phone: randomPhone() });
-  await startAgain(page, 'Register');
+  await startAgain(page);
   await expect(name).toHaveValue('');
   await expect(page.getByLabel('Age in years')).toHaveValue('');
   await expect(page.getByLabel('Phone number')).toHaveValue('');

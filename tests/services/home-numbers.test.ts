@@ -45,7 +45,22 @@ const sumOf = (rows: { paise: number }[]) =>
 
 test('the number of admitted patients is what the list adds up to', async () => {
   const desk = await actorOf('front_desk');
-  expect(await admittedNow(db, desk)).toBe((await listAdmitted(db, desk)).length);
+  const admitted = await listAdmitted(db, desk);
+  const isToday = ({ admittedAt }: { admittedAt: Date }) =>
+    istDate(admittedAt) === istDate();
+  expect(await admittedNow(db, desk)).toEqual({
+    now: admitted.length,
+    today: admitted.filter(isToday).length,
+  });
+
+  const last = admitted.at(-1)!;
+  await db
+    .update(admissions)
+    .set({ admittedAt: new Date() })
+    .where(eq(admissions.id, last.id));
+  const { now, today } = await admittedNow(db, desk);
+  expect(now).toBe(admitted.length);
+  expect(today).toBe(admitted.filter(isToday).length + (isToday(last) ? 0 : 1));
 });
 
 test('the owner sees what everyone collected, and a desk its own money', async () => {

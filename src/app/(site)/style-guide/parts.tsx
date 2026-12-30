@@ -8,7 +8,7 @@ import { TextAreaField } from '@/components/field';
 import { Notice } from '@/components/notice';
 import { Panel } from '@/components/panel';
 import { PhotoStrip } from '@/components/photo-strip';
-import { StatStrip } from '@/components/stat';
+import { StatCards } from '@/components/stat';
 import { BillStatusBadge, StatusBadge, type Tone } from '@/components/status-badge';
 import { Tabs } from '@/components/tabs';
 import { formatINR } from '@/domain/money';
@@ -431,13 +431,13 @@ export function SectionTabs() {
 }
 
 const DAYS = [
-  { label: 'Thu', value: 18_200, text: '18.2k' },
-  { label: 'Fri', value: 24_600, text: '24.6k' },
-  { label: 'Sat', value: 21_100, text: '21.1k' },
-  { label: 'Sun', value: 0, text: '0' },
-  { label: 'Mon', value: 27_400, text: '27.4k' },
-  { label: 'Tue', value: 22_800, text: '22.8k' },
-  { label: 'Today', value: 13_558, text: '13.6k' },
+  { label: 'Thu', value: 18_200, name: 'Thu: ₹18,200', href: '#day-thu' },
+  { label: 'Fri', value: 24_600, name: 'Fri: ₹24,600', href: '#day-fri' },
+  { label: 'Sat', value: 21_100, name: 'Sat: ₹21,100', href: '#day-sat' },
+  { label: 'Sun', value: 0, name: 'Sun: ₹0', href: '#day-sun' },
+  { label: 'Mon', value: 27_400, name: 'Mon: ₹27,400', href: '#day-mon' },
+  { label: 'Tue', value: 22_800, name: 'Tue: ₹22,800', href: '#day-tue' },
+  { label: 'Today', value: 13_558, name: 'Today: ₹13,558', href: '#day-today' },
 ];
 
 export function Numbers() {
@@ -445,27 +445,44 @@ export function Numbers() {
     <>
       <Specimen
         name="Numbers of the day"
-        code="StatStrip"
+        code="StatCards"
         use="At the top of Home. Each opens the list that it counts."
       >
-        <div className="overflow-hidden rounded-lg border border-line *:-mb-px">
-          <StatStrip
+        <div className="rounded-card bg-ground p-gutter">
+          <StatCards
             label="Today"
             stats={[
               {
                 href: '#numbers',
-                label: 'Collected today',
-                value: '₹13,558',
-                detail: 'Cash ₹8,168, UPI ₹5,390',
+                label: 'OPD visits today',
+                icon: 'opd',
+                look: 'filled',
+                value: 41,
+                meter: 41 / 59,
+                note: '41 of 59 tokens given',
               },
               {
                 href: '#numbers',
-                label: 'Pending payments',
-                value: '₹7,760',
-                detail: '4 bills',
+                label: 'Fees not collected',
+                icon: 'dues',
+                look: 'waiting',
+                value: '₹4,700',
+                note: 'From 9 patients',
               },
-              { href: '#numbers', label: 'OPD visits', value: 36, detail: '2 unpaid' },
-              { href: '#numbers', label: 'Admitted now', value: 0 },
+              {
+                href: '#numbers',
+                label: 'You collected today',
+                icon: 'money',
+                value: '₹15,200',
+                note: '₹9,300 in cash, ₹5,900 other',
+              },
+              {
+                href: '#numbers',
+                label: 'Admitted now',
+                icon: 'ipd',
+                value: 5,
+                note: 'One came in today',
+              },
             ]}
           />
         </div>
@@ -473,10 +490,14 @@ export function Numbers() {
       <Specimen
         name="Day by day"
         code="BarChart"
-        use="Today is the strong bar. The amounts are written out, so nobody has to measure."
+        use="Today is the strong bar. Each opens its day and is named with its amount."
       >
         <div className="rounded-lg border border-line p-4 md:p-5">
-          <BarChart caption="Collection, last 7 days" bars={DAYS} />
+          <BarChart
+            caption="Collection, last 7 days"
+            bars={DAYS}
+            axisLabel={(value) => `₹${value / 1000}k`}
+          />
         </div>
       </Specimen>
     </>

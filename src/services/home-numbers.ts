@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, count, eq, gte, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { admissions, bills, billType, payments } from '@/db/schema';
-import { istDate } from '@/domain/dates';
+import { istDate, istDayRange } from '@/domain/dates';
 import type { PaymentMode } from './bills';
 import type { BillType } from './bills/insert';
 import { signedPaise, sumPaise, withinDays } from './reports/sums';
@@ -14,9 +14,21 @@ import { signedPaise, sumPaise, withinDays } from './reports/sums';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export async function admittedNow(db: Db, actor: Actor): Promise<number> {
+/** Who is in a bed now, and how many of them came in today. */
+export async function admittedNow(
+  db: Db,
+  actor: Actor
+): Promise<{ now: number; today: number }> {
   assertCan(actor, 'admission.list');
-  return db.$count(admissions, eq(admissions.status, 'admitted'));
+  const { start } = istDayRange(istDate());
+  const [counts] = await db
+    .select({
+      now: count(),
+      today: count(sql`case when ${gte(admissions.admittedAt, start)} then 1 end`),
+    })
+    .from(admissions)
+    .where(eq(admissions.status, 'admitted'));
+  return counts!;
 }
 
 /** Today's money by payment mode: everyone's for the owner, else what the user took. */

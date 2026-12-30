@@ -44,7 +44,7 @@ export function OldBalance({ patientId }: { patientId: number }) {
                 href={mayTake ? `/bills/${id}?pay=1` : `/bills/${id}`}
                 className={`${linkButtonClass} tabular-nums`}
               >
-                {mayTake && 'Take '}
+                {mayTake && 'Collect '}
                 {formatINR(balancePaise)} for {billNo}
               </Link>
             </li>

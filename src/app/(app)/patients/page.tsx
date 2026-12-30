@@ -7,6 +7,7 @@ import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex } from '@/components/format';
 import { Page } from '@/components/page';
+import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { recentPatients } from '@/services/patient-history';
 import { searchPatients } from '@/services/patients';
@@ -18,7 +19,7 @@ const SEARCH_LIMIT = 20;
 
 type Props = { searchParams: Promise<{ q?: string | string[] }> };
 
-/** What the search box in the header finds; without a search, the newest patients. */
+/** What the search box in the top bar finds; without a search, the newest patients. */
 export default async function PatientsPage({ searchParams }: Props) {
   const actor = await requirePermission('patient.read');
   const { q } = await searchParams;
@@ -31,10 +32,19 @@ export default async function PatientsPage({ searchParams }: Props) {
         throw new Error('The patient search failed');
       })
     : await recentPatients(db, actor);
-  // Unlike the button in the header it takes along what was searched for.
+  // Unlike the button at the top it takes along what was searched for.
   const registerHref = `/patients/new?q=${encodeURIComponent(text)}`;
   return (
-    <Page title="Patients" subtitle={text ? `Matching “${text}”` : 'Recently registered'}>
+    <Page
+      title="Patients"
+      subtitle={text ? `Matching “${text}”` : 'Recently registered'}
+      actions={
+        <>
+          <StartButton actor={actor} href="/opd/new" />
+          <StartButton actor={actor} href="/patients/new" isMain />
+        </>
+      }
+    >
       <DataTable
         caption="Patients"
         rows={patients}

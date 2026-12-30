@@ -1,140 +1,266 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Actor } from '@/auth/permissions';
-import { linkClass } from '@/components/button';
+import { Avatar } from '@/components/avatar';
+import { linkButtonClass } from '@/components/button';
+import { BILL_TYPE_LABELS, formatDay, formatTime } from '@/components/format';
+import { Meter } from '@/components/meter';
+import { Page } from '@/components/page';
+import { Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status-badge';
 import type { Db } from '@/db/client';
+import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { OpdDoctor } from '@/services/appointments';
 import { collectedToday } from '@/services/home-numbers';
+import type { DueRow } from '@/services/patient-history';
+import { countWord, greeting, todayLine } from './greeting';
 import { countBooked } from './opd/booked';
+import { owedForVisit } from './opd/visit-money';
 
-/** What stands below the title for one role: the numbers of the day, then the lists. */
+/** The home screen of one role, from its greeting on. */
 export type Home = (props: { db: Db; actor: Actor }) => Promise<ReactNode>;
+
+/** The greeting, the day and the buttons of this desk, then its cards. */
+export function HomePage({
+  actor,
+  line,
+  actions,
+  children,
+}: {
+  actor: Actor;
+  /** After the date: "Four doctors are sitting today." */
+  line?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Page
+      title={greeting(actor.name)}
+      subtitle={[todayLine(), line].filter(Boolean).join(' ')}
+      actions={actions}
+    >
+      {children}
+    </Page>
+  );
+}
 
 type Row = {
   key: number | string;
   /** Left out where there is no screen to open. */
   href?: string;
   name: string;
-  /** One or two words beside the name. */
-  about?: string;
-  /** What may be longer, on a line below the name. */
+  /** Whose initials stand before the name. */
+  personId?: number;
+  /** A quiet line below the name. */
   below?: ReactNode;
   /** At the right end: an amount, a count or a `StatusBadge`. */
   end: ReactNode;
+  /** How much of something is taken, from 0 to 1. */
+  meter?: number;
 };
 
 /** Rows of a list that has a full screen of its own. */
 export const SHORT = 5;
 
 /**
- * A few lines, each a link if it has an address, that fill the column they are in. With
- * `seeAll`, the address of the full list, only the first five are shown.
+ * A card with a few lines, each a link if it has an address. With `seeAll`, the address of
+ * the full list, only the first five are shown.
  */
 export function ShortList({
   title,
+  note,
   rows,
   seeAll,
   empty,
 }: {
   title: string;
+  /** Quiet words right of the title: what the ends of the lines say. */
+  note?: string;
   rows: Row[];
   seeAll?: string;
   empty?: string;
 }) {
   return (
-    <section className="min-w-0">
-      <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h2>{title}</h2>
-        {seeAll && rows.length > 0 && (
-          <Link href={seeAll} className={linkClass}>
-            See all<span className="sr-only">: {title}</span>
-          </Link>
-        )}
-      </div>
+    <Panel title={title} note={rows.length > 0 && note}>
       {rows.length === 0 ? (
         <p className="text-quiet">{empty}</p>
       ) : (
-        <div className="-mx-gutter overflow-x-auto">
-          <table className="w-full border-collapse">
-            <caption className="sr-only">{title}</caption>
-            <tbody>
-              {(seeAll ? rows.slice(0, SHORT) : rows).map((row) => (
-                <tr
-                  key={row.key}
-                  className={`border-b border-line ${row.href ? 'linked-row hover:bg-line-soft' : ''}`}
-                >
-                  <th
-                    scope="row"
-                    className="h-row py-2 pl-gutter text-left wrap-anywhere"
-                  >
-                    {row.href ? (
-                      <Link href={row.href} className="row-link font-semibold">
-                        {row.name}
-                      </Link>
-                    ) : (
-                      <span className="font-semibold">{row.name}</span>
-                    )}
+        <ul className="-my-2">
+          {(seeAll ? rows.slice(0, SHORT) : rows).map((row) => (
+            <li
+              key={row.key}
+              className={`flex items-center gap-3 border-line py-3 not-first:border-t first:pt-1 ${row.href ? 'linked-row' : ''}`}
+            >
+              {row.personId !== undefined && <Avatar id={row.personId} name={row.name} />}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium wrap-anywhere">
+                      {row.href ? (
+                        <Link href={row.href} className="row-link hover:text-accent-dark">
+                          {row.name}
+                        </Link>
+                      ) : (
+                        row.name
+                      )}
+                    </p>
                     {row.below && (
-                      <div className="text-small font-normal text-quiet">{row.below}</div>
+                      <div className="text-small text-quiet tabular-nums">
+                        {row.below}
+                      </div>
                     )}
-                  </th>
-                  {row.about && <td className="py-2 pl-4 text-quiet">{row.about}</td>}
-                  <td className="py-2 pr-gutter pl-4 text-right font-medium whitespace-nowrap tabular-nums">
+                  </div>
+                  <div className="shrink-0 text-right whitespace-nowrap tabular-nums">
                     {row.end}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                </div>
+                {row.meter !== undefined && (
+                  <div className="mt-2">
+                    <Meter part={row.meter} />
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </section>
+      {seeAll && rows.length > 0 && (
+        <Link href={seeAll} className={`mt-1 -mb-3 ${linkButtonClass}`}>
+          See all<span className="sr-only">: {title}</span>
+        </Link>
+      )}
+    </Panel>
   );
 }
 
-/** Who sits today, and how many places of all sittings are taken. */
+const quiet = (text: string) => <span className="text-small text-quiet">{text}</span>;
+const placesOf = ({ sittings }: OpdDoctor) =>
+  sittings.reduce((sum, { maxPatients }) => sum + maxPatients, 0);
+
+/** Who sits today and when, and how many places of all sittings are taken. */
 export function DoctorsToday({ doctors }: { doctors: OpdDoctor[] }) {
   return (
     <ShortList
       title="Doctors today"
+      note="Tokens given"
       empty="No doctor sits today."
-      rows={doctors.map((doctor) => ({
-        key: doctor.id,
-        href: `/opd?doctor=${doctor.id}`,
-        name: doctor.name,
-        about: doctor.speciality,
-        end: <Places doctor={doctor} />,
+      rows={doctors.map((doctor) => {
+        const booked = countBooked(doctor.sittings);
+        const places = placesOf(doctor);
+        return {
+          key: doctor.id,
+          personId: doctor.id,
+          href: `/opd?doctor=${doctor.id}`,
+          name: doctor.name,
+          below: (
+            <>
+              {doctor.speciality}
+              {doctor.sittings.map(({ id, startTime, endTime }) => (
+                <span key={id}>
+                  ,{' '}
+                  <span className="inline-block">
+                    {formatTime(startTime)} to {formatTime(endTime)}
+                  </span>
+                </span>
+              ))}
+            </>
+          ),
+          end: doctor.isAway ? (
+            <StatusBadge tone="warn">Away</StatusBadge>
+          ) : booked >= places ? (
+            <StatusBadge tone="warn">Full</StatusBadge>
+          ) : (
+            quiet(`${booked} of ${places}`)
+          ),
+          meter: doctor.isAway || places === 0 ? undefined : booked / places,
+        };
+      })}
+    />
+  );
+}
+
+/** Bills of earlier days with money still to come, the oldest first. */
+export function PendingPayments({ bills }: { bills: DueRow[] }) {
+  return (
+    <ShortList
+      title="Pending payments"
+      note="From earlier days"
+      seeAll="/dues"
+      empty="No bill is waiting for money."
+      rows={bills.map((bill) => ({
+        key: bill.id,
+        personId: bill.patientId,
+        href: `/patients/${bill.patientId}`,
+        name: bill.patientName,
+        below: `${BILL_TYPE_LABELS[bill.type]} bill, ${formatDay(istDate(bill.createdAt))}`,
+        end: <StatusBadge tone="warn">{formatINR(bill.balancePaise)}</StatusBadge>,
       }))}
     />
   );
 }
 
-function Places({ doctor }: { doctor: OpdDoctor }) {
-  if (doctor.isAway) return <StatusBadge tone="warn">Away</StatusBadge>;
-  const booked = countBooked(doctor.sittings);
-  const limit = doctor.sittings.reduce((sum, { maxPatients }) => sum + maxPatients, 0);
-  if (booked >= limit) return <StatusBadge tone="warn">Full</StatusBadge>;
-  return `${booked} of ${limit}`;
-}
-
-/** The number of booked visits, and those of them whose fee is still to be collected. */
+/**
+ * The visits of today and their money. A doctor who is away sees nobody: those visits are
+ * to be moved, and neither they nor the places are counted.
+ */
 export function visitsOf(doctors: OpdDoctor[]) {
-  const sittings = doctors.flatMap((doctor) => doctor.sittings);
-  const unpaid = sittings
-    .flatMap(({ visits }) => visits)
-    .filter(
-      ({ status, bill, feePaise }) => status === 'booked' && bill === null && feePaise > 0
-    );
-  return { booked: countBooked(sittings), unpaid };
+  const sitting = doctors.filter(({ isAway }) => !isAway);
+  const visits = sitting
+    .flatMap(({ sittings }) => sittings.flatMap((one) => one.visits))
+    .filter(({ status }) => status === 'booked');
+  const owing = visits.filter((visit) => owedForVisit(visit) > 0);
+  return {
+    sitting: sitting.length,
+    booked: visits.length,
+    places: sitting.reduce((sum, doctor) => sum + placesOf(doctor), 0),
+    owedPaise: owing.reduce((sum, visit) => sum + owedForVisit(visit), 0),
+    owedBy: new Set(owing.map(({ patient }) => patient.id)).size,
+  };
 }
 
+/** The card "Fees not collected". */
+export function feesCard(
+  { owedPaise, owedBy }: ReturnType<typeof visitsOf>,
+  href: string
+) {
+  return {
+    href,
+    label: 'Fees not collected',
+    icon: 'dues',
+    look: 'waiting',
+    value: formatINR(owedPaise),
+    note:
+      owedBy === 0
+        ? 'No fee is waiting'
+        : `From ${owedBy === 1 ? 'one patient' : `${owedBy} patients`}`,
+  } as const;
+}
+
+/** The card "Admitted now". */
+export function admittedCard({ now, today }: { now: number; today: number }) {
+  return {
+    href: '/ipd',
+    label: 'Admitted now',
+    icon: 'ipd',
+    value: now,
+    note: today === 0 ? 'Nobody came in today' : `${countWord(today)} came in today`,
+  } as const;
+}
+
+/** The card with the money this person took today, in cash and otherwise. */
 export async function ownCollection({ db, actor }: { db: Db; actor: Actor }) {
   const collected = await collectedToday(db, actor);
+  const total = collected.reduce((sum, { paise }) => sum + paise, 0);
+  const cash = collected.find(({ mode }) => mode === 'cash')?.paise ?? 0;
   return {
     href: '/reports/day-end',
     label: 'You collected today',
-    value: formatINR(collected.reduce((sum, { paise }) => sum + paise, 0)),
-  };
+    icon: 'money',
+    value: formatINR(total),
+    note:
+      collected.length === 0
+        ? 'Nothing yet'
+        : `${formatINR(cash)} in cash, ${formatINR(total - cash)} other`,
+  } as const;
 }

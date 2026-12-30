@@ -36,7 +36,6 @@ export default async function DuesPage({ searchParams }: Props) {
         `${formatINR(duePaise)} due on ${bills.length} ${bills.length === 1 ? 'bill' : 'bills'}, oldest first`
       }
       actions={bills.length > 0 && <CsvLink href="/reports/dues/csv" />}
-      flush
     >
       <Split
         mode="sheet"

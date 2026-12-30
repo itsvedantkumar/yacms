@@ -19,11 +19,7 @@ export default async function NewServicesBillPage({ searchParams }: Props) {
   const { patient } = params;
   const db = await getDb();
   return (
-    <Page
-      title="OPD bill without a visit"
-      back={{ href: '/opd', label: 'Back to OPD' }}
-      flush
-    >
+    <Page title="OPD bill without a visit" back={{ href: '/opd', label: 'Back to OPD' }}>
       <ServicesBillForm
         key={formKey(params)}
         services={await listServices(db, actor, 'opd', { activeOnly: true })}

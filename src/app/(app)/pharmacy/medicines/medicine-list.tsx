@@ -18,7 +18,7 @@ type Props = {
   /** From the server, so that a page open over midnight is of one day. */
   today: string;
   tabs: ReactNode;
-  stockInButton: ReactNode;
+  buttons: ReactNode;
 };
 
 /**
@@ -36,13 +36,7 @@ type Row = {
 };
 
 /** The page of all medicines, batch by batch, narrowed down while typing. */
-export function MedicineList({
-  medicines,
-  suppliers,
-  today,
-  tabs,
-  stockInButton,
-}: Props) {
+export function MedicineList({ medicines, suppliers, today, tabs, buttons }: Props) {
   const [typed, setTyped] = useState('');
   const [showsAll, setShowsAll] = useState(false);
   const hasMedicines = medicines.length > 0;
@@ -73,7 +67,7 @@ export function MedicineList({
       actions={
         <>
           <AddMedicineButton suppliers={suppliers} />
-          {stockInButton}
+          {buttons}
         </>
       }
     >

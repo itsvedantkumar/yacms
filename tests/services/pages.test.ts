@@ -182,12 +182,19 @@ const discharge = (admissionId: number) =>
 const datesOn = async (billId: number) =>
   (await getBill(db, front, billId)).items.map((item) => item.date);
 
-test('"Add stock" is on the pharmacy pages, unless the header has it', async () => {
+test('"Add stock" is on the pharmacy pages, and the main button without "New sale"', async () => {
+  const lookOf = (html: string, href: string) =>
+    html
+      .match(/<a [^>]*>/g)!
+      .find((link) => link.includes(`href="${href}"`))
+      ?.match(/data-button="(\w+)"/)?.[1];
+  const [sale, stock] = ['/pharmacy/sale/new', '/pharmacy/stock-in'];
   for (const page of [PharmacyPage, MedicinesPage]) {
-    expect(await htmlOf(page, pharm)).toContain('href="/pharmacy/stock-in"');
-    // Then it is the main button of the pharmacy, on every page.
-    const locked = { ...pharm, staffBilling: false };
-    expect(await htmlOf(page, locked)).not.toContain('href="/pharmacy/stock-in"');
+    const html = await htmlOf(page, pharm);
+    expect([lookOf(html, sale), lookOf(html, stock)]).toEqual(['primary', 'secondary']);
+    // Where only the owner makes bills.
+    const locked = await htmlOf(page, { ...pharm, staffBilling: false });
+    expect([lookOf(locked, sale), lookOf(locked, stock)]).toEqual([undefined, 'primary']);
   }
 });
 

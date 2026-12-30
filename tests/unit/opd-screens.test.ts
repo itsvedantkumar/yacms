@@ -84,15 +84,14 @@ test.each([
 });
 
 test('a visit without a fee has nothing to collect, but an item can be added', () => {
-  expect(paneOf(visit)).toContain('Collect fee');
-  expect(paneOf(withoutFee)).not.toContain('Collect fee');
-  expect(paneOf(withoutFee)).not.toContain('Fee to collect');
-  expect(paneOf(withoutFee)).toContain('Add item or discount');
-  expect(bookedPage(withoutFee)).not.toContain('Collect fee');
+  expect(paneOf(visit)).toContain('Collect ₹500');
+  expect(paneOf(withoutFee)).not.toContain('Collect');
+  expect(paneOf(withoutFee)).toContain('Add item');
+  expect(bookedPage(withoutFee)).not.toContain('Collect');
 });
 
 test('after a booking without the fee, collecting it is the one main button', () => {
-  expect(buttonsOf(bookedPage(visit), 'primary')).toEqual(['Collect fee']);
+  expect(buttonsOf(bookedPage(visit), 'primary')).toEqual(['Collect ₹500']);
 });
 
 test('after a booking by staff who may not bill, the fee is left to the owner', () => {
@@ -100,7 +99,7 @@ test('after a booking by staff who may not bill, the fee is left to the owner', 
   expect(page).toContain('Fee not collected. The owner takes the fee.');
   // Said once.
   expect(page.split(NOT_COLLECTED)).toHaveLength(2);
-  expect(page).not.toContain('Collect fee');
+  expect(page).not.toContain('Collect ₹');
   expect(bookedPage(withoutFee, locked)).toContain(NO_FEE);
   expect(bookedPage(withoutFee, locked)).not.toContain(NOT_COLLECTED);
 });

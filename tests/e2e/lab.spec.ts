@@ -13,7 +13,9 @@ test.use({ role: 'lab' });
 /** Opens a new lab bill and registers this patient in it. */
 async function startBill(page: Page, name: string) {
   await page.goto('/lab/bill/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await page.getByRole('button', { name: 'Register new patient' }).click();
   const dialog = page.getByRole('dialog', { name: 'Register new patient' });
   await dialog.getByLabel('Name').fill(name);
@@ -88,7 +90,7 @@ test('"New lab bill" in the header leaves nothing of the patient before', async 
 }) => {
   test.slow();
   const [before, next] = [unique('Before'), unique('Next')];
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   const expectEmpty = async () => {
     await expect(patientBox).toBeFocused();
     await expect(patientBox).toHaveValue('');
@@ -102,14 +104,14 @@ test('"New lab bill" in the header leaves nothing of the patient before', async 
   await startFor(page, before, 'New lab bill');
   await page.getByRole('checkbox', { name: 'Thyroid profile' }).check();
   await page.getByLabel('Amount received').fill('111');
-  await startAgain(page, 'New lab bill');
+  await startAgain(page);
   await expectEmpty();
 
   // The patient was found by hand, so the address says nothing.
   await patientBox.fill(before);
   await page.getByRole('option', { name: before }).click();
   await page.getByRole('checkbox', { name: 'Thyroid profile' }).check();
-  await startAgain(page, 'New lab bill');
+  await startAgain(page);
   await expectEmpty();
 
   await startBill(page, next);
@@ -162,7 +164,7 @@ test('what the last click did stays in view below the header', async ({ page }) 
 test('nothing is saved without a patient and a test', async ({ page }) => {
   await page.goto('/lab/bill/new');
   await page.getByRole('button', { name: 'Make bill' }).click();
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patient).toHaveAccessibleDescription('Choose the patient.');
   await expect(patient).toBeFocused();
   await expect(page.getByLabel('Tests', { exact: true })).toHaveAccessibleDescription(
@@ -204,7 +206,7 @@ test('tests of an admitted patient go on the IPD account', async ({ page }, {
     await route.continue();
   });
   await page.goto('/lab/bill/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
   await page.getByRole('checkbox', { name: 'Blood sugar, fasting' }).check();
   // Nobody can take the money before it is known where the bill goes.
