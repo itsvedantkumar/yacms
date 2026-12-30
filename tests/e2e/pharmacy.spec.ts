@@ -97,6 +97,8 @@ const search = (page: Page) => nextMedicine(page);
 
 /** Only with the keyboard: type, Enter, quantity, Enter. */
 async function addLine(page: Page, name: string, qty: string) {
+  // The focus comes here by itself. Text sent in the moment before that would be lost.
+  await expect(search(page)).toBeFocused();
   await search(page).fill(name);
   await expect(page.getByRole('option', { name })).toBeVisible();
   await search(page).press('Enter');
