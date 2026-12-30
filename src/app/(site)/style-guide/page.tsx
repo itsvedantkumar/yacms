@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { BrandMark } from '@/components/brand';
 import { linkClass } from '@/components/button';
 import { clinicConfig } from '../../../../clinic.config';
+import { Columns } from './columns';
 import { Buttons, Choices, Fields, Links, Payment, Search } from './controls';
 import { Colours, Corners, Icons, Layout, Spacing, Type } from './foundations';
 import { type Section, SECTIONS } from './manifest';
@@ -14,6 +15,7 @@ import {
   Dialogs,
   Messages,
   Numbers,
+  People,
   Photos,
   SectionTabs,
   Tables,
@@ -37,6 +39,7 @@ const CONTENT: Record<Section['id'], ComponentType> = {
   search: Search,
   payment: Payment,
   badges: Badges,
+  people: People,
   messages: Messages,
   cards: Cards,
   tables: Tables,
@@ -44,6 +47,7 @@ const CONTENT: Record<Section['id'], ComponentType> = {
   tabs: SectionTabs,
   numbers: Numbers,
   dialogs: Dialogs,
+  columns: Columns,
   menu: MenuAndHeader,
   templates: Templates,
   paper: Paper,
@@ -73,7 +77,7 @@ export default function StyleGuidePage() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-20 flex h-header items-center justify-between gap-3 border-b border-line bg-surface px-gutter lg:block lg:h-dvh lg:w-menu lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:bg-page lg:px-0">
+      <header className="sticky top-0 z-20 flex h-header items-center justify-between gap-3 border-b border-line bg-surface px-gutter lg:block lg:h-dvh lg:w-menu lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-0">
         <Link
           href="/"
           className="flex min-h-control min-w-0 items-center gap-2.5 font-semibold lg:h-header lg:px-5"
@@ -93,7 +97,7 @@ export default function StyleGuidePage() {
             Every screen of this app is built from the parts on this page, and from
             nothing else. That is why they all look and work the same.
           </p>
-          <ul className="mt-10 grid gap-6 border-t border-line pt-6 md:grid-cols-3">
+          <ul className="mt-10 grid gap-6 border-t border-line-strong pt-6 md:grid-cols-3">
             {PRINCIPLES.map(({ title, text }) => (
               <li key={title}>
                 <p className="font-semibold">{title}</p>
@@ -116,7 +120,7 @@ export default function StyleGuidePage() {
               key={id}
               id={id}
               aria-labelledby={`${id}-title`}
-              className="mt-20 border-t border-line pt-10"
+              className="mt-20 border-t border-line-strong pt-10"
             >
               <h2 id={`${id}-title`} className="text-number font-semibold">
                 {title}

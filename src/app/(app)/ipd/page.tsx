@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { can } from '@/auth/permissions';
 import { requirePermission } from '@/auth/page-access';
+import { PersonCell } from '@/components/avatar';
 import { LinkButton, linkClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
-import { BillStatusBadge } from '@/components/status-badge';
+import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -40,7 +41,7 @@ export default async function AdmittedPage() {
       title="IPD"
       actions={
         isDesk && (
-          <LinkButton href="/ipd/new" icon="add">
+          <LinkButton href="/ipd/new" icon="add" variant="primary">
             Admit patient
           </LinkButton>
         )
@@ -48,6 +49,11 @@ export default async function AdmittedPage() {
     >
       <DataTable
         caption="Admitted patients"
+        title="Admitted now"
+        note={
+          admitted.length > 0 &&
+          (admitted.length === 1 ? '1 patient' : `${admitted.length} patients`)
+        }
         rows={admitted}
         rowKey={(row) => row.id}
         rowHref={isDesk ? (row) => `/ipd/${row.id}` : undefined}
@@ -65,17 +71,15 @@ export default async function AdmittedPage() {
         }
       />
       {discharged.length > 0 && (
-        <section>
-          <h2 className="my-3">Recently discharged</h2>
-          <DataTable
-            caption="Recently discharged"
-            rows={discharged}
-            rowKey={(row) => row.id}
-            rowHref={(row) => `/ipd/${row.id}`}
-            columns={dischargedColumns(states)}
-            empty={null}
-          />
-        </section>
+        <DataTable
+          caption="Recently discharged"
+          title="Recently discharged"
+          rows={discharged}
+          rowKey={(row) => row.id}
+          rowHref={(row) => `/ipd/${row.id}`}
+          columns={dischargedColumns(states)}
+          empty={null}
+        />
       )}
     </Page>
   );
@@ -84,12 +88,16 @@ export default async function AdmittedPage() {
 const PATIENT_COLUMN: Column<Pick<AdmittedRow, 'patient'>> = {
   header: 'Patient',
   cell: ({ patient }) => (
-    // A very long name breaks rather than push the money off a tablet.
-    <div className="wrap-anywhere">
-      <span className="font-semibold">{patient.name}</span>
-      <div className="text-small font-normal text-quiet tabular-nums">
-        {patient.uhid}, {ageAndSex(patient)}
-      </div>
+    <div className="wide:min-w-52">
+      <PersonCell
+        id={patient.id}
+        name={patient.name}
+        below={
+          <>
+            {patient.uhid}, <span className="inline-block">{ageAndSex(patient)}</span>
+          </>
+        }
+      />
     </div>
   ),
 };
@@ -122,10 +130,14 @@ const STAY_COLUMNS: Column<AdmittedRow>[] = [
   },
 ];
 
+/** A tablet has no room for it, and the opened stay shows it too. */
+const NOT_ON_TABLET = 'md:max-xl:hidden';
+
 const MONEY_COLUMNS: Column<AdmittedRow>[] = [
   {
     header: 'Total',
     isNumber: true,
+    className: NOT_ON_TABLET,
     cell: ({ money }) => money && formatINR(money.totalPaise),
   },
   // Money for the clinic and money of the patient: only one of them has an amount.
@@ -133,7 +145,13 @@ const MONEY_COLUMNS: Column<AdmittedRow>[] = [
     header: 'To pay',
     isNumber: true,
     cell: ({ money }) =>
-      money && money.balancePaise >= 0 && formatINR(money.balancePaise),
+      money &&
+      money.balancePaise >= 0 &&
+      (money.balancePaise === 0 ? (
+        formatINR(0)
+      ) : (
+        <StatusBadge tone="warn">{formatINR(money.balancePaise)}</StatusBadge>
+      )),
   },
   {
     header: 'Deposit left',
@@ -149,6 +167,7 @@ type SummaryStates = Awaited<ReturnType<typeof summaryStates>>;
 /** `isDue`: once the patient has gone home, a summary that is not there is missing. */
 const summaryColumn = (states: SummaryStates, isDue = false): Column<{ id: number }> => ({
   header: 'Summary',
+  className: isDue ? undefined : NOT_ON_TABLET,
   cell: ({ id }) => {
     const state = states.get(id);
     return state && (isDue || state !== 'none') && <SummaryBadge state={state} />;

@@ -2,15 +2,25 @@ import type { ReactNode } from 'react';
 import { BackToList } from './back-to-list';
 
 type Props = {
-  /** The main part: a list, or the boxes of a form. Has the margins of a `Page`. */
+  /** The main part: a list, or the boxes of a form. Its blocks are cards. */
   children: ReactNode;
 } & (
   | {
       /** Without room beside the content, the pane stands below it: forms and records. */
       mode: 'stack';
+      /** The inside of one card. */
       pane: ReactNode;
       /** Or above it, for a record whose pane says what it is and what comes next. */
       paneFirst?: boolean;
+    }
+  | {
+      /**
+       * A home screen or a patient: a narrower column with cards of its own, which scrolls
+       * with the page. Without room all cards stand below each other, and one with
+       * `data-first` before the others.
+       */
+      mode: 'aside';
+      pane: ReactNode;
     }
   | {
       /**
@@ -33,22 +43,33 @@ type Props = {
 );
 
 /**
- * Two columns, the right one 400 px wide and always in view, once the page has 1024 px
- * for both. Goes into `<Page flush>`, directly or in the one `<form>` around it.
+ * Two columns once the page has 58rem for both. The right one is a card of 380 px that is
+ * always in view. Goes into a `Page`, directly or in the one `<form>` around it.
  */
 export function Split(props: Props) {
   const { children, pane, mode } = props;
+  if (mode === 'aside') {
+    return (
+      <div
+        data-split
+        className="flex flex-col gap-gap split-aside print:block beside:grid beside:grid-cols-content-aside beside:items-start"
+      >
+        <div className="page-blocks">{children}</div>
+        <div className="page-blocks print:mt-5">{pane}</div>
+      </div>
+    );
+  }
   if (mode === 'compare') {
     return (
       <div
         data-split
-        className="flex flex-1 flex-col print:block @5xl/main:grid @5xl/main:grid-cols-compare"
+        className="flex flex-col gap-gap print:block beside:grid beside:grid-cols-compare beside:items-start"
       >
-        <div className="min-w-0 border-b border-line bg-page page-blocks @5xl/main:border-r @5xl/main:border-b-0 print:mb-5">
-          {pane}
+        <div data-card className="card print:mb-5">
+          <div className="card-body page-blocks">{pane}</div>
         </div>
         <div className="min-w-0">
-          <div className="page-blocks @5xl/main:pane-view">{children}</div>
+          <div className="page-blocks beside:pane-view">{children}</div>
         </div>
       </div>
     );
@@ -56,28 +77,28 @@ export function Split(props: Props) {
   const isFirst = mode === 'stack' && props.paneFirst;
   const isSheet = mode === 'sheet' && Boolean(pane);
   const isEmpty = mode === 'sheet' && !pane;
-  // Between the content and a pane above or below it, which else fills the page.
-  const place = isFirst
-    ? 'border-b @5xl/main:border-b-0 print:mb-5'
-    : `flex-1 print:mt-5 ${mode === 'stack' ? 'border-t @5xl/main:border-t-0' : ''}`;
   const side = (
     <div
       data-sheet={isSheet || undefined}
-      className={`min-w-0 border-line bg-page @5xl/main:col-start-2 @5xl/main:row-start-1 @5xl/main:block @5xl/main:border-l ${place} ${isEmpty ? 'hidden' : ''}`}
+      className={`min-w-0 beside:col-start-2 beside:row-start-1 beside:block ${isFirst ? 'print:mb-5' : 'print:mt-5'} ${isEmpty ? 'hidden' : ''}`}
     >
-      <div className="page-blocks @5xl/main:pane-view">
+      <div className="beside:pane-view">
         {mode === 'sheet' && isSheet && <BackToList href={props.listHref} />}
-        {isEmpty ? <p className="text-quiet">{props.hint}</p> : pane}
+        <div data-card className="card">
+          <div className="card-body page-blocks">
+            {isEmpty ? <p className="text-quiet">{props.hint}</p> : pane}
+          </div>
+        </div>
       </div>
     </div>
   );
   return (
     <div
       data-split
-      className="flex flex-1 flex-col print:block @5xl/main:grid @5xl/main:grid-cols-content-pane"
+      className="flex flex-col gap-gap print:block beside:grid beside:grid-cols-content-pane"
     >
       {isFirst && side}
-      <div className="min-w-0 page-blocks @5xl/main:col-start-1 @5xl/main:row-start-1">
+      <div className="min-w-0 page-blocks beside:col-start-1 beside:row-start-1">
         {children}
       </div>
       {!isFirst && side}

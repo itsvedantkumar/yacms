@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
+import { PersonCell } from '@/components/avatar';
 import { DataTable } from '@/components/data-table';
 import { DateFilter } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
@@ -59,7 +60,11 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
           </EmptyState>
         }
         columns={[
-          { header: 'Doctor', cell: (row) => row.name, total: 'Total' },
+          {
+            header: 'Doctor',
+            cell: (row) => <PersonCell id={row.doctorId} name={row.name} />,
+            total: 'Total',
+          },
           {
             header: 'Items',
             isNumber: true,

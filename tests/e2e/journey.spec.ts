@@ -73,7 +73,7 @@ test('one patient goes through every desk, and the statement adds up', async ({
   await desk.getByRole('button', { name: 'Take deposit' }).click();
   const deposit = desk.getByRole('dialog', { name: 'Take deposit' });
   await deposit.getByLabel('Amount received').fill('2000');
-  await deposit.getByRole('button', { name: 'Save payment' }).click();
+  await deposit.getByRole('button', { name: 'Take deposit' }).click();
   await expect(deposit).toBeHidden();
 
   // Pharmacy: medicines for the ward go on the account.

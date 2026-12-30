@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
 import { DateFilter, dayParam } from '@/components/date-filter';
 import { Page } from '@/components/page';
+import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { listBills } from '@/services/bills';
 import { BILL_LIMIT, BillList } from '../../bills/bill-list';
 import { daysAgo } from '../../reports/days';
-import { LabLinks, labBillButton } from '../lab-links';
+import { LabLinks } from '../lab-links';
 
 export const metadata: Metadata = { title: 'Lab bills' };
 
@@ -31,7 +32,7 @@ export default async function LabBillsPage({ searchParams }: Props) {
       title="Lab bills"
       tabs={<LabLinks actor={actor} />}
       filters={<DateFilter action="/lab/bills" from={from} to={to} />}
-      actions={labBillButton(actor)}
+      actions={<StartButton actor={actor} href="/lab/bill/new" isMain />}
     >
       <BillList type="lab" bills={bills} />
     </Page>

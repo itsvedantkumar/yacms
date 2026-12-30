@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import type { ActionState } from '@/auth/action';
 import { BillSummary, previewBill } from '@/components/bill-summary';
 import { Button } from '@/components/button';
@@ -15,9 +15,12 @@ import { inputClass } from '@/components/input-class';
 import { MoneyInput } from '@/components/money-input';
 import { PatientLines } from '@/components/patients/patient-hit';
 import { ONE_PAYMENT, PaymentFields } from '@/components/payment-fields';
+import { CollectButton } from '@/components/payments/collect-dialog';
 import { SearchResults } from '@/components/search-box';
+import { SegmentChoice } from '@/components/segments';
+import { ToastProvider, useToast } from '@/components/toast';
 import { OUTDATED_PAGE } from '@/domain/outdated-page';
-import { PATIENTS } from './samples';
+import { ASHA, PATIENTS } from './samples';
 import { State, States } from './specimen';
 
 /* The parts that need the browser. Nothing in here is ever sent or saved. */
@@ -108,6 +111,78 @@ export function SearchStates() {
         <State label="Wrong">{box(undefined, 'Choose the patient.')}</State>
       </div>
     </States>
+  );
+}
+
+export function CollectDemo() {
+  return (
+    <ToastProvider>
+      <CollectStates />
+    </ToastProvider>
+  );
+}
+
+/** The real window. What it would send is caught before its own form hears of it. */
+function CollectStates() {
+  const say = useToast();
+  // A new button is one whose window is closed.
+  const [round, setRound] = useState(0);
+  function catchForm(event: FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    setRound(round + 1);
+    say('Nothing is saved in the style guide.');
+  }
+  const collect = { name: ASHA.name, what: { billId: 0, duePaise: 30_000 } };
+  return (
+    <div onSubmitCapture={catchForm}>
+      <States columns={2}>
+        <State label="On a bill or in a pane">
+          <CollectButton key={round} {...collect} />
+        </State>
+        <State label="In a row, beside the amount">
+          <CollectButton key={round} {...collect} size="little" variant="soft" />
+        </State>
+      </States>
+    </div>
+  );
+}
+
+export function ToastButton() {
+  return (
+    <ToastProvider>
+      <SayButton />
+    </ToastProvider>
+  );
+}
+
+function SayButton() {
+  const say = useToast();
+  return (
+    <Button
+      onClick={() =>
+        say(`₹300 collected from ${ASHA.name}, Cash.`, {
+          href: '#messages',
+          label: 'Print bill',
+        })
+      }
+    >
+      Show the message
+    </Button>
+  );
+}
+
+type Queue = 'all' | 'one' | 'two';
+const QUEUES: { value: Queue; label: string; longLabel: string; count: number }[] = [
+  { value: 'all', label: 'All', longLabel: 'All doctors', count: 41 },
+  { value: 'one', label: 'Dr One', longLabel: 'Dr Demo One', count: 24 },
+  { value: 'two', label: 'Dr Two', longLabel: 'Dr Demo Two', count: 17 },
+];
+
+export function QueueChoice() {
+  const [queue, setQueue] = useState<Queue>('all');
+  return (
+    <SegmentChoice legend="Doctor" choices={QUEUES} value={queue} onChange={setQueue} />
   );
 }
 

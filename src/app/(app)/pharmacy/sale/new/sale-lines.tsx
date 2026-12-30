@@ -203,7 +203,7 @@ function Line({ line: { medicine, qty }, error, onQty, onEnter, onRemove }: Line
           <span>{unitWord(wanted, unit)}</span>
         </div>
         {packSize > 1 && (
-          <div className="flex flex-wrap items-center gap-x-3">
+          <div className="-mb-2.5 flex flex-wrap items-center gap-x-3">
             <TextButton
               aria-label={`+1 pack of ${name}`}
               onClick={() => onQty(String(wanted + packSize))}
@@ -215,7 +215,7 @@ function Line({ line: { medicine, qty }, error, onQty, onEnter, onRemove }: Line
         )}
         <FieldError id={`qty-error-${id}`}>{problem}</FieldError>
       </div>
-      <div className="flex h-control items-center justify-end tabular-nums @max-2xl:row-start-2">
+      <div className="flex h-control items-center justify-end font-medium tabular-nums @max-2xl:row-start-2">
         {formatINR(parts.reduce((total, part) => total + part.grossPaise, 0))}
       </div>
       <TextButton

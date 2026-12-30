@@ -2,23 +2,32 @@ import Link from 'next/link';
 import type { ComponentProps } from 'react';
 import { Icon, type IconName } from './icon';
 
+const LINK_LOOK =
+  'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
 const VARIANTS = {
   /** The one main action of a screen or dialog. */
   primary:
     'border-accent bg-accent text-white not-disabled:hover:border-accent-dark not-disabled:hover:bg-accent-dark',
   secondary:
-    'border-line-strong bg-surface text-ink not-disabled:hover:border-edge not-disabled:hover:bg-page',
+    'border-line-strong bg-surface text-ink not-disabled:hover:border-line-hover not-disabled:hover:bg-hover',
   /** Cancelling, refunding and the like. */
   danger:
     'border-line-strong bg-surface text-danger not-disabled:hover:border-danger not-disabled:hover:bg-danger-tint',
   /** Only the words, for actions that repeat down a list. */
-  quiet: 'border-transparent text-accent not-disabled:hover:bg-tint',
+  quiet: `border-transparent max-lg:text-body pointer-coarse:text-body ${LINK_LOOK}`,
+  /** The same in the bar of the public page. */
+  bare: 'border-transparent text-accent not-disabled:hover:bg-tint',
+  /** The one action of a row, such as "Collect". Mostly `little`. */
+  soft: 'border-transparent bg-tint text-accent-dark not-disabled:hover:bg-accent-soft',
 };
 const SHAPE =
-  'inline-flex h-control items-center justify-center gap-2 rounded-md border px-3 text-control font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
+  'inline-flex items-center justify-center gap-2 border text-control font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
+const SIZES = {
+  normal: 'h-control rounded-md px-button',
+  /** In a row of a list. As tall as the others where fingers press it. */
+  little: 'h-little rounded-sm px-3.5',
+};
 
-const LINK_LOOK =
-  'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
 /**
  * The padding makes it tall enough to tap; the margin keeps it from moving anything.
  * Both go with keyboard focus, so that the ring stands around the words only.
@@ -28,14 +37,16 @@ export const linkClass = `-my-3 rounded-sm py-3 focus-visible:my-0 focus-visible
 export const linkButtonClass = `inline-flex min-h-control items-center rounded-sm ${LINK_LOOK}`;
 
 type Look = {
-  /** A primary one in `<main>` makes that of the header white (globals.css). */
+  /** A primary one in the content makes that of the title row white (globals.css). */
   variant?: keyof typeof VARIANTS;
+  size?: keyof typeof SIZES;
   /** Before the words. */
   icon?: IconName;
 };
 
 export function Button({
   variant = 'secondary',
+  size = 'normal',
   icon,
   className = '',
   type = 'button',
@@ -46,7 +57,8 @@ export function Button({
     <button
       type={type}
       data-button={variant}
-      className={`${SHAPE} ${VARIANTS[variant]} ${className}`}
+      data-size={size}
+      className={`${SHAPE} ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
       {...props}
     >
       {icon && <Icon name={icon} />}
@@ -58,6 +70,7 @@ export function Button({
 /** A link that looks like a button. */
 export function LinkButton({
   variant = 'secondary',
+  size = 'normal',
   icon,
   className = '',
   children,
@@ -66,7 +79,8 @@ export function LinkButton({
   return (
     <Link
       data-button={variant}
-      className={`${SHAPE} ${VARIANTS[variant]} ${className}`}
+      data-size={size}
+      className={`${SHAPE} ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
       {...props}
     >
       {icon && <Icon name={icon} />}

@@ -117,7 +117,9 @@ test('stock comes in by pack and is sold by the tablet', async ({ page, unique }
   await expect(page.getByRole('row', { name: 'DL-1' })).toContainText('02/2099');
 
   await page.goto('/pharmacy/sale/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await registerPatient(page, unique('Asha'));
   await expect(search(page)).toBeFocused();
   await addLine(page, name, '20');
@@ -130,8 +132,9 @@ test('stock comes in by pack and is sold by the tablet', async ({ page, unique }
   await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Batch DL-1, Exp 02/2099')).toBeVisible();
   const billNo = (await page.getByRole('heading', { level: 1 }).innerText()).slice(5);
-  const header = page.getByRole('banner');
-  await expect(header.getByRole('link', { name: 'New sale' })).toBeVisible();
+  // The next customer, from wherever the last one ended.
+  await page.keyboard.press('Alt+n');
+  await expect(page.getByRole('heading', { name: 'New sale', level: 1 })).toBeVisible();
 
   await page.goto('/pharmacy/bills');
   await expect(page.getByRole('row', { name: billNo })).toContainText('₹120');
@@ -319,7 +322,7 @@ test('a sale needs no mouse', async ({ page, unique }) => {
   await page.goto('/pharmacy/sale/new');
   await registerPatient(page, patient);
   await page.goto('/pharmacy/sale/new');
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patientBox).toBeFocused();
   await page.keyboard.type(patient);
   await expect(page.getByRole('option', { name: patient })).toBeVisible();
@@ -336,13 +339,13 @@ test('a sale needs no mouse', async ({ page, unique }) => {
   await expect(page.getByRole('heading', { name: /^Bill PH\// })).toBeVisible();
 });
 
-test('"New sale" in the header leaves nothing of the customer before', async ({
+test('starting a sale again leaves nothing of the customer before', async ({
   page,
   unique,
 }) => {
   test.slow();
   const [before, next] = [unique('Before'), unique('Next')];
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   const expectEmpty = async () => {
     await expect(patientBox).toBeFocused();
     await expect(patientBox).toHaveValue('');
@@ -364,7 +367,7 @@ test('"New sale" in the header leaves nothing of the customer before', async ({
   await page.getByLabel('Discount (₹)').fill('30');
   await page.getByLabel('Reason for discount').fill('Regular');
   await page.getByLabel('Amount received').fill('111');
-  await startAgain(page, 'New sale');
+  await startAgain(page);
   await expectEmpty();
 
   // The patient was found by hand, so the address says nothing.
@@ -373,13 +376,12 @@ test('"New sale" in the header leaves nothing of the customer before', async ({
   // The focus goes there by itself. Text sent in the moment before that would be lost.
   await expect(search(page)).toBeFocused();
   await addLine(page, 'Paracetamol 500', '20');
-  await startAgain(page, 'New sale');
+  await startAgain(page);
   await expectEmpty();
 
   // Nothing typed yet, so there is nothing to ask.
   await startFor(page, before, 'New sale');
-  const header = page.getByRole('banner');
-  await header.getByRole('link', { name: 'New sale' }).click();
+  await page.keyboard.press('Alt+n');
   await expectEmpty();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -420,7 +422,7 @@ test('the total is right across batches with different prices', async ({
 test('a sale that lacks something says what', async ({ page, unique }) => {
   await page.goto('/pharmacy/sale/new');
   await page.getByRole('button', { name: 'Make bill' }).click();
-  const patient = page.getByRole('combobox', { name: 'Patient' });
+  const patient = page.getByRole('combobox', { name: 'Patient', exact: true });
   await expect(patient).toHaveAccessibleDescription('Choose the patient.');
   await expect(patient).toBeFocused();
   await expect(search(page)).toHaveAccessibleDescription('Add at least one medicine.');
@@ -490,7 +492,7 @@ test('a bill for an admitted patient goes on the IPD account', async ({ page, un
 
   await page.getByRole('button', { name: 'Change' }).click();
   const inPatient = `Ward Sample ${project.name}`;
-  await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(inPatient);
   await page.getByRole('option', { name: inPatient }).click();
   // By itself, as in the lab. It can also be paid at once.
   const onAccount = page.getByLabel('Put on IPD account');
@@ -509,7 +511,7 @@ test('a sale waits until it is known whether the patient is admitted', async ({ 
 }) => {
   const inPatient = `Ward Sample ${project.name}`;
   const pick = async () => {
-    await page.getByRole('combobox', { name: 'Patient' }).fill(inPatient);
+    await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(inPatient);
     await page.getByRole('option', { name: inPatient }).click();
   };
   const onAccount = page.getByLabel('Put on IPD account');
@@ -766,13 +768,14 @@ test('the alerts show what runs low and what has expired', async ({ page }) => {
   await expectNoSidewaysScroll(page);
 });
 
-test('a medicine shows all of a name that is too long for the title', async ({
-  page,
-  unique,
-}) => {
+test('a medicine with a very long name shows all of it', async ({ page, unique }) => {
   const name = unique('Amoxicillin and Potassium Clavulanate 625 Extended Release');
   await addMedicine(page, name, [{ no: 'LN-1', expiry: '0199', mrp: '50', packs: '1' }]);
-  await expect(main(page).getByRole('paragraph').filter({ hasText: name })).toBeVisible();
+  const title = page.getByRole('heading', { name, level: 1 });
+  await expect(title).toHaveCSS('text-overflow', 'clip');
+  expect(
+    await title.evaluate((box) => box.scrollWidth - box.clientWidth)
+  ).toBeLessThanOrEqual(0);
   await expectNoSidewaysScroll(page);
   await page.getByRole('link', { name: 'Back to the medicines' }).click();
   await expect(page.getByRole('heading', { name: 'Medicines', level: 1 })).toBeVisible();
@@ -784,8 +787,8 @@ test('everyone who sells has "New sale" once on the pharmacy pages', async ({
 }) => {
   const owner = await openAs('owner');
   for (const path of ['/pharmacy', '/pharmacy/bills']) {
-    // The pharmacy has it in the header, the owner has "New visit" there.
     await page.goto(path);
+    await expect(main(page).getByRole('link', { name: 'New sale' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'New sale' })).toHaveCount(1);
     await owner.goto(path);
     await expect(main(owner).getByRole('link', { name: 'New sale' })).toBeVisible();

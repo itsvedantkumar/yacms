@@ -11,6 +11,7 @@ import { DataTable } from '@/components/data-table';
 import { BILL_TYPE_LABELS, formatDateTime, MODE_CHOICES } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/page';
+import { Panel } from '@/components/panel';
 import { RefundButton } from '@/components/payments/money-dialogs';
 import { PaymentModeCell } from '@/components/payments/payment-mode-cell';
 import { Split } from '@/components/split';
@@ -25,7 +26,7 @@ export const metadata: Metadata = { title: 'Bill' };
 
 type Props = {
   params: Promise<{ id: string }>;
-  /** `?pay=1` opens "Take payment", for a link from a list of unpaid bills. */
+  /** `?pay=1` opens the window to collect, for a link that means "pay this". */
   searchParams: Promise<{ pay?: string | string[] }>;
 };
 
@@ -52,7 +53,6 @@ export default async function BillPage({ params, searchParams }: Props) {
       subtitle={BILL_TYPE_LABELS[bill.type]}
       back={backLink(bill)}
       menu={bill.type}
-      flush
     >
       <Split
         mode="stack"
@@ -165,20 +165,27 @@ function About({ view }: { view: BillView }) {
     { label: 'Billed by', value: createdByName },
   ].filter((fact) => !!fact);
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums md:grid-cols-3">
-      {facts.map(({ label, value }) => (
-        <div key={label} className="min-w-0">
-          <dt className="text-small text-quiet">{label}</dt>
-          <dd className="wrap-anywhere">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Panel>
+      {/* On a phone like the rows of a table, else side by side as far as they fit. */}
+      <dl className="flex gap-x-8 gap-y-3 tabular-nums wide:flex-wrap phone:flex-col phone:gap-y-1">
+        {facts.map(({ label, value }) => (
+          <div
+            key={label}
+            className="min-w-0 phone:flex phone:justify-between phone:gap-4"
+          >
+            <dt className="shrink-0 text-small text-quiet">{label}</dt>
+            <dd className="font-medium wrap-anywhere phone:text-right">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 }
 
 function Items({ items }: Pick<BillView, 'items'>) {
   return (
     <DataTable
+      title="Items"
       caption="Items on this bill"
       rows={items}
       rowKey={(item) => item.id}
@@ -229,40 +236,38 @@ function Payments({
 }: Pick<BillView, 'payments'> & { mayCorrect: boolean }) {
   if (payments.length === 0) return null;
   return (
-    <section>
-      <h2 className="mb-3">Payments</h2>
-      <DataTable
-        caption="Payments and refunds on this bill"
-        rows={payments}
-        rowKey={(payment) => payment.id}
-        rowHref={(payment) => `/payments/${payment.id}/print`}
-        empty={null}
-        columns={[
-          {
-            header: 'Receipt',
-            cell: ({ receiptNo, createdAt, receivedByName }) => (
-              <>
-                <span className="whitespace-nowrap">{receiptNo}</span>
-                <div className="text-small font-normal text-quiet">
-                  {formatDateTime(createdAt)}, {receivedByName}
-                </div>
-              </>
-            ),
-          },
-          {
-            header: 'Mode',
-            cell: (payment) => (
-              <PaymentModeCell payment={payment} mayCorrect={mayCorrect} />
-            ),
-          },
-          {
-            header: 'Amount',
-            isNumber: true,
-            cell: ({ kind, amountPaise }) =>
-              formatINR(kind === 'refund' ? -amountPaise : amountPaise),
-          },
-        ]}
-      />
-    </section>
+    <DataTable
+      title="Payments"
+      caption="Payments and refunds on this bill"
+      rows={payments}
+      rowKey={(payment) => payment.id}
+      rowHref={(payment) => `/payments/${payment.id}/print`}
+      empty={null}
+      columns={[
+        {
+          header: 'Receipt',
+          cell: ({ receiptNo, createdAt, receivedByName }) => (
+            <>
+              <span className="whitespace-nowrap">{receiptNo}</span>
+              <div className="text-small font-normal text-quiet">
+                {formatDateTime(createdAt)}, {receivedByName}
+              </div>
+            </>
+          ),
+        },
+        {
+          header: 'Mode',
+          cell: (payment) => (
+            <PaymentModeCell payment={payment} mayCorrect={mayCorrect} />
+          ),
+        },
+        {
+          header: 'Amount',
+          isNumber: true,
+          cell: ({ kind, amountPaise }) =>
+            formatINR(kind === 'refund' ? -amountPaise : amountPaise),
+        },
+      ]}
+    />
   );
 }

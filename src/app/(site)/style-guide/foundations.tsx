@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 import { DataTable } from '@/components/data-table';
 import { Icon, type IconName, ICONS } from '@/components/icon';
-import { PageFrame, Specimen, State, States } from './specimen';
+import { Specimen } from './specimen';
 import { ColourValue, TokenValue } from './token-value';
+
+/** A card with a line between its rows. */
+const LIST = 'divide-y divide-line card';
 
 type Colour = {
   token: string;
@@ -16,7 +19,7 @@ type Colour = {
 const COLOURS: { name: string; use: string; colours: Colour[] }[] = [
   {
     name: 'Text and lines',
-    use: 'Nearly everything on a screen is one of these greys.',
+    use: 'Nearly everything that is written or drawn on a screen is one of these greys.',
     colours: [
       {
         token: 'ink',
@@ -25,10 +28,16 @@ const COLOURS: { name: string; use: string; colours: Colour[] }[] = [
         partner: 'surface',
       },
       {
+        token: 'text',
+        swatch: 'bg-text text-line-soft',
+        use: 'Menu entries, names of groups, a quiet status',
+        partner: 'line-soft',
+      },
+      {
         token: 'quiet',
-        swatch: 'bg-quiet text-page',
+        swatch: 'bg-quiet text-ground',
         use: 'Labels, hints and second lines',
-        partner: 'page',
+        partner: 'ground',
       },
       {
         token: 'edge',
@@ -37,31 +46,64 @@ const COLOURS: { name: string; use: string; colours: Colour[] }[] = [
         partner: 'surface',
         needs: 3,
       },
-      { token: 'line-strong', swatch: 'bg-line-strong', use: 'Border of a button' },
-      { token: 'line', swatch: 'bg-line', use: 'Border of a card, and between areas' },
+      {
+        token: 'line-hover',
+        swatch: 'bg-line-hover',
+        use: 'Border of a button under the mouse',
+      },
+      {
+        token: 'line-strong',
+        swatch: 'bg-line-strong',
+        use: 'Border of a button and of the search',
+      },
+      { token: 'line', swatch: 'bg-line', use: 'Border of a card, and between rows' },
       {
         token: 'line-soft',
-        swatch: 'bg-line-soft text-quiet',
-        use: 'Between two rows, and a quiet status',
+        swatch: 'bg-line-soft text-text',
+        use: 'Behind a quiet status',
+        partner: 'text',
+      },
+    ],
+  },
+  {
+    name: 'Grounds',
+    use: 'White cards on a ground with a little of the clinic’s colour in it.',
+    colours: [
+      {
+        token: 'surface',
+        swatch: 'bg-surface text-ink',
+        use: 'Cards, boxes and the menu',
+        partner: 'ink',
+      },
+      {
+        token: 'ground',
+        swatch: 'bg-ground text-quiet',
+        use: 'Behind the cards',
+        partner: 'quiet',
+      },
+      {
+        token: 'track',
+        swatch: 'bg-track text-quiet',
+        use: 'Behind the parts of a tab row',
         partner: 'quiet',
       },
       {
         token: 'page',
-        swatch: 'bg-page text-ink',
-        use: 'Table heads and quiet areas',
-        partner: 'ink',
+        swatch: 'bg-page text-text',
+        use: 'Names of groups in a list, quiet areas in a card',
+        partner: 'text',
       },
       {
-        token: 'surface',
-        swatch: 'bg-surface text-ink',
-        use: 'The page itself, cards and boxes',
+        token: 'hover',
+        swatch: 'bg-hover text-ink',
+        use: 'A row under the mouse',
         partner: 'ink',
       },
     ],
   },
   {
     name: 'The clinic’s own colour',
-    use: 'Each clinic chooses one colour and a darker one of the same kind. The two light ones are mixed from it.',
+    use: 'Each clinic chooses one colour and a darker one of the same kind. The light ones are mixed from it.',
     colours: [
       {
         token: 'accent',
@@ -76,15 +118,21 @@ const COLOURS: { name: string; use: string; colours: Colour[] }[] = [
         partner: 'white',
       },
       {
-        token: 'accent-soft',
-        swatch: 'bg-accent-soft',
+        token: 'accent-bar',
+        swatch: 'bg-accent-bar',
         use: 'Bars of the days before today',
       },
       {
+        token: 'accent-soft',
+        swatch: 'bg-accent-soft text-accent-dark',
+        use: 'A soft button under the mouse, the line under a link',
+        partner: 'accent-dark',
+      },
+      {
         token: 'tint',
-        swatch: 'bg-tint text-accent',
-        use: 'Behind the chosen row or answer',
-        partner: 'accent',
+        swatch: 'bg-tint text-accent-dark',
+        use: 'Behind what is chosen, and a soft button',
+        partner: 'accent-dark',
       },
     ],
   },
@@ -138,28 +186,45 @@ const COLOURS: { name: string; use: string; colours: Colour[] }[] = [
     ],
   },
   {
-    name: 'Menu',
-    use: 'Dark, so that the menu is never mistaken for a part of the page.',
+    name: 'Initials',
+    use: 'Behind the initials of a person. They mean nothing: they only help to find someone again in a list.',
     colours: [
       {
-        token: 'menu',
-        swatch: 'bg-menu text-menu-ink',
-        use: 'Behind the menu',
-        partner: 'menu-ink',
+        token: 'avatar-1',
+        swatch: 'bg-avatar-1 text-avatar-ink-1',
+        use: 'Mixed from the clinic’s colour',
+        partner: 'avatar-ink-1',
       },
       {
-        token: 'menu-ink',
-        swatch: 'bg-menu-ink text-menu',
-        use: 'Words and icons of the menu',
-        partner: 'menu',
+        token: 'avatar-2',
+        swatch: 'bg-avatar-2 text-avatar-ink-2',
+        use: 'Green',
+        partner: 'avatar-ink-2',
       },
       {
-        token: 'menu-active',
-        swatch: 'bg-menu-active text-white',
-        use: 'Behind the screen that is open',
-        partner: 'white',
+        token: 'avatar-3',
+        swatch: 'bg-avatar-3 text-avatar-ink-3',
+        use: 'Orange',
+        partner: 'avatar-ink-3',
       },
-      { token: 'menu-line', swatch: 'bg-menu-line', use: 'Line above the user’s name' },
+      {
+        token: 'avatar-4',
+        swatch: 'bg-avatar-4 text-avatar-ink-4',
+        use: 'Violet',
+        partner: 'avatar-ink-4',
+      },
+      {
+        token: 'avatar-5',
+        swatch: 'bg-avatar-5 text-avatar-ink-5',
+        use: 'Turquoise',
+        partner: 'avatar-ink-5',
+      },
+      {
+        token: 'avatar-6',
+        swatch: 'bg-avatar-6 text-avatar-ink-6',
+        use: 'Pink',
+        partner: 'avatar-ink-6',
+      },
     ],
   },
   {
@@ -229,20 +294,32 @@ const SIZES = [
   {
     token: 'display',
     look: 'text-display font-semibold',
-    sample: '₹14,952',
-    use: 'Front page and the title above',
+    sample: 'Style guide',
+    use: 'Only the title of this page',
+  },
+  {
+    token: 'amount',
+    look: 'text-amount font-semibold',
+    sample: '₹300',
+    use: 'What is about to be collected',
   },
   {
     token: 'number',
     look: 'text-number font-semibold',
     sample: '₹14,952',
-    use: 'The numbers of the day',
+    use: 'The numbers of the day; smaller on a phone',
+  },
+  {
+    token: 'heading',
+    look: 'text-heading font-semibold',
+    sample: 'Good morning, Meera',
+    use: 'Title of a page; smaller on a phone',
   },
   {
     token: 'title',
     look: 'text-title font-semibold',
     sample: 'Pending payments',
-    use: 'Title of a page or dialog',
+    use: 'Title of a card or a window',
   },
   {
     token: 'body',
@@ -261,6 +338,12 @@ const SIZES = [
     look: 'text-small',
     sample: 'Receipt R-000214, 4:05 pm',
     use: 'Labels, hints and table heads',
+  },
+  {
+    token: 'tiny',
+    look: 'text-tiny',
+    sample: 'Departments',
+    use: 'Groups of the menu, initials, days of a chart',
   },
 ];
 const PAPER_SIZES = [
@@ -301,7 +384,7 @@ export function Type() {
     <>
       <Specimen
         name="Sizes on the screen"
-        use="Two sizes cover almost every screen: one to read and a small one for labels."
+        use="Two of them cover almost every screen: one to read and a small one for labels."
       >
         <SizeList sizes={SIZES} />
       </Specimen>
@@ -334,11 +417,11 @@ export function Type() {
 function SizeList({ sizes, paper }: { sizes: typeof SIZES; paper?: 'a5' | 'quarter' }) {
   const within = paper && `[data-paper='${paper}']`;
   return (
-    <ul className="border-t border-line">
+    <ul className={LIST}>
       {sizes.map(({ token, look, sample, use }) => (
         <li
           key={token}
-          className="gap-x-6 border-b border-line-soft py-4 md:grid md:grid-cols-5 md:items-center"
+          className="gap-x-6 px-gutter py-4 md:grid md:grid-cols-5 md:items-center"
         >
           <p data-paper={paper} className={`min-w-0 md:col-span-3 ${look}`}>
             {sample}
@@ -360,12 +443,15 @@ function SizeList({ sizes, paper }: { sizes: typeof SIZES; paper?: 'a5' | 'quart
 const STEPS = [
   { px: 4, bar: 'w-1', use: 'Between a label and its box' },
   { px: 8, bar: 'w-2', use: 'Between two buttons' },
-  { px: 12, bar: 'w-3', use: 'Inside a button or box, left and right' },
-  { px: 20, bar: 'w-5', use: 'Between two boxes of a form, and inside a card' },
+  { px: 12, bar: 'w-3', use: 'Inside a box, left and right, and beside initials' },
+  { px: 20, bar: 'w-5', use: 'Between two boxes of a form' },
 ];
 const SIZES_WITH_NAMES = [
   { token: 'gutter', bar: 'w-gutter', use: 'Left and right of every page' },
+  { token: 'gap', bar: 'w-gap', use: 'Between two cards' },
+  { token: 'button', bar: 'w-button', use: 'Inside a button, left and right' },
   { token: 'control', bar: 'w-control', use: 'Height of every button and box' },
+  { token: 'little', bar: 'w-little', use: 'Height of a button in a row of a list' },
   { token: 'row', bar: 'w-row', use: 'Height of a table row' },
 ];
 
@@ -379,7 +465,7 @@ export function Spacing() {
       </Specimen>
       <Specimen
         name="Sizes with a name"
-        use="On a phone or tablet, buttons and boxes are taller, for fingers, and the space beside the page is smaller."
+        use="On a phone or tablet, buttons and boxes are taller, for fingers, and the space beside the page and between cards is smaller."
       >
         <BarList
           rows={SIZES_WITH_NAMES.map(({ token, bar, use }) => ({
@@ -394,17 +480,18 @@ export function Spacing() {
   );
 }
 
+/** Not a `card`, inside which `gutter` is another size than beside the page. */
 function BarList({
   rows,
 }: {
   rows: { name: string; value?: ReactNode; bar: string; use: string }[];
 }) {
   return (
-    <ul className="border-t border-line">
+    <ul className="divide-y divide-line rounded-card border border-line bg-surface shadow-card">
       {rows.map(({ name, value, bar, use }) => (
         <li
           key={name}
-          className="grid grid-cols-4 items-center gap-x-4 border-b border-line-soft py-3"
+          className="grid grid-cols-4 items-center gap-x-4 px-4 py-3 md:px-5"
         >
           <p className="font-medium">
             {name}
@@ -414,7 +501,7 @@ function BarList({
               </span>
             )}
           </p>
-          <div aria-hidden="true" className={`h-4 bg-accent ${bar}`} />
+          <div aria-hidden="true" className={`h-4 bg-accent-bar ${bar}`} />
           <p className="col-span-2 text-quiet">{use}</p>
         </li>
       ))}
@@ -424,6 +511,7 @@ function BarList({
 
 /** The bars are drawn to scale: the widest page fills the picture. */
 const WIDTHS = [
+  { token: 'page', bar: 'w-page', use: 'Every screen, right of the menu' },
   { token: 'site', bar: 'w-site', use: 'This page and the front page' },
   {
     token: 'sheet-full',
@@ -433,6 +521,7 @@ const WIDTHS = [
   },
   { token: 'form', bar: 'w-form', use: 'Forms, left under the title' },
   { token: 'paper', bar: 'w-paper', use: 'Bills and receipts, as wide as A5' },
+  { token: 'dialog', bar: 'w-dialog', use: 'A window with one short question' },
   { token: 'auth', bar: 'w-auth', use: 'Sign in' },
   {
     token: 'sheet-quarter',
@@ -444,18 +533,18 @@ const WIDTHS = [
 const SCREENS = [
   {
     name: 'Phone',
-    from: 'Below 768 px (48 rem)',
-    text: 'The menu opens with a button, and the title has a line of its own below the header. A table becomes a list of blocks. The main button stays at the bottom.',
+    from: 'Below 768 px',
+    text: 'The menu opens with a button, and the search has a line of its own. All cards stand below each other, and a table becomes a list of blocks. The main button of a long form stays at the bottom.',
   },
   {
     name: 'Tablet',
     from: '768 to 1023 px',
-    text: 'The menu still opens with a button. Lists are shown as tables.',
+    text: 'The menu still opens with a button. Lists are shown as tables, and the numbers of the day stand two in a row.',
   },
   {
     name: 'Laptop',
-    from: '1024 px (64 rem) and wider',
-    text: 'The menu is always there, and details open beside a list.',
+    from: '1024 px and wider',
+    text: 'The menu is always there. From about 1180 px, details open beside a list.',
   },
 ];
 
@@ -464,23 +553,33 @@ export function Layout() {
     <>
       <Specimen
         name="The frame"
-        use="On a laptop. Lists fill the width that is left, so a larger screen shows more of them."
+        use="On a laptop. The menu and the header stay in view, the title and the cards scroll."
       >
-        <div className="flex h-80 overflow-hidden rounded-lg border border-line text-small">
-          <Area name="Menu" token="menu" look="w-1/5 bg-menu text-white" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-line px-3">
-              <span className="text-title font-semibold">Title</span>
+        <div className="flex h-96 overflow-hidden rounded-card border border-line-strong bg-ground text-small">
+          <div className="w-1/5 shrink-0 border-r border-line bg-surface p-3">
+            Menu
+            <Width token="menu" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-3 px-4 pb-4">
+            <div className="flex h-header shrink-0 items-center justify-between gap-3">
+              <span className="flex h-control min-w-0 flex-1 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-quiet sm:max-w-64">
+                <Icon name="search" />
+                <span className="truncate">Search</span>
+              </span>
               <span className="text-right">
-                Header, <TokenValue name="--spacing-header" />
+                Header
+                <Width token="header" />
               </span>
             </div>
-            <div className="flex min-h-0 flex-1">
-              <div className="min-w-0 flex-1 p-3">
-                The list or form, with <TokenValue name="--spacing-gutter" /> of space at
-                its sides
+            <p className="text-heading font-semibold">Title</p>
+            <div className="flex min-h-0 flex-1 gap-3">
+              <div className="min-w-0 flex-1 rounded-card border border-line bg-surface p-3">
+                The list or form, in white cards
               </div>
-              <Area name="Pane" token="pane" look="w-1/3 border-l border-line bg-page" />
+              <div className="w-1/3 shrink-0 rounded-card border border-line bg-surface p-3">
+                Details, a total
+                <Width token="pane" />
+              </div>
             </div>
           </div>
         </div>
@@ -489,11 +588,11 @@ export function Layout() {
         name="Widths"
         use="What is read line by line has a widest size; drawn to scale."
       >
-        <ul className="border-t border-line">
+        <ul className={LIST}>
           {WIDTHS.map(({ token, bar, use, text }) => (
             <li
               key={token}
-              className="grid grid-cols-3 items-center gap-x-4 border-b border-line-soft py-3"
+              className="grid grid-cols-3 items-center gap-x-4 px-gutter py-3"
             >
               <p className="font-medium">
                 {token}
@@ -504,11 +603,11 @@ export function Layout() {
               <div className="col-span-2">
                 <svg
                   aria-hidden="true"
-                  viewBox="0 0 1120 10"
+                  viewBox="0 0 1400 10"
                   preserveAspectRatio="none"
                   className="mb-1.5 h-2 w-full"
                 >
-                  <rect height="10" className={`fill-accent ${bar}`} />
+                  <rect height="10" className={`fill-accent-bar ${bar}`} />
                 </svg>
                 <p className="text-small text-quiet">
                   {use}
@@ -525,57 +624,63 @@ export function Layout() {
         </ul>
       </Specimen>
       <Specimen name="Three sizes of screen" use="What changes, and from which width.">
-        <PageFrame>
-          <div className="-my-px">
-            <DataTable
-              caption="Sizes of screen"
-              columns={[
-                {
-                  header: 'Screen',
-                  cell: ({ name }) => <strong className="font-semibold">{name}</strong>,
-                },
-                { header: 'Width', cell: ({ from }) => from },
-                { header: 'What changes', cell: ({ text }) => text, isLong: true },
-              ]}
-              rows={SCREENS}
-              rowKey={({ name }) => name}
-              empty={null}
-            />
-          </div>
-        </PageFrame>
+        <DataTable
+          caption="Sizes of screen"
+          columns={[
+            { header: 'Screen', cell: ({ name }) => name },
+            { header: 'Width', cell: ({ from }) => from },
+            { header: 'What changes', cell: ({ text }) => text, isLong: true },
+          ]}
+          rows={SCREENS}
+          rowKey={({ name }) => name}
+          empty={null}
+        />
       </Specimen>
     </>
   );
 }
 
-function Area({ name, token, look }: { name: string; token: string; look: string }) {
+function Width({ token }: { token: string }) {
   return (
-    <div className={`shrink-0 p-3 ${look}`}>
-      {name}
-      <span className="block tabular-nums">
-        <TokenValue name={`--spacing-${token}`} />
-      </span>
-    </div>
+    <span className="block text-quiet tabular-nums">
+      <TokenValue name={`--spacing-${token}`} />
+    </span>
   );
 }
 
 const CORNERS = [
-  { token: 'sm', look: 'rounded-sm', use: 'Status and menu entries' },
-  { token: 'md', look: 'rounded-md', use: 'Buttons and boxes' },
-  { token: 'lg', look: 'rounded-lg', use: 'Cards' },
-  { token: 'xl', look: 'rounded-xl', use: 'Dialogs' },
+  { token: 'sm', look: 'rounded-sm', use: 'Small buttons and token numbers' },
+  { token: 'md', look: 'rounded-md', use: 'Buttons, boxes and menu entries' },
+  { token: 'lg', look: 'rounded-lg', use: 'Rows of tabs, lists under a box' },
+  { token: 'card', look: 'rounded-card', use: 'Cards' },
+  { token: 'dialog', look: 'rounded-dialog', use: 'Windows' },
+];
+const SHADOWS = [
+  { token: 'card', look: 'rounded-card shadow-card', use: 'Every card' },
+  {
+    token: 'filled',
+    look: 'rounded-card card-filled',
+    use: 'The one card in the clinic’s colour',
+  },
+  {
+    token: 'chosen',
+    look: 'rounded-sm shadow-chosen',
+    use: 'The chosen part of a tab row',
+  },
+  { token: 'pop', look: 'rounded-lg shadow-pop', use: 'Lists that open under a box' },
+  { token: 'dialog', look: 'rounded-dialog shadow-dialog', use: 'Windows' },
 ];
 
 export function Corners() {
   return (
     <>
-      <Specimen name="Corners" use="Four sizes, one for each kind of part.">
-        <ul className="grid grid-cols-2 gap-6 md:grid-cols-4">
+      <Specimen name="Corners" use="Five sizes, one for each kind of part.">
+        <ul className="grid grid-cols-2 gap-6 md:grid-cols-5">
           {CORNERS.map(({ token, look, use }) => (
             <li key={token}>
               <div
                 aria-hidden="true"
-                className={`mb-2 h-20 border border-edge bg-page ${look}`}
+                className={`mb-2 h-20 border border-line-hover bg-surface ${look}`}
               />
               <p className="font-medium">
                 {token}, <TokenValue name={`--radius-${token}`} />
@@ -585,19 +690,16 @@ export function Corners() {
           ))}
         </ul>
       </Specimen>
-      <Specimen name="Shadows" use="Two heights above the page.">
-        <States columns={2}>
-          <State label="pop">
-            <div className="mx-4 mt-2 mb-6 rounded-md border border-line-strong bg-surface p-4 shadow-pop">
-              Lists that open under a box
-            </div>
-          </State>
-          <State label="dialog">
-            <div className="mx-4 mt-2 mb-6 rounded-xl bg-surface p-4 shadow-dialog">
-              Dialogs
-            </div>
-          </State>
-        </States>
+      <Specimen name="Shadows" use="The higher something lies, the larger its shadow.">
+        <ul className="grid grid-cols-2 gap-x-10 gap-y-10 md:grid-cols-5">
+          {SHADOWS.map(({ token, look, use }) => (
+            <li key={token}>
+              <div aria-hidden="true" className={`mb-4 h-20 bg-surface ${look}`} />
+              <p className="font-medium">{token}</p>
+              <p className="text-small text-quiet">{use}</p>
+            </li>
+          ))}
+        </ul>
       </Specimen>
     </>
   );
@@ -617,7 +719,7 @@ export function Icons() {
         code="Icon"
         use="Each stands for one thing only, and that thing has the same icon everywhere."
       >
-        <ul className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line md:grid-cols-5 lg:grid-cols-7">
+        <ul className="grid card grid-cols-3 gap-px overflow-hidden md:grid-cols-5 lg:grid-cols-7">
           {(Object.keys(ICONS) as IconName[]).map((name) => (
             <li
               key={name}

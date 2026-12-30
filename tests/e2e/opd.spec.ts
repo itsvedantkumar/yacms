@@ -45,6 +45,21 @@ const rowOf = (page: Page, name: string) =>
 const paneOf = (page: Page, name: string) =>
   page.getByRole('region', { name: `Visit of ${name}` });
 const listOf = (page: Page, doctor: string) => page.getByRole('region', { name: doctor });
+const said = (page: Page) => page.locator('[data-toast]');
+const isWhite = ['background-color', 'rgb(255, 255, 255)'] as const;
+
+/** In the window that a "Collect" button opened: all of it, or only this part. */
+async function collect(page: Page, name: string, rupees: number, isPart = false) {
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  if (isPart) {
+    await dialog.getByRole('button', { name: /part payment/i }).click();
+    await dialog.getByLabel('Amount received').fill(String(rupees));
+    await expectNoSidewaysScroll(page);
+  }
+  await dialog.getByRole('button', { name: `Collect ₹${rupees}`, exact: true }).click();
+  await expect(said(page)).toContainText(`₹${rupees} collected from ${name}, Cash.`);
+  await expect(dialog).toBeHidden();
+}
 
 /** Not today, whose places the tests of all files share. */
 const QUIET_DAY = inDays(3);
@@ -61,10 +76,25 @@ async function bookOnly(page: Page, name: string): Promise<string> {
   return new URL(page.url()).searchParams.get('booked')!;
 }
 
+/** One of the doctors of the day: a link on a computer, a line of a dropdown on a phone. */
+const inStrip = (page: Page, name: string) =>
+  page
+    .getByRole('navigation', { name: 'Doctors' })
+    .getByRole('link', { name })
+    .or(
+      page
+        .getByRole('combobox', { name: 'Doctors' })
+        .locator('option')
+        .filter({ hasText: name })
+    );
+
 /** The list of one doctor on the day on screen. */
 async function showDoctor(page: Page, name: string) {
-  const doctors = page.getByRole('navigation', { name: 'Doctors' });
-  await doctors.getByRole('link', { name }).click();
+  const dropdown = page.getByRole('combobox', { name: 'Doctors' });
+  if (await dropdown.isVisible()) {
+    const address = await inStrip(page, name).getAttribute('value');
+    await dropdown.selectOption(address);
+  } else await inStrip(page, name).click();
   await expect(listOf(page, name)).toBeVisible();
 }
 
@@ -86,7 +116,9 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
 }) => {
   const name = unique('Asha');
   await page.goto('/opd/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await registerPatient(page, name);
   await chooseDoctor(page, 'Dr Test Two');
   await expect(sitting(page)).toBeChecked();
@@ -127,7 +159,7 @@ test('a visit is booked, paid and printed, and the next one is a follow-up', asy
   await expect(paper).toContainText('Six Hundred Fifty Rupees Only');
 
   await page.goto('/opd/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await page.getByRole('option', { name }).click();
   await chooseDoctor(page, 'Dr Test Two');
   await expect(page.getByRole('radio', { name: 'Follow-up ₹0' })).toBeChecked();
@@ -158,7 +190,7 @@ test('a visit type chosen before the earlier visits are known stays chosen', asy
   const fee = main(page).getByText('Fee', { exact: true });
 
   await page.goto('/opd/new');
-  await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await page.getByRole('option', { name }).click();
   await chooseDoctor(page, 'Dr Test Two');
   await page.getByLabel('Date').selectOption(inDays(4));
@@ -189,13 +221,13 @@ test('a visit type chosen before the earlier visits are known stays chosen', asy
   await expect(page.getByText(/^Seen on/)).toBeHidden();
 });
 
-test('"New visit" in the header leaves nothing of the patient before', async ({
+test('starting again with the keyboard leaves nothing of the patient before', async ({
   page,
   unique,
 }) => {
   test.slow();
   const [before, next] = [unique('Before'), unique('Next')];
-  const patientBox = page.getByRole('combobox', { name: 'Patient' });
+  const patientBox = page.getByRole('combobox', { name: 'Patient', exact: true });
   const expectEmpty = async () => {
     await expect(patientBox).toBeFocused();
     await expect(patientBox).toHaveValue('');
@@ -216,14 +248,14 @@ test('"New visit" in the header leaves nothing of the patient before', async ({
   // The patient is in the address, and is not in the next one.
   await startFor(page, before, 'New visit');
   await fillIn();
-  await startAgain(page, 'New visit');
+  await startAgain(page);
   await expectEmpty();
 
   // The patient was found by hand, so the address says nothing.
   await patientBox.fill(before);
   await page.getByRole('option', { name: before }).click();
   await fillIn();
-  await startAgain(page, 'New visit');
+  await startAgain(page);
   await expectEmpty();
 
   await registerPatient(page, next);
@@ -248,7 +280,9 @@ test('a known patient is booked and pays without the mouse', async ({
 
   await patientIsChecked(page);
   await page.goto('/opd/new');
-  await expect(page.getByRole('combobox', { name: 'Patient' })).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Patient', exact: true })
+  ).toBeFocused();
   await page.keyboard.type(name);
   await expect(page.getByRole('option', { name })).toBeVisible();
   await page.keyboard.press('Enter');
@@ -292,33 +326,30 @@ test('a visit booked without its fee waits for it in the list', async ({
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(booked(page)).toBeVisible();
   await expect(page.getByText('Fee not collected')).toBeVisible();
-  // The next step is blue, and the button of the header white beside it.
-  const colour = (link: Locator) =>
-    link.evaluate((button) => getComputedStyle(button).backgroundColor);
-  const newVisit = page.getByRole('banner').getByRole('link', { name: 'New visit' });
-  expect(await colour(newVisit)).toBe('rgb(255, 255, 255)');
-  expect(await colour(page.getByRole('link', { name: 'Collect fee' }))).not.toBe(
-    'rgb(255, 255, 255)'
-  );
+  // The next step is blue, and the button beside the title white.
+  const newVisit = main(page).getByRole('link', { name: 'New visit' });
+  await expect(newVisit).toHaveCSS(...isWhite);
+  const next = main(page).getByRole('link', { name: 'Collect ₹500' });
+  await expect(next).not.toHaveCSS(...isWhite);
 
   await page.getByRole('link', { name: 'See the OPD list' }).click();
   const row = rowOf(page, name);
-  await expect(row).toContainText('Fee not collected');
+  const inRow = row.getByRole('button', { name: `Collect ₹500 from ${name}` });
+  await expect(inRow).toBeVisible();
   await expect(row).toContainText(phone);
   await expectNoSidewaysScroll(page);
   const pane = await openVisit(page, name);
-  await pane.getByLabel('Amount received').fill('200');
+  await expect(pane.getByText('Fee not collected')).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await pane.getByRole('button', { name: 'Collect fee' }).click();
+  await pane.getByRole('button', { name: 'Collect ₹500' }).click();
+  await collect(page, name, 200, true);
   await expect(pane.getByText('Part paid')).toBeVisible();
   await expect(pane.getByRole('link', { name: /^OPD\// })).toBeVisible();
   await expect(pane.getByRole('link', { name: 'Print' })).toBeVisible();
   await expect(pane.getByRole('button', { name: 'Send bill on WhatsApp' })).toBeVisible();
 
-  await pane.getByRole('button', { name: 'Take payment' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Take payment' });
-  await expect(dialog.getByLabel('Amount received')).toHaveValue('300');
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await pane.getByRole('button', { name: 'Collect ₹300' }).click();
+  await collect(page, name, 300);
   // The status, and the line with the amount.
   await expect(pane.getByText('Paid', { exact: true })).toHaveCount(2);
 
@@ -350,7 +381,7 @@ test('a sitting that fills up meanwhile is refused, until a visit is cancelled',
     // The main button for another day: the fee is collected at the visit.
     await other.getByRole('button', { name: 'Book only' }).click();
     await expect(booked(other)).toBeVisible();
-    await other.getByRole('link', { name: 'New visit' }).click();
+    await main(other).getByRole('link', { name: 'New visit' }).click();
     await expect(other.getByRole('heading', { name: 'New visit' })).toBeVisible();
   }
   await page.getByRole('button', { name: 'Book only' }).click();
@@ -364,11 +395,8 @@ test('a sitting that fills up meanwhile is refused, until a visit is cancelled',
   await page.goto(`/opd?date=${day}`);
   await showDoctor(page, 'Dr Test One');
   const list = listOf(page, 'Dr Test One');
-  const inStrip = page.getByRole('navigation', { name: 'Doctors' }).getByRole('link', {
-    name: 'Dr Test One',
-  });
   await expect(list.getByText('3 of 3 booked')).toBeVisible();
-  await expect(inStrip).toContainText('Full');
+  await expect(inStrip(page, 'Dr Test One')).toContainText(/full/i);
   const pane = await openVisit(page, names[1]!);
   await pane.getByRole('button', { name: 'Cancel visit' }).click();
   const cancel = page.getByRole('dialog');
@@ -386,7 +414,7 @@ test('a sitting that fills up meanwhile is refused, until a visit is cancelled',
   await expect(row).toContainText('Cancelled');
   await expect(row).toContainText('Going out of town');
   await expect(list.getByText('2 of 3 booked')).toBeVisible();
-  await expect(inStrip).toContainText('2 of 3 booked');
+  await expect(inStrip(page, 'Dr Test One')).toContainText('2 of 3');
 });
 
 test('a doctor who is away cannot be chosen for that day', async ({ page }, {
@@ -463,7 +491,12 @@ test('when the doctor is away, a booked patient is called and moved', async ({
 
   await page.goto(`/opd?date=${inDays(nextDay!)}`);
   await showDoctor(page, 'Dr Test One');
-  await expect(rowOf(page, name)).toContainText('Part paid');
+  await expect(
+    rowOf(page, name).getByRole('button', { name: `Collect ₹300 from ${name}` })
+  ).toBeVisible();
+  await openVisit(page, name);
+  await expect(pane.getByText('Part paid')).toBeVisible();
+  await backToList(page);
   await page.getByRole('link', { name: 'Print list' }).click();
   const printed = page.getByRole('article').getByRole('row').filter({ hasText: name });
   await expect(printed).toContainText('34 y');
@@ -486,7 +519,7 @@ test('picking a patient shows what they still owe, with a way to pay', async ({
 
   const pick = async () => {
     await page.goto('/opd/new');
-    await page.getByRole('combobox', { name: 'Patient' }).fill(name);
+    await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
     await page.getByRole('option', { name }).click();
     await chooseDoctor(page, 'Dr Test Two');
     await expect(page.getByRole('radio', { name: 'Follow-up ₹0' })).toBeChecked();
@@ -494,13 +527,10 @@ test('picking a patient shows what they still owe, with a way to pay', async ({
   await pick();
   await expect(page.getByText('Old balance: ₹300')).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await page.getByRole('link', { name: `Take ₹300 for ${billNo}` }).click();
-  const dialog = page.getByRole('dialog', { name: 'Take payment' });
-  await expect(dialog.getByLabel('Amount received')).toHaveValue('300');
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
-  await expect(dialog).toBeHidden();
+  await page.getByRole('link', { name: `Collect ₹300 for ${billNo}` }).click();
+  await collect(page, name, 300);
   // Leaving while the updated bill still loads is reported as an error by WebKit.
-  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
+  await expect(main(page).getByRole('button', { name: /^Collect/ })).toHaveCount(0);
   await pick();
   await expect(page.getByText('Old balance')).toBeHidden();
 });
@@ -509,7 +539,7 @@ test('what is missing is said next to it', async ({ page }) => {
   await page.goto('/opd/new');
   await page.getByRole('button', { name: 'Book and collect fee' }).click();
   await expect(
-    page.getByRole('combobox', { name: 'Patient' })
+    page.getByRole('combobox', { name: 'Patient', exact: true })
   ).toHaveAccessibleDescription('Choose the patient.');
   await expect(page.getByText('Choose the doctor.')).toBeVisible();
   await page.goto('/opd/bill/new');
@@ -531,6 +561,26 @@ test('services are billed without a visit', async ({ page, unique }) => {
   await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
 });
 
+test('the fee is collected from its row, without opening the visit', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Row');
+  await bookOnly(page, name);
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  const row = rowOf(page, name);
+  const inRow = row.getByRole('button', { name: `Collect ₹500 from ${name}` });
+  await expect(inRow).toBeVisible();
+  const address = page.url();
+  await inRow.click();
+  await collect(page, name, 500);
+  await expect(row).toContainText('Paid');
+  await expect(row.getByRole('button')).toHaveCount(0);
+  await expect(row.getByRole('link', { name })).toBeFocused();
+  await expect(paneOf(page, name)).toBeHidden();
+  expect(page.url()).toBe(address);
+});
+
 test('the fee is collected beside the list, which shows it at once', async ({
   page,
   unique,
@@ -546,19 +596,73 @@ test('the fee is collected beside the list, which shows it at once', async ({
 
   const pane = await openVisit(page, name);
   await expect(row).toHaveAttribute('aria-current', 'true');
-  await expect(row).toContainText('Fee not collected');
-  const collect = pane.getByRole('button', { name: 'Collect fee' });
-  await expect(collect).toBeInViewport({ ratio: 1 });
-  await collect.click();
+  const inRow = row.getByRole('button', { name: `Collect ₹500 from ${name}` });
+  await expect(inRow).toBeVisible();
+  const inPane = pane.getByRole('button', { name: 'Collect ₹500' });
+  await expect(inPane).toBeInViewport({ ratio: 1 });
+  // The one blue button of the screen.
+  await expect(inPane).not.toHaveCSS(...isWhite);
+  const newVisit = main(page).getByRole('link', { name: 'New visit' });
+  await expect(newVisit).toHaveCSS(...isWhite);
+  await inPane.click();
+  await collect(page, name, 500);
   await expect(row).toContainText('Paid');
-  await expect(row).not.toContainText('Fee not collected');
+  await expect(inRow).toBeHidden();
   await expect(pane.getByRole('link', { name: /^OPD\// })).toBeVisible();
-  await expect(collect).toBeHidden();
+  await expect(inPane).toBeHidden();
   await expect(page.locator('body[data-same-page]')).toHaveCount(1);
 
   await page.goBack();
   await expect(pane).toBeHidden();
   await expect(row).toBeVisible();
+});
+
+test('the cursor stays in the box that brings the payment back', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Cursor');
+  await bookOnly(page, name);
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  await rowOf(page, name).getByRole('button', { name: 'Collect' }).click();
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await dialog.getByRole('button', { name: /^Discount, part payment/ }).click();
+  const received = dialog.getByLabel('Amount received');
+  await expect(received).toBeFocused();
+  await dialog.getByRole('button', { name: 'Add discount' }).click();
+  const discount = dialog.getByLabel('Discount (₹)');
+  await discount.fill('500');
+  // Nothing is left to pay.
+  await expect(received).toBeHidden();
+  await discount.press('Backspace');
+  await expect(received).toHaveValue('450');
+  await expect(discount).toBeFocused();
+  await expect(discount).toHaveValue('50');
+});
+
+test('after a lost answer the message names the payment that was saved', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Lost');
+  await bookOnly(page, name);
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  await rowOf(page, name).getByRole('button', { name: 'Collect' }).click();
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  let isLost = false;
+  await page.route(/\/opd/, async (route) => {
+    if (isLost || route.request().method() !== 'POST') return route.fallback();
+    isLost = true;
+    // The clinic gets it and answers, but nobody hears that.
+    await route.fetch();
+    await route.abort();
+  });
+  const button = dialog.getByRole('button', { name: 'Collect ₹500', exact: true });
+  await button.click();
+  await expect(dialog.getByText(/^The server did not answer/)).toBeVisible();
+  await dialog.getByText('UPI', { exact: true }).click();
+  await button.click();
+  await expect(said(page)).toContainText(`₹500 collected from ${name}, Cash.`);
 });
 
 test('the address alone brings back the day, the doctor and the visit', async ({
@@ -618,16 +722,17 @@ test('a visit or doctor that does not fit shows the plain list', async ({
 });
 
 test('on a phone the visit takes the place of the list', async ({ page, unique }) => {
-  await page.setViewportSize({ width: 393, height: 852 });
+  await page.setViewportSize({ width: 390, height: 844 });
   const name = unique('Pocket');
   await bookOnly(page, name);
   await page.getByRole('link', { name: 'See the OPD list' }).click();
   await openVisit(page, name);
   await expect(page.getByRole('table')).toBeHidden();
-  await expect(page.getByRole('navigation', { name: 'Doctors' })).toBeHidden();
+  await expect(page.getByRole('combobox', { name: 'Doctors' })).toBeHidden();
   await expectNoSidewaysScroll(page);
   await page.getByRole('link', { name: 'Back to the list' }).click();
   await expect(rowOf(page, name)).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Doctors' })).toBeVisible();
   await expect(paneOf(page, name)).toBeHidden();
 });
 
@@ -649,19 +754,17 @@ test('a pending bill is paid beside the list and leaves it', async ({ page, uniq
   await expect(pane.getByRole('link', { name })).toBeVisible();
   await expect(row).toHaveAttribute('aria-current', 'true');
   await expectNoSidewaysScroll(page);
-  await pane.getByRole('button', { name: 'Take payment' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Take payment' });
-  await expect(dialog.getByLabel('Amount received')).toHaveValue('200');
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await pane.getByRole('button', { name: 'Collect ₹200' }).click();
+  await collect(page, name, 200);
   await expect(row).toBeHidden();
   // The bill stays open, to be printed.
   await expect(pane.getByText('Paid', { exact: true }).first()).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Take payment' })).toBeHidden();
+  await expect(pane.getByRole('button', { name: /^Collect/ })).toBeHidden();
   await expect(pane.getByRole('link', { name: /^OPD\// })).toHaveAttribute(
     'href',
     /^\/bills\/\d+$/
   );
 
   await page.goto('/dues?bill=999999999');
-  await expect(page.getByText('Choose a bill to take its payment here.')).toBeVisible();
+  await expect(page.getByText('Choose a bill to see it here.')).toBeVisible();
 });

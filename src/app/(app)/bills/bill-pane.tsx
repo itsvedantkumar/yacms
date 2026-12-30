@@ -2,11 +2,13 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { type Actor, can, OWNER_ONLY_MESSAGE } from '@/auth/permissions';
 import { AmountLine } from '@/components/amount-line';
+import { Avatar } from '@/components/avatar';
 import { LinkButton, linkClass } from '@/components/button';
 import { ageAndSex } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { Panel } from '@/components/panel';
-import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
+import { CollectButton } from '@/components/payments/collect-dialog';
+import { RefundButton } from '@/components/payments/money-dialogs';
 import { BillStatusBadge } from '@/components/status-badge';
 import { formatINR } from '@/domain/money';
 import type { BillView, PatientSummary } from '@/services/bills/views';
@@ -27,18 +29,21 @@ export function PaneHead({
   children?: ReactNode;
 }) {
   return (
-    <div className="text-quiet tabular-nums">
-      <h2 className="text-title wrap-break-word">
-        <Link href={`/patients/${patient.id}`} className={linkClass}>
-          {patient.name}
-        </Link>
-      </h2>
-      <p>
-        {[patient.uhid, ageAndSex(patient), !mustCall && patient.phone]
-          .filter(Boolean)
-          .join(', ')}
-      </p>
-      {children}
+    <div className="flex gap-3">
+      <Avatar id={patient.id} name={patient.name} size="lg" className="mt-0.5" />
+      <div className="min-w-0 text-quiet tabular-nums">
+        <h2 className="text-title wrap-break-word">
+          <Link href={`/patients/${patient.id}`} className={linkClass}>
+            {patient.name}
+          </Link>
+        </h2>
+        <p>
+          {[patient.uhid, ageAndSex(patient), !mustCall && patient.phone]
+            .filter(Boolean)
+            .join(', ')}
+        </p>
+        {children}
+      </div>
     </div>
   );
 }
@@ -106,7 +111,7 @@ type Props = {
   /** A `Notice`, such as why nothing can be paid. */
   notice?: ReactNode;
   isOwnPage?: boolean;
-  /** Opens "Take payment" at once, when there is something to pay. */
+  /** Opens the window to collect at once, when there is something to pay. */
   startsPaying?: boolean;
   /** Has `money.reverse`. */
   mayRefund?: boolean;
@@ -140,7 +145,7 @@ export function BillPane({
     // A tablet has room for the buttons beside the money.
     <div
       data-bill-pane
-      className="grid grid-cols-1 items-start gap-5 @3xl/main:grid-cols-2 @5xl/main:grid-cols-1"
+      className="grid grid-cols-1 items-start gap-5 @3xl/main:grid-cols-2 beside:grid-cols-1"
     >
       <div className="grid grid-cols-1 gap-5 @3xl/main:col-span-full">
         <PaneHead patient={patient} mustCall={mustCall}>
@@ -154,9 +159,9 @@ export function BillPane({
         {/* Two in a row, those at the right as wide as each other. */}
         <div className="grid grid-cols-wide-auto gap-2">
           {canPay && (
-            <TakePaymentButton
-              target={target}
-              duePaise={bill.balancePaise}
+            <CollectButton
+              name={patient.name}
+              what={{ billId: bill.id, duePaise: bill.balancePaise }}
               startsOpen={startsPaying}
               variant={mustCall ? 'secondary' : 'primary'}
             />

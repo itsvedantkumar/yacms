@@ -55,7 +55,7 @@ export function AddLink({ people, children }: { people: Person[]; children: Reac
 
 export function AddLinkButton() {
   return (
-    <Button icon="add" onClick={useContext(OpenContext)}>
+    <Button variant="primary" icon="add" onClick={useContext(OpenContext)}>
       Add a link
     </Button>
   );

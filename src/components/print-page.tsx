@@ -50,10 +50,8 @@ export function PrintPage({ children, more, isPrintNext = true, ...page }: Props
     </>
   );
   return (
-    <Page {...page} actions={actions} flush>
-      <div className="flex-1 bg-page px-gutter py-5 print:bg-surface print:p-0">
-        {children}
-      </div>
+    <Page {...page} actions={actions}>
+      {children}
     </Page>
   );
 }

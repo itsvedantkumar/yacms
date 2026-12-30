@@ -106,10 +106,19 @@ export async function signIn(page: Page, role: Role): Promise<void> {
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   // Checking a password takes a while on purpose, and several workers do it at once.
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(homeTitle(page)).toBeVisible({ timeout: 15_000 });
 }
+
+/** "Good morning, Meera": what the home screen starts with. */
+export const HOME_TITLE = /^Good (morning|afternoon|evening), /;
+export const homeTitle = (page: Page): Locator =>
+  page.getByRole('heading', { name: HOME_TITLE, level: 1 });
+
+/** The card with this heading. */
+export const cardOf = (page: Page, name: string): Locator =>
+  main(page)
+    .locator('[data-card]')
+    .filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) });
 
 /** In the window with a new login, or with a new password for one. */
 export function temporaryPassword(dialog: Locator): Promise<string> {
@@ -141,19 +150,18 @@ export async function openMenu(page: Page): Promise<Locator> {
 }
 
 /**
- * Presses a button of the header, such as "New sale", on a form with something typed in
- * it: first by a slip, which changes nothing, then to start again for the next person.
+ * Presses Alt+N on the form it opens, with something typed in it: first by a slip, which
+ * changes nothing, then to start again for the next person.
  */
-export async function startAgain(page: Page, name: string): Promise<void> {
-  const button = page.getByRole('banner').getByRole('link', { name });
+export async function startAgain(page: Page): Promise<void> {
   const question = page.getByRole('dialog', { name: 'Start again?' });
   const address = page.url();
-  await button.click();
+  await page.keyboard.press('Alt+n');
   await expect(question).toContainText('What you typed is lost.');
   await question.getByRole('button', { name: 'Go back' }).click();
   await expect(question).toBeHidden();
   expect(page.url()).toBe(address);
-  await button.click();
+  await page.keyboard.press('Alt+n');
   await question.getByRole('button', { name: 'Start again' }).click();
   await expect(question).toBeHidden();
 }

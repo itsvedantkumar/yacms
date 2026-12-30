@@ -1,12 +1,15 @@
+import type { Metadata } from 'next';
 import type { Role } from '@/auth/permissions';
 import { requireUser } from '@/auth/session';
-import { Page } from '@/components/page';
 import { getDb } from '@/db/client';
-import { istDate } from '@/domain/dates';
-import { FrontDeskHome, LabHome, PharmacyHome } from './desk-homes';
+import { LabHome, PharmacyHome } from './desk-homes';
 import { DoctorHome } from './doctor-home';
+import { FrontDeskHome } from './front-desk-home';
 import type { Home } from './home-parts';
 import { OwnerHome } from './owner-home';
+import { RefreshOnReturn } from './refresh-on-return';
+
+export const metadata: Metadata = { title: 'Home' };
 
 const HOMES: Record<Role, Home> = {
   owner: OwnerHome,
@@ -16,19 +19,13 @@ const HOMES: Record<Role, Home> = {
   doctor: DoctorHome,
 };
 
-const dayText = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'UTC',
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-
 export default async function HomePage() {
   const actor = await requireUser();
   const RoleHome = HOMES[actor.role];
   return (
-    <Page title="Home" subtitle={dayText.format(new Date(istDate()))} flush>
+    <>
+      <RefreshOnReturn />
       <RoleHome db={await getDb()} actor={actor} />
-    </Page>
+    </>
   );
 }

@@ -28,11 +28,7 @@ export default async function NewLabBillPage({ searchParams }: Props) {
   const tests = await listServices(db, actor, 'lab', { activeOnly: true });
   const doctors = await listDoctors(db, actor, { activeOnly: true });
   return (
-    <Page
-      title="New lab bill"
-      back={{ href: '/lab', label: 'Back to Lab' }}
-      flush={tests.length > 0}
-    >
+    <Page title="New lab bill" back={{ href: '/lab', label: 'Back to Lab' }}>
       {tests.length === 0 ? (
         <EmptyState
           title="There are no lab tests yet"

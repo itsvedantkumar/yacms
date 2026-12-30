@@ -40,7 +40,7 @@ export function AdmitForm({ initialPatient, doctors, openStays }: Props) {
   const openStay = openStays.find((stay) => stay.patientId === patient?.id);
 
   return (
-    <form onSubmit={form.onSubmit} className="space-y-5">
+    <form onSubmit={form.onSubmit} className="page-blocks">
       <Panel className="space-y-5">
         <PatientPicker
           value={patient}
@@ -60,7 +60,7 @@ export function AdmitForm({ initialPatient, doctors, openStays }: Props) {
       </Panel>
       {!openStay && (
         <>
-          <Panel>
+          <Panel title="Stay">
             <StayFields
               value={draft}
               onChange={setDraft}

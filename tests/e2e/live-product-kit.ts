@@ -11,7 +11,7 @@ import {
 } from '@playwright/test';
 import type { Role } from '../../src/auth/permissions';
 import { expectNoSidewaysScroll, expectWholeAmounts, type Frame, frame } from './checks';
-import { openMenu, signIn } from './fixtures';
+import { HOME_TITLE, homeTitle, openMenu, signIn } from './fixtures';
 
 /*
  * What `live-product.spec.ts` stands on: windows that watch themselves for errors, and
@@ -20,6 +20,10 @@ import { openMenu, signIn } from './fixtures';
 
 /** The answers a clinic gives: a page and its parts can take long on a far server. */
 export const PATIENCE = 30_000;
+
+/** A line of the menu. "Pending payments" also says how many bills. */
+export const entryName = (label: string) =>
+  label === 'Pending payments' ? /^Pending payments\b/ : label;
 
 type Fixtures = {
   clinic: Clinic;
@@ -290,20 +294,24 @@ export class Desk {
   }
 
   /** Through the main menu, which a phone has behind a button. */
-  async menu(label: string, title: string | RegExp = label): Promise<void> {
+  async menu(
+    label: string,
+    title: string | RegExp = label === 'Home' ? HOME_TITLE : label
+  ): Promise<void> {
     await this.isQuiet();
     const link = (await openMenu(this.page)).getByRole('link', {
-      name: label,
+      name: entryName(label),
       exact: true,
     });
     await link.click();
     await this.arrive(title);
   }
 
-  /** With one of the buttons at the top right of every screen. */
-  async header(label: string, title: string): Promise<void> {
+  /** With one of the buttons beside the title of Home. */
+  async start(label: string, title: string, from = '/'): Promise<void> {
     await this.isQuiet();
-    await this.page.getByRole('banner').getByRole('link', { name: label }).click();
+    await this.page.goto(from);
+    await this.main.getByRole('link', { name: label, exact: true }).click();
     await this.arrive(title);
   }
 
@@ -331,7 +339,13 @@ export class Desk {
     if (await this.page.getByRole('banner').isVisible()) {
       await this.page.evaluate(() => window.scrollTo(0, 0));
       await this.note('the menu and the header are not where they are on Home', () =>
-        expect.poll(() => this.page.evaluate(frame)).toEqual(this.home)
+        expect
+          .poll(async () => {
+            const { headingTop, ...rest } = await this.page.evaluate(frame);
+            // The card about a person has its title further in.
+            return { ...rest, headingTop: headingTop ?? this.home?.headingTop };
+          })
+          .toEqual(this.home)
       );
     }
     await this.note('the screen scrolls sideways', () =>
@@ -374,8 +388,7 @@ export class Desk {
 
   async lookAtHome(): Promise<void> {
     await this.page.goto('/');
-    const title = this.page.getByRole('heading', { level: 1, name: 'Home' });
-    await expect(title).toBeVisible({ timeout: PATIENCE });
+    await expect(homeTitle(this.page)).toBeVisible({ timeout: PATIENCE });
     this.home = await this.page.evaluate(frame);
     await this.inspect();
   }

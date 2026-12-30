@@ -35,7 +35,7 @@ export function AddStaffButton({
   }
   return (
     <>
-      <Button icon="add" onClick={() => setIsOpen(true)}>
+      <Button variant="primary" icon="add" onClick={() => setIsOpen(true)}>
         Add staff
       </Button>
       {isOpen && (

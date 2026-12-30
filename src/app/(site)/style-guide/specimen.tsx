@@ -32,36 +32,29 @@ const COLUMNS = {
   small: 'grid-cols-2 md:grid-cols-3',
 };
 
-/** The states of one part side by side, each in a cell with its name. */
+/**
+ * The states of one part side by side, each with its name, in one white card. With
+ * `onGround` without that card, for parts that are cards themselves.
+ */
 export function States({
   columns = 3,
+  onGround = false,
   children,
 }: {
   columns?: keyof typeof COLUMNS;
+  onGround?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <div
-      className={`grid gap-px overflow-hidden rounded-lg border border-line ${COLUMNS[columns]}`}
-    >
-      {children}
-    </div>
-  );
+  const look = onGround
+    ? 'items-start gap-x-gap gap-y-6 *:p-0 *:outline-none'
+    : 'card gap-px overflow-hidden';
+  return <div className={`grid ${look} ${COLUMNS[columns]}`}>{children}</div>;
 }
 
 export function State({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0 p-4 pb-5 outline outline-line">
       <p className="mb-3 text-small text-quiet">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-/** For what normally runs from edge to edge of a page: the frame is that page. */
-export function PageFrame({ children }: { children: ReactNode }) {
-  return (
-    <div className="overflow-hidden rounded-lg border border-line px-gutter">
       {children}
     </div>
   );

@@ -4,9 +4,9 @@ import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
-import { BILL_TYPE_LABELS, formatDay } from '@/components/format';
+import { ageAndSex, BILL_TYPE_LABELS, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
-import { PatientLines } from '@/components/patients/patient-hit';
+import { Panel } from '@/components/panel';
 import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
@@ -28,8 +28,12 @@ export default async function DischargePage({ params }: Props) {
   return (
     <Page
       title={`Discharge ${patient.name}`}
+      subtitle={
+        <span className="tabular-nums">
+          {[patient.uhid, ageAndSex(patient), patient.phone].filter(Boolean).join(', ')}
+        </span>
+      }
       back={{ href: `/ipd/${admissionId}`, label: 'Back to the stay' }}
-      flush={hasLines}
     >
       {!hasLines ? (
         <EmptyState
@@ -54,7 +58,7 @@ export default async function DischargePage({ params }: Props) {
 
 /** What the final bill will list, in the same order. */
 function BillLines({ view }: { view: AdmissionView }) {
-  const { admission, patient, accountBills } = view;
+  const { admission, accountBills } = view;
   const charges = view.charges.filter((charge) => charge.removedAt === null);
   const rows = [
     ...charges.map((charge) => ({
@@ -81,19 +85,20 @@ function BillLines({ view }: { view: AdmissionView }) {
   ];
   return (
     <>
-      {/* The title of the page cuts off a long name. */}
-      <PatientLines patient={patient} />
-      <p>
-        Admission <WholeNumbers>{admission.ipNo}</WholeNumbers>.{' '}
-        <span className="font-semibold">Days admitted: {admission.days}.</span>{' '}
-        {admission.days > 1 && (
-          <span className="text-quiet">
-            Check that everything charged by the day is there for each day.
-          </span>
-        )}
-      </p>
+      <Panel>
+        <p>
+          Admission <WholeNumbers>{admission.ipNo}</WholeNumbers>.{' '}
+          <span className="font-semibold">Days admitted: {admission.days}.</span>{' '}
+          {admission.days > 1 && (
+            <span className="text-quiet">
+              Check that everything charged by the day is there for each day.
+            </span>
+          )}
+        </p>
+      </Panel>
       <DataTable
         caption="Items on the final bill"
+        title="Items on the final bill"
         rows={rows}
         rowKey={(row) => row.key}
         empty={null}

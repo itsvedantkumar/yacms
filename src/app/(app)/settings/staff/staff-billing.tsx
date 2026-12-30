@@ -18,13 +18,14 @@ export function StaffBilling({ isOwnerOnly }: { isOwnerOnly: boolean }) {
   const isHydrated = useIsHydrated();
   const close = () => setIsAsking(false);
   return (
-    <Panel className="max-w-form">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2>Bills and payments</h2>
+    <Panel
+      title="Bills and payments"
+      note={
         <StatusBadge tone={isOwnerOnly ? 'warn' : 'quiet'}>
           {isOwnerOnly ? 'Only the owner bills' : 'Staff may bill'}
         </StatusBadge>
-      </div>
+      }
+    >
       <TickBox
         label="Only the owner makes bills and takes payments in OPD, lab and pharmacy"
         hint="Staff still see and print bills. IPD charges, deposits and discharge stay with the front desk."

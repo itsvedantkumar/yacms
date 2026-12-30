@@ -31,6 +31,7 @@ export function CorrectStockButton(props: Props) {
     <>
       <Button
         variant="quiet"
+        size="little"
         className={inRowClass}
         aria-label={`${words} of batch ${batch.batchNo}`}
         onClick={() => setIsOpen(true)}

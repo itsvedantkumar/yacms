@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, count, eq, gte, lte, or, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { admissions, bills, billType, payments } from '@/db/schema';
-import { istDate } from '@/domain/dates';
+import { istDate, istDayRange } from '@/domain/dates';
 import type { PaymentMode } from './bills';
 import type { BillType } from './bills/insert';
 import { signedPaise, sumPaise, withinDays } from './reports/sums';
@@ -14,10 +14,28 @@ import { signedPaise, sumPaise, withinDays } from './reports/sums';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export async function admittedNow(db: Db, actor: Actor): Promise<number> {
+/** Who is in a bed now, and how many came in today, also when they have left again. */
+export async function admittedNow(
+  db: Db,
+  actor: Actor
+): Promise<{ now: number; today: number }> {
   assertCan(actor, 'admission.list');
-  return db.$count(admissions, eq(admissions.status, 'admitted'));
+  const { start } = istDayRange(istDate());
+  const isHere = eq(admissions.status, 'admitted');
+  const isNew = gte(admissions.admittedAt, start);
+  const [counts] = await db
+    .select({
+      now: count(sql`case when ${isHere} then 1 end`),
+      today: count(sql`case when ${isNew} then 1 end`),
+    })
+    .from(admissions)
+    .where(or(isHere, isNew));
+  return counts!;
 }
+
+/** Everyone's payments for the owner, else those the user took. */
+const ownPayments = (actor: Actor) =>
+  can(actor, 'report.all') ? undefined : eq(payments.receivedBy, actor.id);
 
 /** Today's money by payment mode: everyone's for the owner, else what the user took. */
 export async function collectedToday(
@@ -29,14 +47,26 @@ export async function collectedToday(
   return db
     .select({ mode: payments.mode, paise: sumPaise(signedPaise) })
     .from(payments)
-    .where(
-      and(
-        withinDays(payments.createdAt, today, today),
-        can(actor, 'report.all') ? undefined : eq(payments.receivedBy, actor.id)
-      )
-    )
+    .where(and(withinDays(payments.createdAt, today, today), ownPayments(actor)))
     .groupBy(payments.mode)
     .orderBy(payments.mode);
+}
+
+/** The same money a week ago, from the start of that day to this time of it. */
+export async function collectedByThisTimeLastWeek(db: Db, actor: Actor): Promise<number> {
+  assertCan(actor, 'report.own');
+  const weekAgo = new Date(Date.now() - 7 * DAY_MS);
+  const [sum] = await db
+    .select({ paise: sumPaise(signedPaise) })
+    .from(payments)
+    .where(
+      and(
+        withinDays(payments.createdAt, istDate(weekAgo)),
+        lte(payments.createdAt, weekAgo),
+        ownPayments(actor)
+      )
+    );
+  return sum!.paise;
 }
 
 /** Everyone's money on each of the last days, today last. */

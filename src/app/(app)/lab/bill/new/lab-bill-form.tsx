@@ -169,7 +169,10 @@ function ChosenTests({
   onRemove: (id: number) => void;
 }) {
   return (
-    <ul aria-label="Chosen tests" className="divide-y divide-line border-b border-line">
+    <ul
+      aria-label="Chosen tests"
+      className="-mt-2.5 divide-y divide-line border-b border-line"
+    >
       {tests.map(({ id, name, pricePaise }) => (
         <li key={id} className="flex items-center gap-3">
           <span className="min-w-0 flex-1 py-2 wrap-break-word">{name}</span>

@@ -202,14 +202,12 @@ async function takePictures(demo: string): Promise<void> {
     await lab.setViewportSize(SHORT);
     await takeDesk('lab.png', () => shootScreen(lab, '/lab', 'Lab'));
     const owner = await signIn(browser, demo, 'Owner');
-    await takeDesk('owner.png', () => shootScreen(owner, '/', 'Home'));
+    await takeDesk('owner.png', () => shootScreen(owner, '/', HOME));
 
     // One sign-in for both: the demo counts how often one address opens it.
     const storageState = await owner.context().storageState();
     const phone = await openPage(browser, { ...PHONE, baseURL: demo, storageState });
-    const ownerPhone = await take('owner-phone.png', () =>
-      shootScreen(phone, '/', 'Home')
-    );
+    const ownerPhone = await take('owner-phone.png', () => shootScreen(phone, '/', HOME));
 
     const mark = await step(`mark.png from ${demo} failed`, () =>
       shootMark(browser, demo)
@@ -249,12 +247,17 @@ async function signIn(browser: Browser, demo: string, desk: Desk): Promise<Page>
   });
 }
 
-async function openScreen(page: Page, path: string, title: string): Promise<void> {
+/** Home greets whoever is signed in. */
+const HOME = /^Good (morning|afternoon|evening), /;
+
+type Title = string | RegExp;
+
+async function openScreen(page: Page, path: string, title: Title): Promise<void> {
   await page.goto(path);
   await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor();
 }
 
-async function shootScreen(page: Page, path: string, title: string): Promise<Buffer> {
+async function shootScreen(page: Page, path: string, title: Title): Promise<Buffer> {
   await openScreen(page, path, title);
   return shoot(page);
 }
@@ -265,7 +268,7 @@ async function shootOpdDay(page: Page): Promise<Buffer> {
     .getByRole('main')
     .getByRole('row')
     .filter({ has: page.locator('a') });
-  const unpaid = visits.filter({ hasText: 'Fee not collected' });
+  const unpaid = visits.filter({ hasText: 'Collect' });
   const pane = page.getByRole('region', { name: /^Visit of / });
 
   // Each doctor has a list of their own, and which one still has a fee to come differs
@@ -278,7 +281,7 @@ async function shootOpdDay(page: Page): Promise<Buffer> {
     await openScreen(page, list, 'OPD');
     if ((await unpaid.count()) === 0) continue;
     await unpaid.first().getByRole('link').first().click();
-    await pane.getByText('Fee to collect').waitFor();
+    await pane.getByRole('button', { name: /^Collect ₹/ }).waitFor();
     return shoot(page);
   }
   await openScreen(page, '/opd', 'OPD');
@@ -312,7 +315,7 @@ async function shootOpdVisit(page: Page): Promise<Buffer> {
 }
 
 async function shootSummary(page: Page): Promise<Buffer> {
-  await openScreen(page, '/', 'Home');
+  await openScreen(page, '/', HOME);
   const main = page.getByRole('main');
   await main.locator('a[href$="/summary"]').first().click();
   await main.getByRole('button', { name: /^Sign/ }).first().waitFor();

@@ -1,5 +1,6 @@
 import { isPublicDemo } from '@/domain/demo';
 
+/** Above the pages that open without a login. Signed in, the menu says it (`demoLine`). */
 export function DemoBanner() {
   return process.env.DEMO_BANNER === '1' ? <DemoStrip isPublic={isPublicDemo()} /> : null;
 }
@@ -13,4 +14,12 @@ export function DemoStrip({ isPublic = false }: { isPublic?: boolean }) {
         : 'Demo. Do not enter real patient details.'}
     </aside>
   );
+}
+
+/** Below the name of the clinic in the menu, in a demo. */
+export function demoLine(): string | null {
+  if (process.env.DEMO_BANNER !== '1') return null;
+  return isPublicDemo()
+    ? 'Public demo, erased every night.'
+    : 'Demo. Do not enter real patient details.';
 }

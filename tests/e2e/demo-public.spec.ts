@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { DEPLOY_URL } from '../../src/app/(site)/welcome/site';
-import { expect, main, openMenu, test } from './fixtures';
+import { cardOf, expect, homeTitle, main, openMenu, test } from './fixtures';
 import { DEMO_SCREENS, openScreen } from './screens';
 import { expectGoodScreen } from './shoot';
 
@@ -11,6 +11,8 @@ import { expectGoodScreen } from './shoot';
 test.describe.configure({ mode: 'serial' });
 
 const BANNER = 'Public demo. Everything here is made up and erased every night.';
+/** The same, signed in: below the name of the clinic. */
+const MENU_LINE = 'Public demo, erased every night.';
 const SWITCHED_OFF = 'This is switched off in the public demo.';
 
 const PEOPLE = [
@@ -21,9 +23,13 @@ const PEOPLE = [
   { button: 'Lab', name: 'Lalit Example', number: 'Samples to take' },
 ];
 
+/** The frame has some words twice: for a laptop, and for a phone. */
+const shown = (page: Page, words: string) =>
+  page.getByText(words, { exact: true }).filter({ visible: true }).first();
+
 async function enter(page: Page, button: string) {
   await page.getByRole('button', { name: button, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 }
 
 test('a new visitor sees the front page, and the two ways on', async ({ page }) => {
@@ -76,12 +82,15 @@ for (const { button, name, number } of PEOPLE) {
   test(`one click signs in as ${button}`, async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Try the demo' }).first().click();
-    await enter(page, button);
     await expect(page.getByText(BANNER)).toBeVisible();
+    await enter(page, button);
+    await expect(shown(page, MENU_LINE)).toBeVisible();
     await expect(main(page).getByText(number).first()).toBeVisible();
     // Something of the made-up week, which has a line for everyone.
-    await expect(main(page).getByRole('row').getByRole('link').first()).toBeVisible();
-    await expect(await openMenu(page)).toContainText(name);
+    const lines = main(page).locator('tr, li').locator('.row-link');
+    await expect(lines.first()).toBeVisible();
+    await openMenu(page);
+    await expect(shown(page, name)).toBeVisible();
   });
 }
 
@@ -103,7 +112,7 @@ test('a visitor signs the summary that waits, prints it and corrects it', async 
   };
   await page.goto('/login');
   await enter(page, 'Doctor');
-  const toSign = main(page).getByRole('table', { name: 'To sign' });
+  const toSign = cardOf(page, 'To sign');
   const patient = await toSign.getByRole('link').innerText();
   await toSign.getByRole('link').click();
   await expect(signButton).toBeVisible();
@@ -125,7 +134,7 @@ test('a visitor signs the summary that waits, prints it and corrects it', async 
   await expect(paper).toContainText('Corrected by a visitor');
   await page.goto('/');
   await expect(main(page).getByText('No summary is waiting for you.')).toBeVisible();
-  const signed = main(page).getByRole('table', { name: 'Signed' });
+  const signed = cardOf(page, 'Signed');
   await expect(signed.getByRole('link', { name: patient })).toBeVisible();
 });
 

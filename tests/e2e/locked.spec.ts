@@ -100,7 +100,7 @@ async function expectReadOnly(page: Page, bill: string) {
   await page.goto(`${bill}?pay=1`);
   await expect(main(page).getByText(REFUSED)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Take payment' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
   // What is left to do with it comes first.
   await expect(main(page).locator('[data-button]').first()).toHaveText('Print');
   await expectNoSidewaysScroll(page);
@@ -117,13 +117,16 @@ async function expectNotAllowed(page: Page, address: string) {
   ).toBeVisible();
 }
 
-/** Pays in the dialog of a bill that the owner has open, after the page went to a desk. */
+/** Collects a bill that the owner has open, after the page went to a desk. */
 async function expectPaymentRefused(owner: Page, handOver: () => Promise<void>) {
-  await owner.getByRole('button', { name: 'Take payment' }).click();
-  const dialog = owner.getByRole('dialog', { name: 'Take payment' });
-  await expect(dialog.getByLabel('Amount received')).not.toHaveValue('');
+  await main(owner)
+    .getByRole('button', { name: /^Collect ₹/ })
+    .click();
+  const dialog = owner.getByRole('dialog', { name: /^Collect from / });
+  const send = dialog.getByRole('button', { name: /^Collect ₹/ });
+  await expect(send).toBeVisible();
   await handOver();
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await send.click();
   await expect(dialog.getByText(REFUSED)).toBeVisible();
 }
 
@@ -148,7 +151,7 @@ test.describe('the front desk', () => {
     await fillVisit(page, name);
     await page.getByRole('button', { name: 'Book visit' }).click();
     await expect(page.getByRole('heading', { name: 'Visit booked' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Collect fee' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Collect/ })).toHaveCount(0);
 
     const visit = new URL(page.url()).searchParams.get('booked');
     await page.goto(`/opd?visit=${visit}`);
@@ -156,9 +159,10 @@ test.describe('the front desk', () => {
     await expect(
       pane.getByText('Fee not collected. The owner takes the fee.')
     ).toBeVisible();
-    await expect(pane.getByRole('button', { name: 'Collect fee' })).toHaveCount(0);
     await expect(pane.getByLabel('Amount received')).toHaveCount(0);
     await expect(pane.getByRole('button', { name: 'Cancel visit' })).toBeVisible();
+    // Neither here nor in the rows of the day.
+    await expect(page.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
   });
 
   test('is refused the fee of a form that was open before', async ({
@@ -204,7 +208,10 @@ test.describe('the front desk', () => {
     await expectReadOnly(page, bill);
     await page.goto(`/dues?bill=${seeded.partPaid}`);
     await expect(main(page).getByText(REFUSED)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Take payment' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
+    await page.goto('/dues');
+    await expect(page.getByRole('table', { name: 'Bills with a balance' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
 
     const owner = await openAs('owner');
     await owner.goto(bill);
@@ -223,7 +230,7 @@ test.describe('the front desk', () => {
     const patientId = (await patient.getAttribute('href'))!.split('/').pop();
     await page.goto(`/ipd/new?patient=${patientId}`);
     await expect(page.getByText(/^Old balance: ₹/)).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Take ₹/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Collect ₹/ })).toHaveCount(0);
     await page.getByRole('link', { name: `₹600 for ${billNo}` }).click();
     await expect(billHeading(page)).toContainText(billNo);
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -250,7 +257,7 @@ test.describe('the front desk', () => {
     await page.getByRole('button', { name: 'Take deposit' }).click();
     const deposit = page.getByRole('dialog', { name: 'Take deposit' });
     await deposit.getByLabel('Amount received').fill('617');
-    await deposit.getByRole('button', { name: 'Save payment' }).click();
+    await deposit.getByRole('button', { name: 'Take deposit' }).click();
     await expect(deposit).toBeHidden();
     await expect(amountOf(page, 'To pay so far')).toHaveText('₹883');
 
@@ -259,10 +266,9 @@ test.describe('the front desk', () => {
     await page.getByRole('button', { name: 'Discharge and make final bill' }).click();
     await expect(billHeading(page)).toBeVisible();
     const billNo = await billNoOf(page);
-    await page.getByRole('button', { name: 'Take payment' }).click();
-    const rest = page.getByRole('dialog', { name: 'Take payment' });
-    await expect(rest.getByLabel('Amount received')).toHaveValue('383');
-    await rest.getByRole('button', { name: 'Save payment' }).click();
+    await page.getByRole('button', { name: 'Collect ₹383' }).click();
+    const rest = page.getByRole('dialog', { name: `Collect from ${name}` });
+    await rest.getByRole('button', { name: 'Collect ₹383' }).click();
     await expect(rest).toBeHidden();
     await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
 
@@ -285,13 +291,14 @@ test.describe('the pharmacy', () => {
   test.use({ role: 'pharmacy' });
 
   test('adds stock and makes no sale', async ({ page, openAs, handOver, unique }) => {
-    for (const address of ['/pharmacy', '/pharmacy/bills', '/patients']) {
+    for (const address of ['/', '/pharmacy', '/pharmacy/bills']) {
       await page.goto(address);
-      await expect(
-        page.getByRole('banner').getByRole('link', { name: 'Add stock' })
-      ).toBeVisible();
+      await expect(main(page).getByRole('link', { name: 'Add stock' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'New sale' })).toHaveCount(0);
     }
+    await page.goto('/patients');
+    await expect(page.getByRole('heading', { name: 'Patients', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'New sale' })).toHaveCount(0);
     await expectNotAllowed(page, '/pharmacy/sale/new');
 
     const owner = await openAs('owner');
@@ -395,9 +402,9 @@ test.describe('the owner', () => {
     await page.getByRole('button', { name: 'Make bill for ₹500' }).click();
     await expect(billHeading(page)).toBeVisible();
     await expect(page.getByText(REFUSED)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Take payment' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Take payment' });
-    await dialog.getByRole('button', { name: 'Save payment' }).click();
+    await page.getByRole('button', { name: 'Collect ₹400' }).click();
+    const dialog = page.getByRole('dialog', { name: /^Collect from / });
+    await dialog.getByRole('button', { name: 'Collect ₹400' }).click();
     await expect(dialog).toBeHidden();
     await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
   });

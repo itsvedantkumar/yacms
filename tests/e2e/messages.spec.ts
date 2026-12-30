@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { cardOf, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
 
@@ -68,7 +68,7 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
 
   // What stands in the row before the button is pressed stays where it is.
   const row = [
-    main(page).getByText('Balance due'),
+    page.getByRole('heading', { level: 1, name }),
     main(page).getByRole('link', { name: 'New visit' }),
     button(page, WELCOME),
   ];
@@ -102,6 +102,7 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
   expect(await messageOf(page, WELCOME)).toEqual({ to: `/91${phone}`, text });
 
   await page.reload();
+  await expect(main(page).getByText('All paid')).toBeVisible();
   await expect(main(page).getByRole('link', { name: 'New visit' })).toBeVisible();
   await expect(button(page, WELCOME)).toHaveCount(0);
 });
@@ -116,7 +117,7 @@ test('when the message cannot be made, its tab closes and the reason is shown', 
   await other.goto(`${page.url()}/edit`);
   await other.getByLabel('Phone number').fill('');
   await other.getByRole('button', { name: 'Save changes' }).click();
-  await expect(other.getByText('Not given')).toBeVisible();
+  await expect(cardOf(other, 'Details')).toContainText('Phone numberNot given');
   await expect(button(other, WELCOME)).toHaveCount(0);
 
   const popup = page.waitForEvent('popup');

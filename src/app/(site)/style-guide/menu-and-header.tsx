@@ -1,7 +1,7 @@
-import { HeaderTools } from '@/app/(app)/app-header';
-import { MenuPanel } from '@/app/(app)/app-menu';
-import { headerActions, menuItems } from '@/app/(app)/nav';
+import { MenuBrand, MenuList, UserName } from '@/app/(app)/app-menu';
+import { menuGroups } from '@/app/(app)/nav';
 import type { Actor } from '@/auth/permissions';
+import { Avatar } from '@/components/avatar';
 import { clinicConfig } from '../../../../clinic.config';
 import { Specimen } from './specimen';
 
@@ -33,8 +33,8 @@ export function MenuAndHeader() {
     <>
       <Specimen
         name="Menu"
-        code="AppMenu, MenuPanel"
-        use="On the left of every screen. On a phone or tablet it opens with the Menu button."
+        code="AppMenu, MenuList"
+        use="On the left of every screen. On a phone or tablet it opens with the Menu button. The number counts the bills with money still to come."
       >
         <ul className="grid gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
           {PEOPLE.map(({ actor, title, current }) => (
@@ -42,45 +42,29 @@ export function MenuAndHeader() {
               <p className="mb-2 text-small text-quiet">{title}</p>
               <div
                 inert
-                className="grid w-full max-w-menu flex-1 grid-cols-1 overflow-hidden rounded-lg"
+                className="flex w-full max-w-menu flex-1 flex-col rounded-card border border-line bg-surface px-3.5 pb-4"
               >
-                <MenuPanel
-                  clinicName={clinicConfig.clinicName}
-                  user={actor}
-                  items={menuItems(actor)}
-                  current={current}
-                />
+                <div className="flex h-header items-center px-2">
+                  <MenuBrand clinicName={clinicConfig.clinicName} demoLine={null} />
+                </div>
+                <MenuList groups={menuGroups(actor)} pending={4} current={current} />
               </div>
             </li>
           ))}
         </ul>
       </Specimen>
       <Specimen
-        name="Header"
-        code="AppHeader, HeaderTools"
-        use="At the top right of every screen: the search, and the two things this person does most. The main button turns white by itself where the page has a blue one of its own."
+        name="Who is signed in"
+        code="AppHeader, UserName"
+        use="At the top right of every screen, across from the patient search."
       >
-        <ul className="overflow-hidden rounded-lg border border-line">
+        <ul className="grid gap-4 card p-gutter sm:grid-cols-2">
           {PEOPLE.map(({ actor, title }) => (
-            <li
-              key={title}
-              className="flex h-header items-center justify-between gap-3 px-gutter not-first:border-t not-first:border-line"
-            >
-              <span className="text-small text-quiet">{title}</span>
-              <div inert>
-                <HeaderTools actions={headerActions(actor)} />
-              </div>
+            <li key={title} className="flex min-w-0 items-center gap-3">
+              <Avatar {...actor} size="lg" />
+              <UserName user={actor} />
             </li>
           ))}
-          {/* This page has blue buttons of its own, so in a header they are white. */}
-          <li className="flex h-header items-center justify-between gap-3 border-t border-line px-gutter">
-            <span className="text-small text-quiet">
-              Beside a page with a blue button of its own
-            </span>
-            <div inert data-shell="header">
-              <HeaderTools actions={headerActions(PEOPLE[0]!.actor)} />
-            </div>
-          </li>
         </ul>
       </Specimen>
     </>

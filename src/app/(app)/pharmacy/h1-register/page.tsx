@@ -31,7 +31,12 @@ export default async function H1RegisterPage({ searchParams }: Props) {
   return (
     <Page
       title="Schedule H1 register"
-      subtitle={`${formatDay(from)} to ${formatDay(to)}`}
+      // On the screen the days stand in the boxes below.
+      subtitle={
+        <span className="hidden print:inline">
+          {formatDay(from)} to {formatDay(to)}
+        </span>
+      }
       tabs={<PharmacyLinks actor={actor} />}
       filters={<DateFilter action="/pharmacy/h1-register" from={from} to={to} />}
       actions={sales.length > 0 && <PrintButton />}

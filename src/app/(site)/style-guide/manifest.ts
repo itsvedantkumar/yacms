@@ -22,13 +22,13 @@ export const SECTIONS = [
     id: 'layout',
     group: 'Basics',
     title: 'Layout',
-    text: 'The menu, the header and the page title have the same place and size on every screen.',
+    text: 'The menu, the header and the page title have the same place and size on every screen. Below them stand white cards.',
   },
   {
     id: 'corners',
     group: 'Basics',
     title: 'Corners and shadows',
-    text: 'The larger the part, the rounder its corners. Only what floats above the page has a shadow.',
+    text: 'The larger the part, the rounder its corners. A card has a faint shadow, what floats above the page a clear one.',
   },
   {
     id: 'icons',
@@ -79,6 +79,12 @@ export const SECTIONS = [
     text: 'A status is always a word. The colour only helps to spot it in a long list.',
   },
   {
+    id: 'people',
+    group: 'Parts',
+    title: 'People',
+    text: 'Patients, doctors and staff are shown with their initials, so that a row is found again at a glance.',
+  },
+  {
     id: 'messages',
     group: 'Parts',
     title: 'Messages',
@@ -88,13 +94,13 @@ export const SECTIONS = [
     id: 'cards',
     group: 'Parts',
     title: 'Cards',
-    text: 'A thin border holds together what belongs together. Cards are never put inside each other.',
+    text: 'A white card holds together what belongs together. Cards are never put inside each other.',
   },
   {
     id: 'tables',
     group: 'Parts',
     title: 'Tables',
-    text: 'Lists of patients, bills and medicines. Amounts are on the right, so that their digits line up.',
+    text: 'Lists of patients, bills and medicines, each in a card. Amounts are on the right, so that their digits line up.',
   },
   {
     id: 'photos',
@@ -106,7 +112,7 @@ export const SECTIONS = [
     id: 'tabs',
     group: 'Parts',
     title: 'Tabs',
-    text: 'Tabs move between the screens of one part of the app, such as Pharmacy.',
+    text: 'One track with a few parts, of which the white one is chosen: a screen, a doctor, a list.',
   },
   {
     id: 'numbers',
@@ -121,6 +127,12 @@ export const SECTIONS = [
     text: 'A small window for one short step, or for "Are you sure?". Escape always closes it.',
   },
   {
+    id: 'columns',
+    group: 'Screens',
+    title: 'Two columns',
+    text: 'What belongs beside something stands beside it as soon as there is room for both, and else below or above it.',
+  },
+  {
     id: 'menu',
     group: 'Screens',
     title: 'Menu and header',
@@ -130,7 +142,7 @@ export const SECTIONS = [
     id: 'templates',
     group: 'Screens',
     title: 'Kinds of page',
-    text: 'Every screen is one of these seven, so a new screen already feels familiar.',
+    text: 'Every screen is one of these ten, so a new screen already feels familiar.',
   },
   {
     id: 'paper',

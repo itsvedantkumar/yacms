@@ -1,5 +1,6 @@
-import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Segments } from '@/components/segments';
 import type { OpdDoctor } from '@/services/appointments';
 import { changeDoctorAway } from './actions';
 import { countBooked, patientsAre } from './booked';
@@ -11,55 +12,58 @@ type Props = {
   chosen: OpdDoctor;
   date: string;
   isPast: boolean;
+  /** The `DateFilter`. */
+  children?: ReactNode;
 };
 
-/** Everyone who sits on this day, and at the end what can be done for the chosen one. */
-export function DoctorStrip({ doctors, chosen, date, isPast }: Props) {
+/** The day, everyone who sits on it, and what can be done for the chosen one. */
+export function DoctorStrip({ doctors, chosen, date, isPast, children }: Props) {
   return (
-    <div className="-mx-gutter -mt-5 flex flex-col gap-2 border-b border-line px-gutter py-3 md:flex-row md:items-center md:justify-between md:gap-3">
-      <nav
-        aria-label="Doctors"
-        className="grid min-w-0 grid-cols-2 gap-1 md:flex md:flex-wrap"
-      >
-        {doctors.map((doctor) => (
-          <Link
-            key={doctor.id}
-            href={opdHref({ date, doctor: doctor.id })}
-            aria-current={doctor.id === chosen.id ? 'true' : undefined}
-            className="group min-w-0 rounded-md px-3 py-1.5 hover:bg-page aria-[current]:bg-tint"
-          >
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="min-w-0 font-semibold wrap-break-word group-aria-[current]:text-accent">
-                {doctor.name}
-              </span>
-              <Places doctor={doctor} />
-            </span>
-            <span className="block text-small wrap-break-word text-quiet">
-              {doctor.speciality}
-            </span>
-          </Link>
-        ))}
-      </nav>
-      {!isPast && <AwayAction doctor={chosen} date={date} />}
+    <div className="grid grid-cols-1 gap-gap md:grid-cols-wide-auto">
+      {children}
+      {/* A row of its own, because many doctors can sit on one day. */}
+      <div className="min-w-0 md:col-span-full md:row-start-2 md:justify-self-start">
+        <Segments
+          label="Doctors"
+          current="true"
+          selectOnPhone
+          links={doctors.map((doctor) => ({
+            href: opdHref({ date, doctor: doctor.id }),
+            label: doctor.name,
+            isCurrent: doctor.id === chosen.id,
+            ...placesOf(doctor),
+          }))}
+        />
+      </div>
+      {!isPast && (
+        <div className="justify-self-start md:col-start-2 md:row-start-1 md:self-end">
+          <AwayAction doctor={chosen} date={date} />
+        </div>
+      )}
     </div>
   );
 }
 
-function Places({ doctor: { isAway, sittings } }: { doctor: OpdDoctor }) {
-  if (isAway) return <span className="text-warn">Away</span>;
+function placesOf({ isAway, sittings }: OpdDoctor) {
   const booked = countBooked(sittings);
   const limit = sittings.reduce((sum, { maxPatients }) => sum + maxPatients, 0);
-  if (booked >= limit) return <span className="text-warn">Full</span>;
-  return (
-    <span className="text-quiet tabular-nums">
-      <span aria-hidden>
-        {booked}/{limit}
-      </span>
-      <span className="sr-only">
-        {booked} of {limit} booked
-      </span>
-    </span>
-  );
+  const word = isAway ? 'Away' : booked >= limit ? 'Full' : undefined;
+  if (word) {
+    return {
+      end: <span className="font-medium text-warn">{word}</span>,
+      endText: word.toLowerCase(),
+    };
+  }
+  const endText = `${booked} of ${limit}`;
+  return {
+    end: (
+      <>
+        {endText}
+        <span className="sr-only"> booked</span>
+      </>
+    ),
+    endText,
+  };
 }
 
 function AwayAction({ doctor, date }: { doctor: OpdDoctor; date: string }) {
@@ -71,7 +75,6 @@ function AwayAction({ doctor, date }: { doctor: OpdDoctor; date: string }) {
       key={doctorId}
       trigger="Mark doctor away"
       triggerVariant="secondary"
-      triggerClassName="shrink-0 max-md:self-start"
       title={`${name} is away?`}
       confirmLabel="Yes, doctor is away"
       action={changeDoctorAway}

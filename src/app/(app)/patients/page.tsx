@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logUnexpected } from '@/auth/action';
 import { requirePermission } from '@/auth/page-access';
+import { PersonCell } from '@/components/avatar';
 import { LinkButton, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { ageAndSex } from '@/components/format';
 import { Page } from '@/components/page';
+import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { recentPatients } from '@/services/patient-history';
 import { searchPatients } from '@/services/patients';
@@ -18,7 +20,7 @@ const SEARCH_LIMIT = 20;
 
 type Props = { searchParams: Promise<{ q?: string | string[] }> };
 
-/** What the search box in the header finds; without a search, the newest patients. */
+/** What the search box in the top bar finds; without a search, the newest patients. */
 export default async function PatientsPage({ searchParams }: Props) {
   const actor = await requirePermission('patient.read');
   const { q } = await searchParams;
@@ -31,24 +33,41 @@ export default async function PatientsPage({ searchParams }: Props) {
         throw new Error('The patient search failed');
       })
     : await recentPatients(db, actor);
-  // Unlike the button in the header it takes along what was searched for.
+  // Unlike the button at the top it takes along what was searched for.
   const registerHref = `/patients/new?q=${encodeURIComponent(text)}`;
   return (
-    <Page title="Patients" subtitle={text ? `Matching “${text}”` : 'Recently registered'}>
+    <Page
+      title="Patients"
+      actions={
+        <>
+          <StartButton actor={actor} href="/opd/new" />
+          <StartButton actor={actor} href="/patients/new" isMain />
+        </>
+      }
+    >
       <DataTable
+        title={
+          patients.length === 0
+            ? undefined
+            : text
+              ? `Matching “${text}”`
+              : 'Recently registered'
+        }
         caption="Patients"
         rows={patients}
         rowKey={(patient) => patient.id}
         rowHref={(patient) => `/patients/${patient.id}`}
         empty={
           text ? (
-            <EmptyState title={`No patient found for “${text}”`}>
-              <p className="mb-5">
-                Check the spelling, or search by phone number or patient ID.
-              </p>
-              <LinkButton href={registerHref} icon="register">
-                Register new patient
-              </LinkButton>
+            <EmptyState
+              title={`No patient found for “${text}”`}
+              action={
+                <LinkButton href={registerHref} variant="primary" icon="register">
+                  Register new patient
+                </LinkButton>
+              }
+            >
+              Check the spelling, or search by phone number or patient ID.
             </EmptyState>
           ) : (
             <EmptyState title="No patients registered yet">
@@ -57,36 +76,57 @@ export default async function PatientsPage({ searchParams }: Props) {
           )
         }
         columns={[
-          { header: 'Name', cell: (patient) => patient.name },
+          {
+            header: 'Name',
+            cell: (patient) => (
+              <PersonCell
+                id={patient.id}
+                name={patient.name}
+                // On a phone in place of the other columns.
+                below={
+                  <span className="wide:hidden">
+                    {[patient.uhid, ageAndSex(patient), patient.phone]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                }
+              />
+            ),
+          },
           {
             header: 'Patient ID',
+            className: 'phone:hidden',
             cell: ({ uhid }) => (
               <span className="whitespace-nowrap tabular-nums">{uhid}</span>
             ),
           },
           {
             header: 'Age and sex',
+            className: 'phone:hidden',
             cell: (patient) => (
               <span className="whitespace-nowrap">{ageAndSex(patient)}</span>
             ),
           },
           {
             header: 'Phone',
+            className: 'phone:hidden',
             cell: ({ phone }) =>
               phone && <span className="whitespace-nowrap tabular-nums">{phone}</span>,
           },
         ]}
+        more={
+          text && (
+            <p className="py-2 text-quiet">
+              {patients.length === SEARCH_LIMIT &&
+                `These are the first ${SEARCH_LIMIT} by name. Type more of the name to see fewer. `}
+              Not in this list?{' '}
+              <Link href={registerHref} className={linkClass}>
+                Register new patient
+              </Link>
+            </p>
+          )
+        }
       />
-      {text && patients.length > 0 && (
-        <p className="text-quiet">
-          {patients.length === SEARCH_LIMIT &&
-            `These are the first ${SEARCH_LIMIT} by name. Type more of the name to see fewer. `}
-          Not in this list?{' '}
-          <Link href={registerHref} className={linkClass}>
-            Register new patient
-          </Link>
-        </p>
-      )}
     </Page>
   );
 }

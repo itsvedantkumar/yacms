@@ -1,17 +1,10 @@
 'use client';
 
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { Field } from './field';
 import { Icon } from './icon';
 import { inputClass } from './input-class';
+import { useFound } from './use-found';
 
 type Props<Item> = {
   label: string;
@@ -32,10 +25,6 @@ type Props<Item> = {
   autoFocus?: boolean;
 };
 
-type Found<Item> = { text: string; items: Item[] | 'failed' };
-
-const MIN_LENGTH = 2;
-const PAUSE_MS = 200;
 const FAILED = 'Search failed. Check the internet.';
 
 /**
@@ -57,44 +46,17 @@ export function SearchBox<Item>({
 }: Props<Item>) {
   const listId = useId();
   const [typed, setTyped] = useState('');
-  const [found, setFound] = useState<Found<Item> | null>(null);
   const [marked, setMarked] = useState(-1);
   const [isOpen, setIsOpen] = useState(false);
   /** The text for which Enter came before the results. */
   const enteredText = useRef<string>(null);
 
   const text = typed.trim();
-  const pickIfEntered = useEffectEvent((items: Item[]) => {
-    if (enteredText.current === text && items.length === 1) onPick(items[0]!);
+  const current = useFound<Item>(url, text, (found) => {
+    // Enter takes a single result at once; with several, the user must choose.
+    setMarked(found.length === 1 ? 0 : -1);
+    if (enteredText.current === text && found.length === 1) onPick(found[0]!);
   });
-  useEffect(() => {
-    if (text.length < MIN_LENGTH) return;
-    const request = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ q: text }),
-          signal: request.signal,
-        });
-        const items: Item[] = await response.json();
-        setFound({ text, items: response.ok ? items : 'failed' });
-        // Enter takes a single result at once; with several, the user must choose.
-        setMarked(items.length === 1 ? 0 : -1);
-        if (response.ok) pickIfEntered(items);
-      } catch {
-        if (!request.signal.aborted) setFound({ text, items: 'failed' });
-      }
-    }, PAUSE_MS);
-    return () => {
-      clearTimeout(timer);
-      request.abort();
-    };
-  }, [text, url]);
-
-  // Results of an earlier text are never offered: Enter could pick the wrong one.
-  const current = found?.text === text ? found.items : null;
   const items = Array.isArray(current) ? current : [];
   const isListOpen = isOpen && items.length > 0;
 
@@ -208,7 +170,7 @@ export function SearchResults<Item>({
       id={id}
       role="listbox"
       aria-label={label}
-      className="max-h-80 overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-pop"
+      className="max-h-80 overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-pop"
     >
       {items.map((item, i) => (
         <li
@@ -216,7 +178,7 @@ export function SearchResults<Item>({
           id={optionId(id, i)}
           role="option"
           aria-selected={i === marked}
-          className="cursor-pointer px-3 py-2 hover:bg-tint aria-selected:bg-tint"
+          className="cursor-pointer rounded-md px-2.5 py-2 hover:bg-tint aria-selected:bg-tint"
           // Keeps the focus in the box, so that the list is still there for the click.
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}

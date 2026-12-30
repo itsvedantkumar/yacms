@@ -10,7 +10,7 @@ export function AddDoctorButton() {
   const close = () => setIsOpen(false);
   return (
     <>
-      <Button icon="add" onClick={() => setIsOpen(true)}>
+      <Button variant="primary" icon="add" onClick={() => setIsOpen(true)}>
         Add doctor
       </Button>
       {isOpen && (

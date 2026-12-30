@@ -4,33 +4,44 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type MouseEvent, useRef } from 'react';
 import type { Role } from '@/auth/permissions';
+import { Avatar } from '@/components/avatar';
 import { BrandMark } from '@/components/brand';
+import { Button } from '@/components/button';
 import { ROLE_LABELS } from '@/components/format';
 import { Icon } from '@/components/icon';
 import { useMenuPlace } from '@/components/menu-place';
 import { useIsHydrated } from '@/components/use-early-input';
 import { SignOutButton } from '../(auth)/sign-out-button';
-import type { MenuItem } from './nav';
+import type { MenuGroup } from './nav';
 
-type Props = {
+export type User = { id: number; name: string; role: Role };
+type MenuProps = {
+  groups: MenuGroup[];
+  /** Bills with money still to come, for whoever may see them. */
+  pending: number;
+};
+type Props = MenuProps & {
   clinicName: string;
-  user: { name: string; role: Role };
-  items: MenuItem[];
+  /** Below that name, in a demo. */
+  demoLine: string | null;
+  user: User;
 };
 
-/** At the left of every screen; below 1024 px behind the "Menu" button. */
-export function AppMenu(props: Props) {
+/** At the left of every screen; below 1024 px a bar at the top with a "Menu" button. */
+export function AppMenu({ clinicName, demoLine, user, ...menu }: Props) {
   const drawer = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const isHydrated = useIsHydrated();
   const pathSection = sectionOf(usePathname());
   const section = useMenuPlace() ?? pathSection;
+  const items = menu.groups.flatMap(({ items }) => items);
   const current =
-    [...props.items.map(({ href }) => href), PASSWORD].find(
+    [...items.map(({ href }) => href), PASSWORD].find(
       (href) => sectionOf(href) === section
     ) ??
     // A doctor has no IPD entry: there the summaries of a stay belong to Home.
     (section === 'ipd' ? '/' : undefined);
+  const brand = <MenuBrand clinicName={clinicName} demoLine={demoLine} />;
 
   function open() {
     drawer.current!.showModal();
@@ -43,30 +54,29 @@ export function AppMenu(props: Props) {
   }
   return (
     <>
-      <div className="row-span-full bg-menu max-lg:hidden print:hidden">
-        <div className="sticky top-0 h-dvh w-menu overflow-y-auto">
-          <MenuPanel {...props} current={current} />
+      <div className="bg-surface max-lg:hidden print:hidden">
+        <div
+          data-shell="menu"
+          className="sticky top-0 flex h-dvh flex-col overflow-y-auto border-r border-line px-3.5 pb-4"
+        >
+          <div className="flex min-h-header shrink-0 items-center px-2 py-2">{brand}</div>
+          <MenuList {...menu} current={current} />
         </div>
       </div>
       <div
         data-shell="menu-button"
-        className="shell-bar z-10 min-w-0 gap-0.5 pl-1.5 lg:hidden print:hidden"
+        className={`${BAR} sticky top-0 z-10 lg:hidden print:hidden`}
       >
-        <button
+        {brand}
+        <Button
           ref={opener}
-          type="button"
-          aria-label="Menu"
           aria-haspopup="dialog"
           disabled={!isHydrated}
           onClick={open}
-          className="grid size-control shrink-0 place-items-center rounded-md -outline-offset-2 hover:bg-page"
+          className="shrink-0"
         >
-          <Icon name="menu" size={20} />
-        </button>
-        {/* On a tablet the title of the page stands here. */}
-        <span className="line-clamp-2 min-w-0 text-small font-semibold wrap-break-word md:hidden">
-          {props.clinicName}
-        </span>
+          Menu
+        </Button>
       </div>
       <dialog
         ref={drawer}
@@ -75,24 +85,33 @@ export function AppMenu(props: Props) {
         onClick={closeOnLeaving}
         // By itself Safari gives it back to nothing: a click does not focus a button there.
         onClose={() => opener.current!.focus()}
-        className="h-dvh max-h-none w-menu overflow-visible bg-menu outline-none backdrop:bg-ink/50"
+        className="mb-auto max-h-dvh w-full max-w-none overflow-y-auto bg-surface shadow-dialog outline-none backdrop:bg-ink/45"
       >
-        <div className="h-full overflow-y-auto">
-          <MenuPanel {...props} current={current} />
+        {/* The bar again, so that "Close" stands where "Menu" was. */}
+        <div className={`${BAR} sticky top-0 z-1`}>
+          {brand}
+          <Button
+            aria-label="Close the menu"
+            onClick={() => drawer.current!.close()}
+            className="shrink-0"
+          >
+            Close
+          </Button>
         </div>
-        <button
-          type="button"
-          aria-label="Close the menu"
-          onClick={() => drawer.current!.close()}
-          className="absolute top-2 left-full ml-2 grid size-control place-items-center rounded-md bg-menu text-white -outline-offset-4 focus-visible:outline-white"
-        >
-          <Icon name="close" size={20} />
-        </button>
+        <div data-shell="menu" className="flex flex-col px-gutter pb-4">
+          <div className="flex items-center gap-3 border-b border-line px-2.5 py-3">
+            <Avatar {...user} size="lg" />
+            <UserName user={user} />
+          </div>
+          <MenuList {...menu} current={current} />
+        </div>
       </dialog>
     </>
   );
 }
 
+const BAR =
+  'flex h-header items-center justify-between gap-3 border-b border-line bg-surface px-gutter';
 const PASSWORD = '/change-password';
 
 /**
@@ -104,58 +123,92 @@ function sectionOf(path: string): string {
   return section === 'statement' ? 'patients' : section;
 }
 
+export function MenuBrand({
+  clinicName,
+  demoLine,
+}: Pick<Props, 'clinicName' | 'demoLine'>) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <BrandMark />
+      <div className="min-w-0">
+        <p className="line-clamp-2 text-title leading-5 font-semibold wrap-break-word">
+          {clinicName}
+        </p>
+        {demoLine && <p className="text-tiny text-quiet">{demoLine}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The name of whoever is signed in, and what they are here. */
+export function UserName({ user }: { user: User }) {
+  return (
+    <div className="min-w-0">
+      <p className="truncate font-medium" title={user.name}>
+        {user.name}
+      </p>
+      <p className="text-small text-quiet first-letter:uppercase">
+        {ROLE_LABELS[user.role]}
+      </p>
+    </div>
+  );
+}
+
 const ENTRY =
-  'flex h-control w-full items-center gap-3 rounded-sm px-2.5 font-medium -outline-offset-2 hover:bg-menu-active hover:text-white aria-[current]:bg-menu-active aria-[current]:text-white';
+  'group flex min-h-9.5 w-full items-center gap-3 rounded-md px-2.5 font-medium text-text -outline-offset-2 hover:bg-ground aria-[current]:bg-tint aria-[current]:text-accent-dark max-lg:min-h-control pointer-coarse:min-h-control';
+const ENTRY_ICON = 'text-quiet group-aria-[current]:text-accent';
 
 /** The menu itself, as tall as its box or its entries. `current` is the active address. */
-export function MenuPanel({
-  clinicName,
-  user,
-  items,
-  current,
-}: Props & { current?: string }) {
+export function MenuList({ groups, pending, current }: MenuProps & { current?: string }) {
   return (
-    <nav
-      aria-label="Main menu"
-      data-shell="menu"
-      className="flex min-h-full flex-col gap-0.5 bg-menu p-2.5 pt-4 text-menu-ink"
-    >
-      <div className="mb-3 flex items-center gap-3 px-1.5 text-white">
-        <BrandMark />
-        <span className="line-clamp-2 min-w-0 leading-5 font-semibold wrap-break-word">
-          {clinicName}
-        </span>
-      </div>
-      {items.map(({ href, label, icon }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={href === current ? 'page' : undefined}
-          className={ENTRY}
-        >
-          <Icon name={icon} />
-          {label}
-        </Link>
+    <nav aria-label="Main menu" className="flex flex-1 flex-col">
+      {groups.map(({ title, items }) => (
+        <div key={title}>
+          <p className="px-2.5 pt-4 pb-1.5 text-tiny font-medium text-quiet">{title}</p>
+          <ul aria-label={title} className="grid gap-0.5">
+            {items.map(({ href, label, icon }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={href === current ? 'page' : undefined}
+                  className={ENTRY}
+                >
+                  <span className={ENTRY_ICON}>
+                    <Icon name={icon} />
+                  </span>
+                  {label}
+                  {href === '/dues' && pending > 0 && (
+                    <span className="ml-auto min-w-6 rounded-full bg-warn-tint px-1.5 text-center text-tiny leading-6 font-semibold text-warn tabular-nums">
+                      <span className="sr-only"> </span>
+                      {pending}
+                      <span className="sr-only"> {pending === 1 ? 'bill' : 'bills'}</span>
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       ))}
       <div className="mt-auto pt-6">
-        <div className="border-t border-menu-line px-2.5 pt-3 pb-1.5">
-          <p className="truncate font-medium text-white" title={user.name}>
-            {user.name}
-          </p>
-          <p className="text-small first-letter:uppercase">{ROLE_LABELS[user.role]}</p>
+        <div className="grid gap-0.5 border-t border-line pt-3">
+          <Link
+            href={PASSWORD}
+            aria-current={current === PASSWORD ? 'page' : undefined}
+            className={ENTRY}
+          >
+            <span className={ENTRY_ICON}>
+              <Icon name="key" />
+            </span>
+            Change password
+          </Link>
+          <SignOutButton className={ENTRY}>
+            <span className={ENTRY_ICON}>
+              <Icon name="signOut" />
+            </span>
+            Sign out
+          </SignOutButton>
         </div>
-        <Link
-          href={PASSWORD}
-          aria-current={current === PASSWORD ? 'page' : undefined}
-          className={ENTRY}
-        >
-          <Icon name="key" />
-          Change password
-        </Link>
-        <SignOutButton className={ENTRY}>
-          <Icon name="signOut" />
-          Sign out
-        </SignOutButton>
       </div>
     </nav>
   );

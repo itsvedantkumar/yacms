@@ -36,6 +36,7 @@ export type SummaryStay = {
   ipNo: string;
   room: string | null;
   admittedAt: Date;
+  patientId: number;
   patientName: string;
   uhid: string;
 };
@@ -64,6 +65,7 @@ export async function listSummaryWork(db: Db, actor: Actor): Promise<SummaryWork
         ipNo: admissions.ipNo,
         room: admissions.room,
         admittedAt: admissions.admittedAt,
+        patientId: patients.id,
         patientName: patients.name,
         uhid: patients.uhid,
       },

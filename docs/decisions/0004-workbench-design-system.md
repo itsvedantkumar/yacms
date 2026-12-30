@@ -1,6 +1,6 @@
 # 0004. Workbench design system
 
-Date: 2026-12-24. Status: accepted. Replaces [0002](0002-layout.md).
+Date: 2026-12-24. Status: the look and the frame are replaced by [0012](0012-cards-and-collect.md); the tokens and the checks against drift stay. Replaces [0002](0002-layout.md).
 
 ## Context
 

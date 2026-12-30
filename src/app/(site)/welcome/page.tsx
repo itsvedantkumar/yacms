@@ -114,7 +114,7 @@ export default async function WelcomePage() {
   await connection();
   if (!isPublicDemo()) notFound();
   return (
-    <>
+    <div data-site="welcome">
       <a
         href="#content"
         className="absolute top-2 left-2 z-30 rounded-md bg-surface px-3 py-2 not-focus:sr-only"
@@ -128,7 +128,7 @@ export default async function WelcomePage() {
             YACMS
           </p>
           {/* On a phone the same button is just below. */}
-          <LinkButton href={`#${DEPLOY_ID}`} variant="quiet" className="max-sm:hidden">
+          <LinkButton href={`#${DEPLOY_ID}`} variant="bare" className="max-sm:hidden">
             Put it online
           </LinkButton>
           <LinkButton href="/login">Try the demo</LinkButton>
@@ -208,7 +208,7 @@ export default async function WelcomePage() {
             >
               <Image
                 src={ownerLaptop}
-                alt="The owner’s home screen: money collected today, a chart of the last seven days, pending payments and the doctors of the day"
+                alt="The owner’s home screen: money collected today, a chart of the last 14 days, pending payments and the doctors of the day"
                 sizes="(min-width: 1120px) 800px, (min-width: 768px) 75vw, 100vw"
                 className={PICTURE}
               />
@@ -310,7 +310,7 @@ export default async function WelcomePage() {
           </ul>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
 

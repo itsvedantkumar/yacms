@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { orNotFound, requirePermission, uuidParam } from '@/auth/page-access';
 import { can } from '@/auth/permissions';
 import { linkButtonClass, linkClass } from '@/components/button';
@@ -7,6 +8,7 @@ import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
 import { Page } from '@/components/page';
+import { Panel } from '@/components/panel';
 import { PhotoStrip } from '@/components/photo-strip';
 import { Split } from '@/components/split';
 import { getDb } from '@/db/client';
@@ -35,18 +37,19 @@ export default async function DeliveryPage({ params }: Props) {
       subtitle={formatDay(receivedOn)}
       back={{ href: '/pharmacy/medicines', label: 'Back to the medicines' }}
       tabs={<PharmacyLinks actor={actor} />}
-      flush
     >
       <Split
         mode="compare"
         pane={
-          <section>
-            <h2 className="mb-3">Supplier&apos;s bill</h2>
+          <Panel
+            title="Supplier's bill"
+            note={photos.length > 1 && countUnits(photos.length, 'page')}
+          >
             {photos.length > 1 && (
               // Only where the entries stand below all the photos.
               <a
                 href="#entered"
-                className={`${linkButtonClass} -mt-3 mb-1 @5xl/main:hidden print:hidden`}
+                className={`${linkButtonClass} -mt-3 mb-1 beside:hidden print:hidden`}
               >
                 What was entered ({countUnits(lines.length, 'line')})
               </a>
@@ -63,24 +66,29 @@ export default async function DeliveryPage({ params }: Props) {
                 This delivery was saved without one.
               </EmptyState>
             )}
-          </section>
+          </Panel>
         }
       >
-        <section id="entered">
-          <h2>What was entered</h2>
-          <p className="mb-3 wrap-anywhere text-quiet">
-            {supplier ? `From ${supplier}` : 'Supplier not given'}, entered by {by}
-          </p>
-          <Entries lines={lines} />
-        </section>
+        <div id="entered">
+          <Entries
+            lines={lines}
+            note={
+              <span className="wrap-anywhere">
+                {supplier ? `From ${supplier}` : 'Supplier not given'}, entered by {by}
+              </span>
+            }
+          />
+        </div>
       </Split>
     </Page>
   );
 }
 
-function Entries({ lines }: Pick<SavedDelivery, 'lines'>) {
+function Entries({ lines, note }: Pick<SavedDelivery, 'lines'> & { note: ReactNode }) {
   return (
     <DataTable
+      title="What was entered"
+      note={note}
       caption="Medicines of this delivery"
       rows={lines}
       rowKey={({ medicineId, batchNo }) => `${medicineId} ${batchNo}`}

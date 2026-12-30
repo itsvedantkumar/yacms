@@ -13,7 +13,7 @@ import {
   type MedicineStock,
 } from '@/services/stock';
 import { ExpiryCell } from './batch-cells';
-import { PharmacyLinks, saleButton, stockInButton } from './pharmacy-links';
+import { PharmacyButtons, PharmacyLinks } from './pharmacy-links';
 
 export const metadata: Metadata = { title: 'Pharmacy' };
 
@@ -28,15 +28,9 @@ export default async function PharmacyPage() {
     <Page
       title="Pharmacy"
       tabs={<PharmacyLinks actor={actor} />}
-      actions={
-        <>
-          {saleButton(actor)}
-          {stockInButton(actor)}
-        </>
-      }
-      flush
+      actions={<PharmacyButtons actor={actor} />}
     >
-      <div className="grid flex-1 content-start @5xl/main:grid-cols-2 @5xl/main:content-stretch">
+      <div className="grid gap-gap beside:grid-cols-2 beside:items-start">
         <LowStock rows={low} />
         <Expiring rows={expiring} />
       </div>
@@ -46,9 +40,10 @@ export default async function PharmacyPage() {
 
 function LowStock({ rows }: { rows: MedicineStock[] }) {
   return (
-    <section className="min-w-0 page-blocks">
-      <h2 className="mb-3">Running low</h2>
+    <div className="min-w-0">
       <DataTable
+        title="Running low"
+        note={rows.length > 0 && countUnits(rows.length, 'medicine')}
         caption="Medicines running low"
         rows={rows}
         rowKey={(row) => row.id}
@@ -78,15 +73,16 @@ function LowStock({ rows }: { rows: MedicineStock[] }) {
           },
         ]}
       />
-    </section>
+    </div>
   );
 }
 
 function Expiring({ rows }: { rows: ExpiringBatch[] }) {
   return (
-    <section className="min-w-0 page-blocks border-line @max-5xl/main:pt-0 @5xl/main:border-l">
-      <h2 className="mb-3">Expired or expiring soon</h2>
+    <div className="min-w-0">
       <DataTable
+        title="Expired or expiring soon"
+        note="Within 90 days"
         caption="Batches that expire within 90 days or have expired"
         rows={rows}
         rowKey={(row) => row.id}
@@ -119,6 +115,6 @@ function Expiring({ rows }: { rows: ExpiringBatch[] }) {
           },
         ]}
       />
-    </section>
+    </div>
   );
 }

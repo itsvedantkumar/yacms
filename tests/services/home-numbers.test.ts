@@ -10,6 +10,7 @@ import { cancelBill } from '@/services/bills';
 import type { BillType } from '@/services/bills/insert';
 import {
   admittedNow,
+  collectedByThisTimeLastWeek,
   collectedByType,
   collectedToday,
   collectionByDay,
@@ -45,7 +46,28 @@ const sumOf = (rows: { paise: number }[]) =>
 
 test('the number of admitted patients is what the list adds up to', async () => {
   const desk = await actorOf('front_desk');
-  expect(await admittedNow(db, desk)).toBe((await listAdmitted(db, desk)).length);
+  const admitted = await listAdmitted(db, desk);
+  const isToday = ({ admittedAt }: { admittedAt: Date }) =>
+    istDate(admittedAt) === istDate();
+  expect(await admittedNow(db, desk)).toEqual({
+    now: admitted.length,
+    today: admitted.filter(isToday).length,
+  });
+
+  const last = admitted.at(-1)!;
+  await db
+    .update(admissions)
+    .set({ admittedAt: new Date() })
+    .where(eq(admissions.id, last.id));
+  const { now, today } = await admittedNow(db, desk);
+  expect(now).toBe(admitted.length);
+  expect(today).toBe(admitted.filter(isToday).length + (isToday(last) ? 0 : 1));
+
+  // Someone who came and left today did come in.
+  const status = eq(admissions.id, last.id);
+  await db.update(admissions).set({ status: 'discharged' }).where(status);
+  expect(await admittedNow(db, desk)).toEqual({ now: now - 1, today });
+  await db.update(admissions).set({ status: 'admitted' }).where(status);
 });
 
 test('the owner sees what everyone collected, and a desk its own money', async () => {
@@ -154,6 +176,27 @@ test('the money of today by department: deposits are IPD, a refund can go below 
     { type: 'pharmacy', paise: 50_00 },
     { type: 'lab', paise: -60_00 },
   ]);
+});
+
+test('last week counts from the start of that day to the same time, for whoever may see it', async () => {
+  const owner = await actorOf('owner');
+  await pay('2020-06-02T23:59:59+05:30', 1_00); // the evening before
+  await pay('2020-06-03T00:00:00+05:30', 500_00);
+  await pay('2020-06-03T09:00:00+05:30', 80_00, { kind: 'refund', type: 'opd' });
+  await pay('2020-06-03T11:00:00+05:30', 900_00, { type: 'lab' });
+  await pay('2020-06-10T09:30:00+05:30', 7_00); // today
+
+  setClock('2020-06-10T10:00:00+05:30');
+  expect(await collectedByThisTimeLastWeek(db, owner)).toBe(420_00);
+  // The front desk took all of it, and the lab nothing.
+  expect(await collectedByThisTimeLastWeek(db, await actorOf('front_desk'))).toBe(420_00);
+  expect(await collectedByThisTimeLastWeek(db, await actorOf('lab'))).toBe(0);
+  await expect(collectedByThisTimeLastWeek(db, await actorOf('doctor'))).rejects.toThrow(
+    ForbiddenError
+  );
+
+  setClock('2020-06-10T11:00:00+05:30');
+  expect(await collectedByThisTimeLastWeek(db, owner)).toBe(1320_00);
 });
 
 test('only the owner sees the money of the whole clinic', async () => {

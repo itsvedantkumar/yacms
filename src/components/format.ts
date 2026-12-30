@@ -68,6 +68,11 @@ export function formatDateTime(at: Date): string {
   return `${formatDay(istDate(at))}, ${formatClock(at)}`;
 }
 
+/** The same for a narrow column, where "pm" must not stand alone in a line. */
+export function formatDateTimeNarrow(at: Date): string {
+  return `${formatDay(istDate(at))}, ${formatClock(at).replace(' ', '\u00a0')}`;
+}
+
 /** `16:05` or `16:05:00`, as the database gives it, as `4:05 pm`. */
 export function formatTime(time: string): string {
   const [hour, minute] = time.split(':');

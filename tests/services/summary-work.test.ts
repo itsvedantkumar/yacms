@@ -97,7 +97,7 @@ test('a doctor sees the own stays by what waits for the signature', async () => 
   expect(names(work.signed)).toEqual(['Firoz Signed Again', 'Dev Signed']);
   const facts = ({ patient, admission }: typeof draft) => ({
     ...{ admissionId: admission.id, ipNo: admission.ipNo, room: 'Room 2' },
-    ...{ patientName: patient.name, uhid: patient.uhid },
+    ...{ patientId: patient.id, patientName: patient.name, uhid: patient.uhid },
     admittedAt: admission.admittedAt,
   });
   expect(work.toSign[1]).toEqual(facts(draft));
@@ -122,7 +122,7 @@ test('with nothing to sign, the list of the stays is called Admitted now', async
   await stay('Ira Open', { of: id, isOpen: true });
   const html = await htmlOf(doctor(id));
   expect(html).toContain('No summary is waiting for you.');
-  expect(html).toMatch(/<caption[^>]*>Admitted now</);
+  expect(html).toMatch(/<h2[^>]*>Admitted now</);
   expect(html).not.toContain('Also admitted');
 });
 
@@ -138,10 +138,8 @@ test('whoever is linked to no doctor gets nothing, and other desks are refused',
 
 test('the home of a doctor has the three lists, which open the summaries, without money', async () => {
   const html = await htmlOf(doctor(doctorId));
-  const captions = [...html.matchAll(/<caption[^>]*>([^<]+)</g)].map(
-    ([, title]) => title
-  );
-  expect(captions).toEqual(['To sign', 'Also admitted', 'Signed']);
+  const titles = [...html.matchAll(/<h2[^>]*>([^<]+)</g)].map(([, title]) => title);
+  expect(titles).toEqual(['To sign', 'Also admitted', 'Signed']);
   expect(html).toContain('Asha Draft');
   expect(html).toContain('Room 2');
   expect(html).not.toContain('Not Mine');

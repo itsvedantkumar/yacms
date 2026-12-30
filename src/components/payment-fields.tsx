@@ -30,10 +30,22 @@ type Props = {
   errors: Record<string, string>;
   /** One payment only, without "Split the payment". */
   single?: boolean;
+  /** Where the choices stand right below the amount and need no name. */
+  isLegendHidden?: boolean;
+  /** The first box has the focus, because someone asked for these. */
+  startsAtAmount?: boolean;
 };
 
 /** Mode, amount and reference; more than one when the patient pays in several ways. */
-export function PaymentFields({ duePaise, value, onChange, errors, single }: Props) {
+export function PaymentFields({
+  duePaise,
+  value,
+  onChange,
+  errors,
+  single,
+  isLegendHidden = false,
+  startsAtAmount = false,
+}: Props) {
   const amounts = shownAmounts(value, duePaise);
   const leftPaise = duePaise - sumPaise(amounts);
   const isSplit = value.length > 1;
@@ -53,12 +65,14 @@ export function PaymentFields({ duePaise, value, onChange, errors, single }: Pro
           <ChoiceCards
             legend={isSplit ? `Payment ${i + 1} mode` : 'Payment mode'}
             choices={MODE_CHOICES}
-            columns={2}
+            look="tiles"
+            isLegendHidden={isLegendHidden && !isSplit}
             value={row.mode}
             onChange={(mode) => change(i, { mode })}
           />
           <MoneyInput
             label="Amount received"
+            autoFocus={i === 0 && startsAtAmount}
             value={amounts[i]!}
             onChange={(amount) => change(i, { amount })}
             error={

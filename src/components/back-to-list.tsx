@@ -18,7 +18,7 @@ export function BackToList({ href }: { href: string }) {
     <Link
       ref={ref}
       href={href}
-      className={`-mt-2.5 mb-2 gap-1.5 @5xl/main:hidden print:hidden ${linkButtonClass}`}
+      className={`-mt-2 mb-2 gap-1.5 beside:hidden print:hidden ${linkButtonClass}`}
     >
       <Icon name="back" />
       Back to the list

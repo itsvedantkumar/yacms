@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Page } from '@/components/page';
+import { Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { getDoctor } from '@/services/doctors';
@@ -32,7 +33,7 @@ export default async function DoctorPage({ params }: Props) {
     >
       <SittingsPanel doctorId={doctorId} sittings={sittings} />
       <DoctorForm doctor={details} />
-      <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-5">
+      <Panel className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="min-w-0 flex-1 basis-64 text-quiet">
           {doctor.isActive
             ? 'Nobody can book a removed doctor. Old bills and reports keep the name.'
@@ -62,7 +63,7 @@ export default async function DoctorPage({ params }: Props) {
             Put doctor back
           </ActionButton>
         )}
-      </section>
+      </Panel>
     </Page>
   );
 }

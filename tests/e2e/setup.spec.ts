@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, main, openMenu, test } from './fixtures';
+import { expect, homeTitle, main, openMenu, test } from './fixtures';
 import { openScreen, SETUP_SCREENS } from './screens';
 import { SETUP_CODE } from './seed-data';
 import { expectGoodScreen } from './shoot';
@@ -26,9 +26,7 @@ async function submit(page: Page) {
 
 async function expectHome(page: Page) {
   // Hashing the password takes a while on purpose.
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(homeTitle(page)).toBeVisible({ timeout: 15_000 });
 }
 
 async function signIn(page: Page) {
@@ -110,7 +108,8 @@ test('the right code makes the owner, and a page left open is then refused', asy
   await expect(
     main(page).getByRole('heading', { name: 'Getting started' })
   ).toBeVisible();
-  await expect(await openMenu(page)).toContainText(CLINIC);
+  await openMenu(page);
+  await expect(page.getByText(CLINIC).filter({ visible: true }).first()).toBeVisible();
 
   await submit(leftOpen);
   await expect(leftOpen.getByText('This clinic is already set up.')).toBeVisible();

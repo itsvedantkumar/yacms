@@ -4,10 +4,11 @@ import { type Actor, can } from '@/auth/permissions';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton, linkClass } from '@/components/button';
 import { AmountLine } from '@/components/amount-line';
-import { ageAndSex, formatDateTime, formatDay } from '@/components/format';
+import { ageAndSex, formatDateTimeNarrow, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
-import { RefundButton, TakePaymentButton } from '@/components/payments/money-dialogs';
+import { CollectButton } from '@/components/payments/collect-dialog';
+import { RefundButton, TakeDepositButton } from '@/components/payments/money-dialogs';
 import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
@@ -22,13 +23,14 @@ import { type BillView, getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
 import { listDoctors } from '@/services/doctors';
 import { getSummary, type SummaryView } from '@/services/summaries';
+import type { PatientSummary } from '@/services/bills/views';
 import { BillCard } from '../../bills/bill-pane';
 import { SummaryBadge } from '../summary-badge';
 import { ChargeForm } from './charge-form';
 import { Charges } from './charges';
 import { EditStay } from './edit-stay';
 import { AccountBills, Payments } from './lists';
-import { balanceLabel, MONEY_ID, MoneyLink } from './money-link';
+import { BalanceHead, MONEY_ID, MoneyLink } from './money-link';
 import { RepeatCharges } from './repeat-charges';
 import { StayFacts } from './stay-facts';
 
@@ -52,39 +54,48 @@ export default async function StayPage({ params }: Props) {
   return (
     <Page
       title={patient.name}
+      person={{ id: patient.id, name: patient.name }}
+      subtitle={<PatientFacts patient={patient} />}
       badge={
         <StatusBadge tone={isOpen ? 'good' : 'quiet'}>
           {isOpen ? 'Admitted now' : 'Discharged'}
         </StatusBadge>
       }
       back={{ href: '/ipd', label: 'Back to IPD' }}
-      flush
     >
       <Split
         mode="stack"
         pane={
-          bill ? <FinalBill bill={bill} /> : <RunningBill view={view} actor={actor} />
+          bill ? (
+            <FinalBill bill={bill} name={patient.name} actor={actor} />
+          ) : (
+            <RunningBill view={view} actor={actor} />
+          )
         }
       >
-        <div>
-          <About view={view} />
-          {isOpen && (
-            <EditStay
-              admissionId={admission.id}
-              initial={{
-                doctorId: String(admission.doctorId),
-                room: admission.room ?? '',
-                attendantName: admission.attendantName ?? '',
-                attendantPhone: admission.attendantPhone ?? '',
-              }}
-              // The doctor of the stay may have left the list since.
-              doctors={doctors
-                .filter(({ id, isActive }) => isActive || id === admission.doctorId)
-                .map(({ id, name, speciality }) => ({ id, name, speciality }))}
-            />
-          )}
-        </div>
         <MoneyLink balancePaise={(bill ?? view).balancePaise} isOpen={isOpen} />
+        <Panel
+          title="Stay"
+          actions={
+            isOpen && (
+              <EditStay
+                admissionId={admission.id}
+                initial={{
+                  doctorId: String(admission.doctorId),
+                  room: admission.room ?? '',
+                  attendantName: admission.attendantName ?? '',
+                  attendantPhone: admission.attendantPhone ?? '',
+                }}
+                // The doctor of the stay may have left the list since.
+                doctors={doctors
+                  .filter(({ id, isActive }) => isActive || id === admission.doctorId)
+                  .map(({ id, name, speciality }) => ({ id, name, speciality }))}
+              />
+            )
+          }
+        >
+          <About view={view} />
+        </Panel>
         <SummaryCard summary={summary} />
         {isOpen && (
           <Panel title="Add a charge">
@@ -127,21 +138,24 @@ const repeatTitle = (day: string) =>
     ? 'Add yesterday’s charges again'
     : `Add the charges of ${formatDay(day)} again`;
 
-function About({ view: { admission, patient, doctorName } }: { view: AdmissionView }) {
+/** The ID leads to the patient, with all that is known about them. */
+function PatientFacts({ patient }: { patient: PatientSummary }) {
+  return (
+    <span className="flex flex-wrap gap-x-4 tabular-nums">
+      <span>
+        <Link href={`/patients/${patient.id}`} className={linkClass}>
+          {patient.uhid}
+        </Link>
+        {`, ${ageAndSex(patient)}`}
+      </span>
+      <span>{patient.phone ?? 'No phone number'}</span>
+    </span>
+  );
+}
+
+function About({ view: { admission, doctorName } }: { view: AdmissionView }) {
   const { room, attendantName, attendantPhone, admittedAt, dischargedAt } = admission;
   const facts = [
-    {
-      // The title of the page cuts off a long name.
-      label: 'Patient',
-      value: (
-        <Link href={`/patients/${patient.id}`} className={linkClass}>
-          {patient.name}
-        </Link>
-      ),
-    },
-    { label: 'Patient ID', value: patient.uhid },
-    { label: 'Age and sex', value: ageAndSex(patient) },
-    { label: 'Phone', value: patient.phone ?? 'Not given' },
     { label: 'Doctor', value: doctorName },
     { label: 'Room or bed', value: room },
     {
@@ -149,8 +163,8 @@ function About({ view: { admission, patient, doctorName } }: { view: AdmissionVi
       value: [attendantName, attendantPhone].filter(Boolean).join(', '),
     },
     { label: 'Admission no.', value: admission.ipNo },
-    { label: 'Admitted on', value: formatDateTime(admittedAt) },
-    { label: 'Discharged on', value: dischargedAt && formatDateTime(dischargedAt) },
+    { label: 'Admitted on', value: formatDateTimeNarrow(admittedAt) },
+    { label: 'Discharged on', value: dischargedAt && formatDateTimeNarrow(dischargedAt) },
     { label: 'Days admitted', value: admission.days },
   ];
   return <StayFacts facts={facts} />;
@@ -167,7 +181,7 @@ function SummaryCard({ summary }: { summary: SummaryView }) {
           <SummaryBadge state={signature ? 'signed' : isStarted ? 'draft' : 'none'} />
           {signature && (
             <span className="min-w-0 text-quiet wrap-anywhere">
-              {signature.name}, {formatDateTime(signature.at)}
+              {signature.name}, {formatDateTimeNarrow(signature.at)}
             </span>
           )}
         </p>
@@ -186,7 +200,8 @@ function RunningBill({ view, actor }: { view: AdmissionView; actor: Actor }) {
   const chargesPaise = running.subtotalPaise - accountPaise;
   return (
     <section id={MONEY_ID} aria-label="Money" className="space-y-5">
-      <Panel className="space-y-1">
+      <BalanceHead balancePaise={balancePaise} isOpen />
+      <div className="space-y-1 border-t border-line pt-4">
         {chargesPaise !== running.totalPaise && (
           <AmountLine label="Charges" paise={chargesPaise} />
         )}
@@ -198,14 +213,9 @@ function RunningBill({ view, actor }: { view: AdmissionView; actor: Actor }) {
         )}
         <AmountLine label="Total so far" paise={running.totalPaise} isStrong />
         <AmountLine label="Deposits" paise={depositsPaise} />
-        <AmountLine
-          label={balanceLabel(balancePaise, true)}
-          paise={Math.abs(balancePaise)}
-          isResult
-        />
-      </Panel>
+      </div>
       <div className="grid grid-cols-2 gap-2">
-        <TakePaymentButton target={target} label="Take deposit" variant="secondary" />
+        <TakeDepositButton admissionId={admission.id} />
         <LinkButton href={`/ipd/${admission.id}/discharge`}>Discharge</LinkButton>
         <LinkButton
           href={`/ipd/${admission.id}/interim`}
@@ -228,14 +238,34 @@ function RunningBill({ view, actor }: { view: AdmissionView; actor: Actor }) {
   );
 }
 
-function FinalBill({ bill }: { bill: BillView['bill'] }) {
+function FinalBill({
+  bill,
+  name,
+  actor,
+}: {
+  bill: BillView['bill'];
+  name: string;
+  actor: Actor;
+}) {
+  const canCollect = bill.balancePaise > 0 && can(actor, 'payment.take.ipd');
   return (
     <section id={MONEY_ID} aria-label="Money" className="space-y-5">
       <h2 className="mb-3">Final bill</h2>
       <BillCard bill={bill} />
-      <LinkButton href={`/bills/${bill.id}`} variant="primary" className="w-full">
-        Open final bill
-      </LinkButton>
+      <div className="grid gap-2">
+        {canCollect && (
+          <CollectButton
+            name={name}
+            what={{ billId: bill.id, duePaise: bill.balancePaise }}
+          />
+        )}
+        <LinkButton
+          href={`/bills/${bill.id}`}
+          variant={canCollect ? 'secondary' : 'primary'}
+        >
+          Open final bill
+        </LinkButton>
+      </div>
     </section>
   );
 }

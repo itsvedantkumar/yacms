@@ -24,6 +24,7 @@ export function MfgDateButton({ batch }: Props) {
     <>
       <Button
         variant="quiet"
+        size="little"
         className={`${inRowClass} tabular-nums`}
         aria-label={`${words}, manufacturing date of batch ${batchNo}`}
         onClick={() => setIsOpen(true)}

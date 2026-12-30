@@ -4,6 +4,7 @@ import type { Role } from '../../src/auth/permissions';
 import { expect } from './fixtures';
 import { type Clinic, type Desk, PATIENCE, test as base } from './live-product-kit';
 import {
+  collectButton,
   expectInAudit,
   factOf,
   isPublicDemo,
@@ -237,7 +238,7 @@ test('only the owner makes bills', async ({ clinic, billing }) => {
         const bill = unpaid.get(path);
         if (!bill) continue;
         await boss.open(`/bills/${bill}`, /^Bill /);
-        await expect(boss.button('Take payment')).toBeVisible();
+        await expect(collectButton(boss)).toBeVisible();
         await expect(boss.main.getByText(REFUSED)).toHaveCount(0);
       }
     });
@@ -293,8 +294,7 @@ async function expectNoNewBill(desk: Desk): Promise<void> {
     await expect(desk.page.getByRole('link', { name: link })).toHaveCount(0);
   }
   if (desk.name === 'pharmacy') {
-    const header = desk.page.getByRole('banner');
-    await expect(header.getByRole('link', { name: 'Add stock' })).toBeVisible();
+    await expect(desk.main.getByRole('link', { name: 'Add stock' })).toBeVisible();
   }
 }
 
@@ -321,7 +321,7 @@ async function expectReadOnly(desk: Desk, bill: string): Promise<void> {
   await desk.open(`/bills/${bill}?pay=1`, /^Bill /);
   await expect(desk.main.getByText(REFUSED)).toBeVisible();
   await expect(desk.page.getByRole('dialog')).toHaveCount(0);
-  await expect(desk.button('Take payment')).toHaveCount(0);
+  await expect(collectButton(desk)).toHaveCount(0);
   await expect(desk.button('Copy link')).toBeVisible();
   await openPaper(desk);
 }

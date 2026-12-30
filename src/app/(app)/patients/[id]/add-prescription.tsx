@@ -18,6 +18,7 @@ import { FormError } from '@/components/form-error';
 import { formatDay } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { SubmitButton } from '@/components/submit-button';
+import { useToast } from '@/components/toast';
 import { useIsHydrated } from '@/components/use-early-input';
 import { sendAction, useForm } from '@/components/use-form';
 import { ValidationError } from '@/domain/errors';
@@ -36,13 +37,13 @@ type Props = {
   opensAtOnce: boolean;
 };
 
-/** The button, the window it opens, and a line that says what was saved. */
+/** The button and the window it opens. */
 export function AddPrescription({ opensAtOnce, ...props }: Props) {
   const isHydrated = useIsHydrated();
   const [startsOpen] = useState(opensAtOnce);
   const [wasOpened, setWasOpened] = useState<boolean>();
   // An older one can stand behind "Show all", where nobody would see that it came.
-  const [saved, setSaved] = useState('');
+  const say = useToast();
   // Not in the HTML of the server, which has no place for a dialog.
   const isOpen = wasOpened ?? (startsOpen && isHydrated);
 
@@ -55,23 +56,13 @@ export function AddPrescription({ opensAtOnce, ...props }: Props) {
   const close = () => setWasOpened(false);
   return (
     <>
-      <Button
-        onClick={() => {
-          setSaved('');
-          setWasOpened(true);
-        }}
-      >
-        Add prescription
-      </Button>
-      <p role="status" className="w-full text-small text-good empty:hidden">
-        {saved}
-      </p>
+      <Button onClick={() => setWasOpened(true)}>Add prescription</Button>
       {isOpen && code && (
         <PrescriptionForm
           {...{ ...props, code }}
           onClose={close}
           onSaved={(words) => {
-            setSaved(words);
+            say(words);
             close();
           }}
         />

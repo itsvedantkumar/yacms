@@ -52,11 +52,12 @@ export async function readDetails(boss: Desk): Promise<ClinicDetails> {
   };
 }
 
-/** The name of whoever is signed in, as the menu shows it. */
+/** The name of whoever is signed in: at the top on a laptop, in the menu on a phone. */
 export async function nameOf(desk: Desk): Promise<string> {
   await desk.page.goto('/');
-  const menu = await openMenu(desk.page);
-  const name = await menu.locator('p[title]').innerText();
+  await openMenu(desk.page);
+  const shown = desk.page.locator('p[title]').filter({ visible: true });
+  const name = await shown.innerText();
   await desk.page.goto('/');
   return name;
 }
@@ -64,9 +65,13 @@ export async function nameOf(desk: Desk): Promise<string> {
 /** Names of the records that these tests make start with this. */
 export const SMOKE = /\bSmoke\b/;
 
-/** Read from the banner. There nobody may change what others need to sign in. */
+/** Read below the clinic's name. There nobody may change what others need to sign in. */
 export const isPublicDemo = (desk: Desk) =>
-  desk.page.getByText(/^Public demo\./).isVisible();
+  desk.page
+    .getByText(/^Public demo[,.]/)
+    .filter({ visible: true })
+    .first()
+    .isVisible();
 
 const DAY_MS = 86_400_000;
 export const inDays = (days: number) => istDate(new Date(Date.now() + days * DAY_MS));
@@ -139,8 +144,16 @@ export function idIn(address: string): string {
   return id;
 }
 
+export async function openRegister(desk: Desk): Promise<void> {
+  await desk.menu('Patients');
+  await desk.follow(
+    desk.main.getByRole('link', { name: 'Register', exact: true }),
+    'Register patient'
+  );
+}
+
 export async function register(desk: Desk, person: Person): Promise<Patient> {
-  await desk.header('Register', 'Register patient');
+  await openRegister(desk);
   await fillPerson(desk.page, person);
   await pressRegister(desk.page, desk.page.getByRole('heading', { name: person.name }));
   await desk.arrive(person.name);
@@ -158,20 +171,14 @@ export async function registerInForm(desk: Desk, person: Person): Promise<void> 
 }
 
 export async function pickPatient(desk: Desk, { name }: Person): Promise<void> {
-  await desk.page.getByRole('combobox', { name: 'Patient' }).fill(name);
+  await desk.page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
   await desk.page.getByRole('option', { name }).click();
   await expect(desk.page.getByRole('group', { name: 'Patient' })).toContainText(name);
 }
 
-/** With the search at the top of every screen. */
+/** All that match, also when there is only one, which Enter would open. */
 export async function search(desk: Desk, text: string): Promise<void> {
-  const opener = desk.button('Open the search');
-  if (await opener.isVisible()) await opener.click();
-  const box = desk.page.getByRole('searchbox', { name: 'Find a patient' });
-  await box.fill(text);
-  await box.press('Enter');
-  await expect(desk.page).toHaveURL(/\/patients\?q=/);
-  await desk.arrive('Patients');
+  await desk.open(`/patients?q=${encodeURIComponent(text)}`, 'Patients');
 }
 
 // ---------------------------------------------------------------- visits
@@ -227,8 +234,15 @@ export async function openBill(desk: Desk, bill: Bill): Promise<void> {
 export async function openDoctorDay(desk: Desk, doctor: string, days = 0) {
   if (days === 0) await desk.menu('OPD');
   else await desk.open(`/opd?date=${inDays(days)}`, 'OPD');
-  const doctors = desk.page.getByRole('navigation', { name: 'Doctors' });
-  await doctors.getByRole('link', { name: doctor }).click();
+  // On a phone the doctors are a list to choose from.
+  const list = desk.page.getByRole('combobox', { name: 'Doctors' });
+  if (await list.isVisible()) {
+    const option = list.locator('option').filter({ hasText: doctor });
+    await list.selectOption(await option.getAttribute('value'));
+  } else {
+    const doctors = desk.page.getByRole('navigation', { name: 'Doctors' });
+    await doctors.getByRole('link', { name: doctor }).click();
+  }
   await expect(listOf(desk, doctor)).toBeVisible();
   await desk.inspect();
 }
@@ -300,18 +314,12 @@ export async function readDayEnd(desk: Desk): Promise<DayEnd> {
   if (await nothing.isVisible()) return { totals, payments: [] };
 
   const numbers = await desk.main
-    .locator('dl')
-    .first()
-    .locator('> div')
-    .evaluateAll((all) =>
-      all.map((box) => [
-        box.querySelector('dt')!.textContent!,
-        box.querySelector('dd')!.textContent!,
-      ])
-    );
-  for (const [label, amount] of numbers) {
-    const mode = label === 'Total collected' ? 'Total' : (label as Mode);
-    totals[mode] = rupeesIn(amount!);
+    .getByRole('list', { name: 'Money collected' })
+    .getByRole('listitem')
+    .allTextContents();
+  for (const text of numbers) {
+    const label = /^(Total collected|Cash|UPI|Card|Bank)/.exec(text)![0];
+    totals[label === 'Total collected' ? 'Total' : (label as Mode)] = rupeesIn(text);
   }
   // The list is closed at first, so it is read and not looked at.
   const rows = await desk.main.locator('#payments tbody tr').evaluateAll((all) =>
@@ -401,18 +409,27 @@ export async function receiptNo(payment: Locator): Promise<string> {
   return /RCP\/\S+/.exec(link)![0];
 }
 
-/** On a bill, in a pane or on a stay: "Take payment" or "Take deposit". */
+/** The button that takes a fee or a balance, on a bill or in a pane, not in a row. */
+export const collectButton = (desk: Desk) =>
+  desk.main.locator('[data-size=normal]').filter({ hasText: /^Collect ₹/ });
+export const collectWindow = (desk: Desk) => desk.dialog(/^Collect from /);
+
+/** On a bill or in a pane "Collect", on a stay "Take deposit". */
 export async function takeMoney(
   desk: Desk,
-  button: 'Take payment' | 'Take deposit',
+  button: 'Collect' | 'Take deposit',
   { mode, amount }: { mode: Mode; amount: number },
   { isDouble = false } = {}
 ): Promise<void> {
-  await desk.button(button).click();
-  const dialog = desk.dialog(button);
+  const isBill = button === 'Collect';
+  await (isBill ? collectButton(desk) : desk.button(button)).click();
+  const dialog = isBill ? collectWindow(desk) : desk.dialog(button);
   await dialog.getByRole('radio', { name: mode }).check();
+  if (isBill) await dialog.getByRole('button', { name: /art payment or / }).click();
   await dialog.getByLabel('Amount received').fill(String(amount));
-  const save = dialog.getByRole('button', { name: 'Save payment' });
+  const save = dialog.getByRole('button', {
+    name: isBill ? /^Collect ₹/ : 'Take deposit',
+  });
   await (isDouble ? save.dblclick() : save.click());
   await expect(dialog).toBeHidden();
   await desk.isQuiet();
@@ -775,7 +792,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
         await expect(next).toHaveText('Mark report ready');
       }
       await next.click();
-      await expect(lab.main.getByText(/^Report ready for/)).toBeVisible();
+      await expect(lab.page.getByText(/^Report ready for/)).toBeVisible();
     }
   );
 

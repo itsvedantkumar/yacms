@@ -6,3 +6,6 @@ const BOX =
 export const inputClass = `${BOX} grid h-control items-center`; // Safari needs a grid to centre a date
 /** The same for a box of several lines. */
 export const textAreaClass = `${BOX} block py-2`;
+/** The patient search in the header, which stands on the ground and not in a form. */
+export const searchInputClass =
+  'h-control w-full min-w-0 rounded-md border border-line-strong bg-surface pr-3.5 pl-10.5 text-control -outline-offset-1 hover:border-line-hover';

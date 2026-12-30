@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
-import { LinkButton } from '@/components/button';
 import { Page } from '@/components/page';
+import { Segments } from '@/components/segments';
 import { getDb } from '@/db/client';
 import { listServices } from '@/services/catalog';
 import { getSettings } from '@/services/settings';
@@ -26,31 +26,22 @@ export default async function PriceListsPage({ searchParams }: Props) {
   const services = await listServices(db, actor, dept);
   const { clinicGstin } = await getSettings(db, actor);
   return (
-    <Page
-      title="Price lists"
-      tabs={<SettingsTabs />}
-      filters={
-        <nav aria-label="Price list" className="flex gap-1">
-          {LISTS.map((list) => (
-            <LinkButton
-              key={list.dept}
-              href={`/settings/services?dept=${list.dept}`}
-              variant="quiet"
-              aria-current={list.dept === dept ? 'page' : undefined}
-              className="aria-[current]:bg-tint"
-            >
-              {list.label}
-            </LinkButton>
-          ))}
-        </nav>
-      }
-      width="form"
-    >
+    <Page title="Price lists" tabs={<SettingsTabs />}>
       <PriceList
         key={dept}
         dept={dept}
         services={services}
         hasGst={Boolean(clinicGstin)}
+        choice={
+          <Segments
+            label="Price list"
+            links={LISTS.map((list) => ({
+              href: `/settings/services?dept=${list.dept}`,
+              label: list.label,
+              isCurrent: list.dept === dept,
+            }))}
+          />
+        }
       />
     </Page>
   );

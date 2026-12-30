@@ -6,6 +6,7 @@ export {
   getPayment,
   type MoneyTarget,
   type PaymentResult,
+  paymentsTaken,
   type PaymentView,
   recordPayment,
   refundPayment,

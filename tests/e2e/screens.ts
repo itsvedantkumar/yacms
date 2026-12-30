@@ -81,6 +81,7 @@ export const SCREENS: Screen[] = [
   { name: 'style-guide', route: '/style-guide', role: null, path: '/style-guide' },
 
   { name: 'home-desk', route: '/', role: 'front_desk', path: '/' },
+  { name: 'home-desk-unpaid', route: '/', role: 'front_desk', path: '/?unpaid=1' },
   { name: 'home-pharmacy', route: '/', role: 'pharmacy', path: '/' },
   { name: 'home-lab', route: '/', role: 'lab', path: '/' },
   { name: 'home-owner', route: '/', role: 'owner', path: '/' },

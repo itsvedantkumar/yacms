@@ -16,9 +16,7 @@ export function EditStay(props: Props) {
   const close = () => setIsOpen(false);
   return (
     <>
-      <TextButton className="mt-1 -mb-3" onClick={() => setIsOpen(true)}>
-        Edit stay
-      </TextButton>
+      <TextButton onClick={() => setIsOpen(true)}>Edit stay</TextButton>
       {isOpen && (
         <Dialog title="Edit stay" onClose={close}>
           <EditForm {...props} onClose={close} />

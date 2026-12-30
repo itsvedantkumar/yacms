@@ -12,7 +12,7 @@ export function SavedNote({ isShown, sticky = false }: Props) {
   return (
     <p
       role="status"
-      className={`text-center font-semibold text-good empty:hidden ${place}`}
+      className={`text-center font-medium text-good empty:hidden ${place}`}
     >
       {isShown && 'Saved.'}
     </p>

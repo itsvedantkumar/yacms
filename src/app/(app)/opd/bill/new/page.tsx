@@ -21,8 +21,8 @@ export default async function NewServicesBillPage({ searchParams }: Props) {
   return (
     <Page
       title="OPD bill without a visit"
+      subtitle="For services only, such as a dressing or an injection. To see a doctor, make a new visit."
       back={{ href: '/opd', label: 'Back to OPD' }}
-      flush
     >
       <ServicesBillForm
         key={formKey(params)}

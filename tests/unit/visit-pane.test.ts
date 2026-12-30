@@ -59,7 +59,7 @@ test('who may not bill sees that the fee is still to come, and no form for it', 
   expect(free).not.toContain('<form');
 
   for (const actor of [front, { ...locked, role: 'owner' as const }]) {
-    expect(paneOf(visit, { actor })).toContain('Collect fee');
+    expect(paneOf(visit, { actor })).toContain('Collect ₹500');
     expect(paneOf(visit, { actor })).not.toContain(TAKES_FEE);
   }
 });

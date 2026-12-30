@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton, linkClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
-import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { StatusBadge } from '@/components/status-badge';
@@ -44,6 +43,7 @@ export default async function MedicinePage({ params }: Props) {
     { header: 'MRP', isNumber: true, cell: (batch) => <MrpCell batch={batch} /> },
     {
       header: 'Received',
+      className: 'wide:pl-8',
       cell: (batch) => (
         <>
           {formatDay(batch.receivedOn)}
@@ -66,6 +66,8 @@ export default async function MedicinePage({ params }: Props) {
     },
     {
       header: 'Correction',
+      // At the right edge, as in the other lists.
+      isNumber: true,
       className: 'print:hidden',
       cell: (batch) => (
         <CorrectStockButton batch={batch} unit={unit} isExpired={isExpired(batch)} />
@@ -75,6 +77,7 @@ export default async function MedicinePage({ params }: Props) {
   return (
     <Page
       title={medicine.name}
+      subtitle={medicine.manufacturer}
       badge={
         (medicine.scheduleH1 || !medicine.isActive) && (
           <>
@@ -94,38 +97,33 @@ export default async function MedicinePage({ params }: Props) {
         </>
       }
     >
-      <div>
-        <p className="text-title font-semibold tabular-nums">
-          {sellable > 0 ? `${countUnits(sellable, unit)} in stock` : 'Out of stock'}
-        </p>
-        {/* The title of the page cuts off a long name. */}
-        <p className="wrap-break-word text-quiet">
-          {[medicine.name, medicine.manufacturer].filter(Boolean).join(', ')}
-        </p>
-      </div>
       <DataTable
+        title={sellable > 0 ? `${countUnits(sellable, unit)} in stock` : 'Out of stock'}
+        note={present.length > 1 && 'The next to sell is first'}
         caption="Batches in stock, the next to sell first"
         rows={present}
         rowKey={(batch) => batch.id}
         columns={columns}
         empty={
-          <EmptyState title="No stock">
+          <p className="text-quiet">
             Enter the packs you received with &ldquo;Add stock&rdquo;.
-          </EmptyState>
+          </p>
         }
       />
       {usedUp.length > 0 && (
-        <details>
-          <summary className="min-h-control cursor-pointer py-2.5 font-semibold">
+        <details data-card data-flush className="card">
+          <summary className="cursor-pointer rounded-card px-gutter py-3.5 font-semibold">
             Used up batches ({usedUp.length})
           </summary>
-          <DataTable
-            caption="Batches with nothing left"
-            rows={usedUp}
-            rowKey={(batch) => batch.id}
-            columns={columns}
-            empty={null}
-          />
+          <div className="border-t border-line">
+            <DataTable
+              caption="Batches with nothing left"
+              rows={usedUp}
+              rowKey={(batch) => batch.id}
+              columns={columns}
+              empty={null}
+            />
+          </div>
         </details>
       )}
     </Page>

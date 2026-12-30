@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { formatINR } from '@/domain/money';
 import type { MoneyTarget } from '@/services/bills';
 import type { PaymentMode } from '@/services/bills/money';
@@ -12,10 +12,77 @@ import { FormError } from '../form-error';
 import { MODE_CHOICES } from '../format';
 import { MoneyInput } from '../money-input';
 import { moneyText } from '../money-text';
-import { ONE_PAYMENT, PaymentFields, paymentsInput } from '../payment-fields';
+import {
+  ONE_PAYMENT,
+  type PaymentDraft,
+  PaymentFields,
+  paymentsInput,
+} from '../payment-fields';
 import { SubmitButton } from '../submit-button';
 import { useForm, useRequestId } from '../use-form';
 import { refundMoney, takePayment } from './actions';
+
+/** For a patient in a bed: money before there is a bill. */
+export function TakeDepositButton({
+  admissionId,
+  className,
+}: {
+  admissionId: number;
+  className?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = () => setIsOpen(false);
+  return (
+    <>
+      <Button className={className} onClick={() => setIsOpen(true)}>
+        Take deposit
+      </Button>
+      {isOpen && (
+        <Dialog title="Take deposit" onClose={close}>
+          <DepositForm admissionId={admissionId} onClose={close} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function DepositForm({
+  admissionId,
+  onClose,
+}: {
+  admissionId: number;
+  onClose: () => void;
+}) {
+  const requestId = useRequestId();
+  // Nothing is due yet, so nothing is suggested.
+  const [payments, setPayments] = useState<PaymentDraft[]>(
+    ONE_PAYMENT.map((row) => ({ ...row, amount: '' }))
+  );
+  const form = useForm(takePayment, {
+    getInput: () => ({
+      requestId,
+      target: { admissionId },
+      payments: paymentsInput(payments, 0),
+    }),
+    onDone: onClose,
+  });
+  return (
+    <form onSubmit={form.onSubmit} className="space-y-5">
+      <PaymentFields
+        single
+        duePaise={0}
+        value={payments}
+        onChange={setPayments}
+        errors={form.errors}
+      />
+      <FormError state={form.state} />
+      <DialogButtons>
+        <SubmitButton isPending={form.isPending}>Take deposit</SubmitButton>
+        <Button onClick={onClose}>Go back</Button>
+      </DialogButtons>
+    </form>
+  );
+}
 
 type Props = {
   /** `{ billId }`, or `{ admissionId }` for a deposit. */
@@ -24,79 +91,6 @@ type Props = {
   label?: string;
   className?: string;
 };
-
-/** A button that opens "Take payment". Reloads the page's data when it is saved. */
-export function TakePaymentButton({
-  label = 'Take payment',
-  duePaise,
-  variant = 'primary',
-  startsOpen = false,
-  className,
-  target,
-}: Props & {
-  /** The balance to suggest. Leave out for a deposit: the box then starts empty. */
-  duePaise?: number;
-  variant?: 'primary' | 'secondary';
-  /** For a link that means "pay this". */
-  startsOpen?: boolean;
-}) {
-  const [isOpen, setIsOpen] = useState(startsOpen);
-  // A dialog cannot be part of the HTML from the server.
-  const isInBrowser = useSyncExternalStore(
-    noChanges,
-    () => true,
-    () => false
-  );
-  const close = () => setIsOpen(false);
-  return (
-    <>
-      <Button variant={variant} className={className} onClick={() => setIsOpen(true)}>
-        {label}
-      </Button>
-      {isOpen && isInBrowser && (
-        <Dialog title={label} onClose={close}>
-          <PaymentForm target={target} duePaise={duePaise} onClose={close} />
-        </Dialog>
-      )}
-    </>
-  );
-}
-
-const noChanges = () => () => {};
-
-type FormProps = Pick<Props, 'target'> & { duePaise?: number; onClose: () => void };
-
-function PaymentForm({ target, duePaise = 0, onClose }: FormProps) {
-  const requestId = useRequestId();
-  const [payments, setPayments] = useState(
-    duePaise > 0 ? ONE_PAYMENT : ONE_PAYMENT.map((row) => ({ ...row, amount: '' }))
-  );
-  const form = useForm(takePayment, {
-    getInput: () => ({ requestId, target, payments: paymentsInput(payments, duePaise) }),
-    onDone: onClose,
-  });
-  return (
-    <form onSubmit={form.onSubmit} className="space-y-5">
-      {duePaise > 0 && (
-        <p className="flex justify-between gap-4 text-title font-semibold tabular-nums">
-          <span>Balance due</span> <span>{formatINR(duePaise)}</span>
-        </p>
-      )}
-      <PaymentFields
-        single
-        duePaise={duePaise}
-        value={payments}
-        onChange={setPayments}
-        errors={form.errors}
-      />
-      <FormError state={form.state} />
-      <DialogButtons>
-        <SubmitButton isPending={form.isPending}>Save payment</SubmitButton>
-        <Button onClick={onClose}>Go back</Button>
-      </DialogButtons>
-    </form>
-  );
-}
 
 /** For the owner: a button that opens "Refund money". */
 export function RefundButton({
@@ -154,7 +148,7 @@ function RefundForm({
       <ChoiceCards
         legend="Money is given back by"
         choices={MODE_CHOICES}
-        columns={2}
+        look="tiles"
         value={mode}
         onChange={setMode}
       />

@@ -2,7 +2,7 @@ import { Icon } from './icon';
 
 export function BrandMark() {
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-white">
+    <span className="grid size-mark shrink-0 place-items-center rounded-md bg-accent text-white">
       <Icon name="brand" size={20} />
     </span>
   );

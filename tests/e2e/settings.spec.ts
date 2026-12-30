@@ -3,6 +3,7 @@ import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
   expectNoSidewaysScroll,
+  homeTitle,
   temporaryPassword,
   test,
   updateApp,
@@ -70,7 +71,7 @@ async function followSteps(page: Page, steps: string, ownPassword: string) {
   await page.getByLabel('New password', { exact: true }).fill(ownPassword);
   await page.getByLabel('New password again', { exact: true }).fill(ownPassword);
   await page.getByRole('button', { name: 'Save new password' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 }
 
 test('the owner adds a doctor with sittings, and the desk can choose them', async ({

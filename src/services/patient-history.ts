@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -6,10 +6,12 @@ import {
   appointments,
   bills,
   billType,
+  doctorLeaves,
   doctors,
   doctorSittings,
   patients,
 } from '@/db/schema';
+import { istDate, istDayRange } from '@/domain/dates';
 import type { Patient } from './patients';
 
 /*
@@ -48,8 +50,15 @@ export async function duesTotal(
   return row!;
 }
 
-/** The bills with money still to come, oldest first: all, or the first `limit`. */
-export async function dues(db: Db, actor: Actor, { limit }: { limit?: number } = {}) {
+/**
+ * The bills with money still to come, oldest first: all, or the first `limit`, and only
+ * those made on an earlier day than `before`.
+ */
+export async function dues(
+  db: Db,
+  actor: Actor,
+  { limit, before }: { limit?: number; before?: string } = {}
+) {
   assertCan(actor, 'dues.read');
   const rows = db
     .select({
@@ -67,7 +76,9 @@ export async function dues(db: Db, actor: Actor, { limit }: { limit?: number } =
     })
     .from(bills)
     .innerJoin(patients, eq(patients.id, bills.patientId))
-    .where(isDue)
+    .where(
+      and(isDue, before ? lt(bills.createdAt, istDayRange(before).start) : undefined)
+    )
     .orderBy(asc(bills.createdAt), asc(bills.id));
   return limit === undefined ? rows : rows.limit(limit);
 }
@@ -91,6 +102,54 @@ export async function patientBalance(
   return row!.total;
 }
 
+const feePaise = sql<number>`case when ${appointments.visitType} = 'new'
+  then ${doctors.newFeePaise} else ${doctors.followUpFeePaise} end`.mapWith(Number);
+
+/**
+ * What these patients can be asked for now: the bills with money still to come that this
+ * person may read, and the fees of today's visits, unless the doctor is away. Nobody else
+ * is in the map, and nobody at all for someone who may not see what is pending.
+ */
+export async function owedByPatient(
+  db: Db,
+  actor: Actor,
+  patientIds: number[]
+): Promise<Map<number, number>> {
+  if (patientIds.length === 0 || !can(actor, 'dues.read')) return new Map();
+  const types = billType.enumValues.filter((type) => can(actor, `bill.read.${type}`));
+  const onBills = await db
+    .select({ patientId: bills.patientId, paise: balancePaise })
+    .from(bills)
+    .where(and(isDue, inArray(bills.patientId, patientIds), inArray(bills.type, types)));
+  const forVisits = can(actor, 'appointment.manage')
+    ? await db
+        .select({ patientId: appointments.patientId, paise: feePaise })
+        .from(appointments)
+        .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
+        .leftJoin(
+          doctorLeaves,
+          and(
+            eq(doctorLeaves.doctorId, appointments.doctorId),
+            eq(doctorLeaves.date, appointments.date)
+          )
+        )
+        .where(
+          and(
+            isNull(doctorLeaves.id),
+            inArray(appointments.patientId, patientIds),
+            eq(appointments.date, istDate()),
+            eq(appointments.status, 'booked'),
+            isNull(appointments.billId)
+          )
+        )
+    : [];
+  const owed = new Map<number, number>();
+  for (const { patientId, paise } of [...onBills, ...forVisits]) {
+    if (paise > 0) owed.set(patientId, (owed.get(patientId) ?? 0) + paise);
+  }
+  return owed;
+}
+
 /** OPD visits, booked and cancelled, latest day first. */
 export async function patientVisits(
   db: Db,
@@ -106,7 +165,10 @@ export async function patientVisits(
       tokenNo: appointments.tokenNo,
       visitType: appointments.visitType,
       status: appointments.status,
+      doctorId: doctors.id,
       doctorName: doctors.name,
+      /** The doctor is away on that day. */
+      isAway: sql<boolean>`${doctorLeaves.id} is not null`,
       newFeePaise: doctors.newFeePaise,
       followUpFeePaise: doctors.followUpFeePaise,
       billId: appointments.billId,
@@ -115,6 +177,13 @@ export async function patientVisits(
     .from(appointments)
     .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
     .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .leftJoin(
+      doctorLeaves,
+      and(
+        eq(doctorLeaves.doctorId, appointments.doctorId),
+        eq(doctorLeaves.date, appointments.date)
+      )
+    )
     .leftJoin(bills, eq(bills.id, appointments.billId))
     .where(eq(appointments.patientId, patientId))
     .orderBy(desc(appointments.date), desc(appointments.id))
