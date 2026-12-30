@@ -470,13 +470,16 @@
   max-height: calc(100dvh - 1.5rem);
 }
 
-/* The buttons of a long dialog, with what went wrong: they stay in view while it scrolls. */
+/* The end of a long dialog, from its last field on: it stays in view while the rest scrolls.
+   The shadows cover what passes above it and in the padding below. */
 @utility dialog-foot {
   position: sticky;
-  bottom: 16px;
+  bottom: 0;
   z-index: 1;
   background-color: var(--color-surface);
-  box-shadow: 0 0 0 16px var(--color-surface);
+  box-shadow:
+    0 -8px 0 4px var(--color-surface),
+    0 20px 0 4px var(--color-surface);
 }
 
 /* A background that is printed also when the browser leaves out backgrounds. */
@@ -570,9 +573,9 @@
   }
 }
 
-/* The same in a dialog whose buttons stay in view. */
+/* The same in a dialog whose end stays in view. */
 dialog:has([data-dialog-foot]) {
-  scroll-padding-bottom: 180px;
+  scroll-padding-bottom: 240px;
 }
 
 /* The same for a line that stays at the top (the lab worklist). */

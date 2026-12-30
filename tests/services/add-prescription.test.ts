@@ -148,7 +148,9 @@ test('of two prescriptions of one day the last one added comes first, its pages 
 });
 
 testOnServer('sent twice at the same moment it is kept once', async () => {
-  const input = draft([jpeg, jpeg]);
+  // Slow to open, so that all of them have looked before the first is kept.
+  const large = await blank(6000, 6000).jpeg().toBuffer();
+  const input = draft([large, large]);
   await Promise.all(Array.from({ length: 5 }, () => addPrescription(db, front, input)));
   expect(await stored()).toBe(2);
   expect(await db.$count(auditLog)).toBe(1);

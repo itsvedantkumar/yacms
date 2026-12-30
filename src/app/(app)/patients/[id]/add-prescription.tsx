@@ -285,15 +285,15 @@ function PrescriptionForm({ patient, today, photos, code, onClose, onSaved }: Fo
               {!isSingle && addPage}
               <FieldError>{fileError}</FieldError>
             </div>
-            <TextField
-              label="Date on the prescription"
-              type="date"
-              max={today}
-              value={writtenOn}
-              onChange={(event) => change(() => setWrittenOn(event.target.value))}
-              error={form.errors.writtenOn}
-            />
-            <div data-dialog-foot className="dialog-foot space-y-3">
+            <div data-dialog-foot className="dialog-foot space-y-4">
+              <TextField
+                label="Date on the prescription"
+                type="date"
+                max={today}
+                value={writtenOn}
+                onChange={(event) => change(() => setWrittenOn(event.target.value))}
+                error={form.errors.writtenOn}
+              />
               {sentId === requestId && !form.isPending && (
                 <FormError state={form.state} />
               )}
