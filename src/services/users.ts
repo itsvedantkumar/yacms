@@ -279,7 +279,8 @@ export async function renameUser(
 /**
  * For any signed-in user, so there is no permission to check. Ends all of the user's
  * sessions and returns the token of a new one. Wrong tries are limited as at sign-in:
- * whoever finds a computer signed in must not be able to guess the password there.
+ * whoever finds a computer signed in must not be able to guess the password there. They are
+ * counted apart from it, also by address, which a clinic shares with everyone on its Wi-Fi.
  */
 export async function changeOwnPassword(
   db: Db,
@@ -289,7 +290,11 @@ export async function changeOwnPassword(
 ): Promise<string> {
   assertNotPublicDemo();
   const { username, passwordHash: oldHash } = await findUser(db, actor.id);
-  const attemptId = await startAttempt(db, changeFormKey(username), client.ip);
+  const attemptId = await startAttempt(
+    db,
+    changeFormKey(username),
+    `change:${client.ip}`
+  );
   const wrongPassword = () =>
     new ValidationError('The current password is wrong.', 'currentPassword');
   if (!(await verifyPassword(currentPassword, oldHash))) throw wrongPassword();
