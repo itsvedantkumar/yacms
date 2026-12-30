@@ -11,7 +11,7 @@ import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { countUnits } from '@/domain/stock';
 import { loadSeller } from '@/services/bills';
-import { getPublicClinicName } from '@/services/clinic-name';
+import { getClinicName } from '@/services/clinic-name';
 import { h1Register } from '@/services/stock';
 import { PharmacyLinks } from '../pharmacy-links';
 
@@ -27,7 +27,7 @@ export default async function H1RegisterPage({ searchParams }: Props) {
   const db = await getDb();
   const sales = await h1Register(db, actor, { fromDate: from, toDate: to });
   const pharmacy = await loadSeller(db, { type: 'pharmacy', sellerGstin: null });
-  const clinicName = await getPublicClinicName();
+  const clinicName = await getClinicName(db);
   return (
     <Page
       title="Schedule H1 register"

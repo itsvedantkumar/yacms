@@ -33,7 +33,8 @@ export const DEMO_PASSWORDS = {
   DEMO_PW_DOCTOR: 'e2e-demo-password-5',
 };
 
-export const EXPIRED_TOKEN = 'e2e-expired-link';
+/** As long as a real one, or it would be refused before anyone looks for it. */
+export const EXPIRED_TOKEN = 'e2e-expired-link'.padEnd(43, '0');
 
 /** A delivery of Ibuprofen 400 from Example Distributors, with a photo of its bill. */
 export const SEEDED_DELIVERY = '5eeded00-0000-4000-8000-000000000001';
