@@ -9,7 +9,7 @@ import { PrintButton } from '@/components/print-button';
 import { PrintHead } from '@/components/print-page';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
-import { getPublicClinicName } from '@/services/clinic-name';
+import { getClinicName } from '@/services/clinic-name';
 import { doctorWise } from '@/services/reports';
 import { daysParam, formatDays, monthDays } from '../days';
 import { backToReports, CsvLink, QuickDays } from '../report-links';
@@ -23,7 +23,8 @@ type Props = {
 export default async function DoctorsReportPage({ searchParams }: Props) {
   const actor = await requirePermission('report.all');
   const days = daysParam(await searchParams);
-  const { doctors, totals } = await doctorWise(await getDb(), actor, days);
+  const db = await getDb();
+  const { doctors, totals } = await doctorWise(db, actor, days);
   const addressOf = ({ from, to }: typeof days) =>
     `/reports/doctors?from=${from}&to=${to}`;
   return (
@@ -49,7 +50,7 @@ export default async function DoctorsReportPage({ searchParams }: Props) {
         </>
       }
     >
-      <PrintHead name={await getPublicClinicName()} />
+      <PrintHead name={await getClinicName(db)} />
       <DataTable
         caption="Amount billed and shares by doctor"
         rows={doctors}
