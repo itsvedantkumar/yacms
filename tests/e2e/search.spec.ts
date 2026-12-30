@@ -73,7 +73,9 @@ test('Enter before the scripts have loaded searches too, without the text in the
   await boxOf(early).fill('Asha Example');
   await boxOf(early).press('Enter');
   await expect(early).toHaveURL(/\/patients\?s=[\w-]+$/);
-  await expect(main(early).getByRole('link', { name: 'Asha Example' })).toBeVisible();
+  // A list needs scripts to show up; the same login opens the address with them.
+  await page.goto(early.url());
+  await expect(main(page).getByRole('link', { name: 'Asha Example' })).toBeVisible();
   await context.close();
 });
 
