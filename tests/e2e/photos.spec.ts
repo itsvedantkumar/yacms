@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { callTool, makeLink, monthIn, newAssistant, rowOf } from './assistant';
+import { callTool, makeLink, monthIn, newAssistant, rowOf, turnOff } from './assistant';
 import { expectAccessible } from './checks';
 import { expect, expectNoSidewaysScroll, main, test, updateApp } from './fixtures';
 
@@ -61,6 +61,8 @@ async function deliverWithBill(
     `Photos of the supplier's bill, kept with this delivery: ${pages}`
   );
   await callTool(assistant, url, 'save', { draft });
+  // What was kept stays.
+  await turnOff(page, label, 'Farah Example');
 
   await page.goto('/pharmacy/medicines');
   await main(page).getByRole('link', { name: medicine }).click();
@@ -263,6 +265,7 @@ test('a prescription is kept on the page of the patient whose number was given',
   await expect(desk.getByText('Nothing here yet')).toBeVisible();
   await callTool(assistant, url, 'save', { draft });
   await assistant.dispose();
+  await turnOff(page, label, 'Meera Example');
 
   const lab = await openAs('lab');
   await lab.goto(address);

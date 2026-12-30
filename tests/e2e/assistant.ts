@@ -35,6 +35,24 @@ export async function makeLink(
   return { ready, message, url: url! };
 }
 
+/**
+ * On the page of the links. Every test turns its own off when it is done with it: there can
+ * be 20 working ones, and all tests share one clinic.
+ */
+export async function turnOff(page: Page, label: string, person: string) {
+  await rowOf(page, label).getByRole('button', { name: 'Turn off' }).click();
+  const question = page.getByRole('dialog', {
+    name: `Turn off the link ${label} of ${person}?`,
+  });
+  await expect(question).toContainText(
+    'It stops working at once and cannot be turned on again.'
+  );
+  await question.getByRole('button', { name: 'Turn off' }).click();
+  await expect(rowOf(page, label)).toContainText('Turned off');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(rowOf(page, label).getByRole('button')).toHaveCount(0);
+}
+
 /** With the link and no login. `dispose` it at the end. */
 export const newAssistant = ({ playwright }: Pick<PlaywrightWorkerArgs, 'playwright'>) =>
   playwright.request.newContext({ storageState: { cookies: [], origins: [] } });
