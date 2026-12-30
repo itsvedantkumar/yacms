@@ -444,6 +444,14 @@ test('strangers failing at sign-in cannot stop someone changing their password',
   await expect(changePassword(PASSWORD, 'a better secret')).resolves.toBeTruthy();
 });
 
+test('failed sign-ins at the same address, as on the Wi-Fi of a clinic, cannot either', async () => {
+  for (let i = 0; i < 30; i++) await startAttempt(db, `made-up-${i}`, CLIENT.ip);
+  await expect(startAttempt(db, 'one-more', CLIENT.ip)).rejects.toThrow(
+    'Too many wrong tries.'
+  );
+  await expect(changePassword(PASSWORD, 'a better secret')).resolves.toBeTruthy();
+});
+
 test.each([PASSWORD, `${PASSWORD} `, 'short', 'short     ', 'meera meera'])(
   'the new password %j is refused',
   async (newPassword) => {
