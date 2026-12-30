@@ -97,8 +97,6 @@ const search = (page: Page) => nextMedicine(page);
 
 /** Only with the keyboard: type, Enter, quantity, Enter. */
 async function addLine(page: Page, name: string, qty: string) {
-  // The focus comes here by itself. Text sent in the moment before that would be lost.
-  await expect(search(page)).toBeFocused();
   await search(page).fill(name);
   await expect(page.getByRole('option', { name })).toBeVisible();
   await search(page).press('Enter');
@@ -372,6 +370,8 @@ test('"New sale" in the header leaves nothing of the customer before', async ({
   // The patient was found by hand, so the address says nothing.
   await patientBox.fill(before);
   await page.getByRole('option', { name: before }).click();
+  // The focus goes there by itself. Text sent in the moment before that would be lost.
+  await expect(search(page)).toBeFocused();
   await addLine(page, 'Paracetamol 500', '20');
   await startAgain(page, 'New sale');
   await expectEmpty();
