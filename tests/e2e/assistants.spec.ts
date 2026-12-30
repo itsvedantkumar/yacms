@@ -1,24 +1,17 @@
-import type { Page } from '@playwright/test';
-import { callTool, makeLink, monthIn, newAssistant, rowOf, send } from './assistant';
+import {
+  callTool,
+  makeLink,
+  monthIn,
+  newAssistant,
+  rowOf,
+  send,
+  turnOff,
+} from './assistant';
 import { expectAccessible } from './checks';
 import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 // Both browsers make links in one list, so each test looks only at its own.
 test.use({ role: 'owner' });
-
-async function turnOff(page: Page, label: string, person: string) {
-  await rowOf(page, label).getByRole('button', { name: 'Turn off' }).click();
-  const question = page.getByRole('dialog', {
-    name: `Turn off the link ${label} of ${person}?`,
-  });
-  await expect(question).toContainText(
-    'It stops working at once and cannot be turned on again.'
-  );
-  await question.getByRole('button', { name: 'Turn off' }).click();
-  await expect(rowOf(page, label)).toContainText('Turned off');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(rowOf(page, label).getByRole('button')).toHaveCount(0);
-}
 
 test('a link is shown also when the app was updated in the meantime', async ({
   page,
@@ -32,6 +25,10 @@ test('a link is shown also when the app was updated in the meantime', async ({
   await expect(ready).toBeVisible();
   await ready.getByRole('button', { name: 'Done' }).click();
   await expect(rowOf(page, label)).toContainText('Working');
+  // An updated app loads its pages anew, which would close the question.
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.goto('/settings/assistants');
+  await turnOff(page, label, 'Farah Example');
 });
 
 test('an assistant adds stock through its link, until the owner turns it off', async ({
