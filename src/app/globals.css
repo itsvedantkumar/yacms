@@ -699,6 +699,11 @@
   }
 }
 
+/* As wide as the longest word. */
+@utility basis-word {
+  flex-basis: min-content;
+}
+
 /* A wide field and a narrow one beside it, such as a name and its price. */
 @utility grid-cols-wide-narrow {
   grid-template-columns: minmax(0, 1fr) 10rem;

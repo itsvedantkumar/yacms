@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { MoneyInput } from '@/components/money-input';
 import { SubmitButton } from '@/components/submit-button';
+import { isTypingElsewhere } from '@/components/use-early-input';
 import { useForm } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import { saveCharge } from './actions';
@@ -63,6 +64,12 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
     },
   });
 
+  // Ready to type in, but the stay is read from its top: on a phone this box is far down.
+  useEffect(() => {
+    const box = serviceRef.current;
+    if (box && !isTypingElsewhere(box)) box.focus({ preventScroll: true });
+  }, []);
+
   const quantity = Number(draft.qty);
   const status = service
     ? quantity > 1 &&
@@ -76,7 +83,6 @@ export function ChargeForm({ admissionId, doctorId, services, doctors }: Props) 
           <SelectField
             ref={serviceRef}
             label="Service"
-            autoFocus
             value={draft.service}
             onChange={(event) => change({ service: event.target.value })}
             status={status || ''}

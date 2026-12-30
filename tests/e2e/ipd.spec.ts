@@ -52,6 +52,16 @@ async function takeDeposit(page: Page, rupees: string) {
   await expect(dialog).toBeHidden();
 }
 
+test('a stay starts at its top on a small phone, ready for a charge', async ({
+  page,
+  seeded,
+}) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto(`/ipd/${seeded.roundStay}`);
+  await expect(page.getByLabel('Service')).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('a stay from admission to the final bill', async ({ page, unique }) => {
   test.slow();
   const name = unique('Sunita');

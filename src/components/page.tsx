@@ -62,7 +62,7 @@ export function Page({
         className={`flex flex-wrap items-start justify-between gap-x-5 gap-y-3.5 ${person ? 'card p-gutter phone:py-4' : ''}`}
       >
         {/* Where less than this is left for the title, the buttons go below it. */}
-        <div className="flex min-w-0 flex-1 items-start gap-4 md:basis-80 phone:gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-4 md:basis-80 phone:flex-wrap phone:gap-x-3 phone:gap-y-1">
           {back && (
             <Link
               href={back.href}
@@ -74,21 +74,14 @@ export function Page({
             </Link>
           )}
           {person && (
-            <Avatar
-              {...person}
-              size="xl"
-              // A very long name needs the room more, or it would break in the middle.
-              className={
-                /\S{17}/.test(person.name)
-                  ? 'phone:hidden'
-                  : 'phone:size-10 phone:text-tiny'
-              }
-            />
+            <Avatar {...person} size="xl" className="phone:size-10 phone:text-tiny" />
           )}
-          <div className="min-w-0">
+          {/* On a phone it goes below the initials where the longest word of a name does not
+              fit beside them. */}
+          <div className="min-w-0 phone:max-w-full phone:grow phone:basis-word">
             {/* As high as the buttons, so that the title is at one place on every screen. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
-              <h1 className="min-w-0 wrap-anywhere">{title}</h1>
+              <h1 className="min-w-0 wrap-break-word">{title}</h1>
               {badge}
             </div>
             {line && <div className="text-quiet wrap-anywhere">{line}</div>}
