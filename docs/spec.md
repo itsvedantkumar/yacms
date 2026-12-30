@@ -156,7 +156,7 @@ Who owns what, and how each part fails:
 
 **Look and wording **
 - Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, doctors who write and sign summaries, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
-- Light theme only, system font stack, 17 px base text, controls at least 44 px tall, one primary button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Unpaid, Cancelled, On IPD account), never colour alone.
+- Light theme only, Inter as the font, 14 px base text (16 px in boxes on a phone or tablet), controls 40 px tall and 44 px where fingers press them, at most one blue button per screen, plain labels ("Phone number", "Amount received"), errors next to the field in plain words, Indian number grouping, tabular numerals for money. Status always has a text label (Paid, Part paid, Unpaid, Cancelled, On IPD account), never colour alone.
 - Every list has an empty state that says what to do next; every section has `loading.tsx` and `error.tsx` (`Something went wrong. Nothing was saved. Please try again.`).
 
 ## 3. Data model (`src/db/schema.ts`)
