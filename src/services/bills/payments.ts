@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { type Actor, assertCan } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { admissions, bills, patients, payments, users } from '@/db/schema';
@@ -83,6 +83,27 @@ export async function recordPayment(
     });
     return payment;
   });
+}
+
+/**
+ * What was really written down, for the message after it: a repeated request keeps the
+ * first payment, also when the second one had another mode or amount. For the action that
+ * just took the money and was allowed to.
+ */
+export function paymentsTaken(
+  db: Db,
+  of: { billId: number } | { paymentId: number }
+): Promise<Pick<PaymentInput, 'mode' | 'amountPaise'>[]> {
+  return db
+    .select({ mode: payments.mode, amountPaise: payments.amountPaise })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.kind, 'payment'),
+        'billId' in of ? eq(payments.billId, of.billId) : eq(payments.id, of.paymentId)
+      )
+    )
+    .orderBy(payments.id);
 }
 
 /** Gives money back: at most what was paid on the bill, or what is left of the deposit. */

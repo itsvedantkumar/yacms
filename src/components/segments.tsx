@@ -42,7 +42,8 @@ export function Segments({
       {selectOnPhone && <LinkList label={label} links={links} />}
       <nav
         aria-label={label}
-        className={`${TRACK} ${selectOnPhone ? 'max-md:hidden' : ''}`}
+        // More than fit in a row of a phone stand in even rows, none alone in its own.
+        className={`${TRACK} ${selectOnPhone ? 'max-md:hidden' : ''} ${links.length > 4 ? 'max-sm:grid max-sm:flex-1 max-sm:grid-cols-3' : ''}`}
       >
         {links.map(({ href, label, end, isCurrent }) => (
           <Link

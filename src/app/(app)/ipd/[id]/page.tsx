@@ -4,7 +4,7 @@ import { type Actor, can } from '@/auth/permissions';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton, linkClass } from '@/components/button';
 import { AmountLine } from '@/components/amount-line';
-import { ageAndSex, formatDateTime, formatDay } from '@/components/format';
+import { ageAndSex, formatDateTimeNarrow, formatDay } from '@/components/format';
 import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { CollectButton } from '@/components/payments/collect-dialog';
@@ -141,11 +141,13 @@ const repeatTitle = (day: string) =>
 /** The ID leads to the patient, with all that is known about them. */
 function PatientFacts({ patient }: { patient: PatientSummary }) {
   return (
-    <span className="flex flex-wrap gap-x-5 tabular-nums">
-      <Link href={`/patients/${patient.id}`} className={linkClass}>
-        {patient.uhid}
-      </Link>
-      <span>{ageAndSex(patient)}</span>
+    <span className="flex flex-wrap gap-x-4 tabular-nums">
+      <span>
+        <Link href={`/patients/${patient.id}`} className={linkClass}>
+          {patient.uhid}
+        </Link>
+        {`, ${ageAndSex(patient)}`}
+      </span>
       <span>{patient.phone ?? 'No phone number'}</span>
     </span>
   );
@@ -161,8 +163,8 @@ function About({ view: { admission, doctorName } }: { view: AdmissionView }) {
       value: [attendantName, attendantPhone].filter(Boolean).join(', '),
     },
     { label: 'Admission no.', value: admission.ipNo },
-    { label: 'Admitted on', value: formatDateTime(admittedAt) },
-    { label: 'Discharged on', value: dischargedAt && formatDateTime(dischargedAt) },
+    { label: 'Admitted on', value: formatDateTimeNarrow(admittedAt) },
+    { label: 'Discharged on', value: dischargedAt && formatDateTimeNarrow(dischargedAt) },
     { label: 'Days admitted', value: admission.days },
   ];
   return <StayFacts facts={facts} />;
@@ -179,7 +181,7 @@ function SummaryCard({ summary }: { summary: SummaryView }) {
           <SummaryBadge state={signature ? 'signed' : isStarted ? 'draft' : 'none'} />
           {signature && (
             <span className="min-w-0 text-quiet wrap-anywhere">
-              {signature.name}, {formatDateTime(signature.at)}
+              {signature.name}, {formatDateTimeNarrow(signature.at)}
             </span>
           )}
         </p>

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { cardOf, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
@@ -121,7 +121,22 @@ test('a patient is found by phone, by ID and by part of the name', async ({
   }
   await expectNoSidewaysScroll(page);
   await page.getByRole('link', { name }).click();
-  await expect(page.getByText(phone)).toBeVisible();
+  await expect(page.getByText(phone, { exact: true })).toBeVisible();
+});
+
+test('what is typed in the search is in no address', async ({ page, unique }) => {
+  const name = unique('Private');
+  const addresses: string[] = [];
+  page.on('request', (request) => addresses.push(request.url()));
+  await page.goto('/');
+  await page.getByLabel('Find a patient').fill(name);
+  const line = page.getByRole('option', { name: `Register “${name}”` });
+  await expect(line).toBeVisible();
+  // What Next.js fetches ahead for a link, it asks for soon after the link is seen.
+  await page.getByLabel('Find a patient').press('ArrowDown');
+  await line.hover();
+  await page.waitForTimeout(1000);
+  expect(addresses.filter((address) => address.includes('Private'))).toEqual([]);
 });
 
 test('someone who is not found is registered with the name searched for', async ({
@@ -233,19 +248,14 @@ test('home leads to the list of a doctor; the money of the clinic is for the own
   openAs,
 }) => {
   await page.goto('/');
-  const cardOf = (page: Page, name: string) =>
-    main(page)
-      .locator('section')
-      .filter({ has: page.getByRole('heading', { level: 2, name }) });
   const doctors = cardOf(page, 'Doctors today');
   await expect(doctors).toBeVisible();
   await expect(cardOf(page, 'Money collected')).toHaveCount(0);
   await expectNoSidewaysScroll(page);
   await doctors.getByRole('link', { name: 'Dr Test Two' }).click();
   await expect(page.getByRole('heading', { name: 'OPD', level: 1 })).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'Doctors' }).locator('[aria-current=true]')
-  ).toContainText('Dr Test Two');
+  const sittings = main(page).getByRole('region', { name: /^Dr Test Two, / });
+  await expect(sittings.first()).toBeVisible();
 
   const owner = await openAs('owner');
   await owner.goto('/');

@@ -12,12 +12,7 @@ export default async function ClinicPage() {
   const actor = await requirePermission('settings.manage');
   const settings = await getSettings(await getDb(), actor);
   return (
-    <Page
-      title="Clinic details"
-      subtitle="On bills, receipts and messages"
-      tabs={<SettingsTabs />}
-      width="form"
-    >
+    <Page title="Clinic details" tabs={<SettingsTabs />} width="form">
       <ClinicForm settings={settings} />
     </Page>
   );

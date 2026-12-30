@@ -765,11 +765,6 @@ dialog:has([data-dialog-foot]) {
   scroll-padding-bottom: 240px;
 }
 
-/* The same for a line that stays at the top (the lab worklist). */
-html:has([data-sticky-line]) {
-  scroll-padding-top: calc(var(--spacing-header) + 88px);
-}
-
 /* One blue button for each screen: where the content has one, that of the title row is as
    white as a secondary one. A dialog stands outside `<main>` and does not count. */
 main:has([data-button='primary']:not([data-shell='title'] *))

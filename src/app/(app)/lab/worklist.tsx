@@ -1,13 +1,15 @@
 'use client';
 
-import Link from 'next/link';
-import { type ReactNode, useEffect, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
+import type { ActionState } from '@/auth/action';
 import { PersonCell } from '@/components/avatar';
-import { Button, linkClass } from '@/components/button';
+import { Button } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
+import { FormError } from '@/components/form-error';
 import { ageAndSex, formatDateTime } from '@/components/format';
 import { BillStatusBadge } from '@/components/status-badge';
+import { useToast } from '@/components/toast';
 import { sendAction } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
 import type { LabJob } from '@/services/lab';
@@ -26,7 +28,8 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
   const [isPending, startTransition] = useTransition();
   /** The bill just clicked. Until the pause is over no other button works. */
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [message, setMessage] = useState<ReactNode>(null);
+  const [result, setResult] = useState<ActionState>({ ok: false });
+  const say = useToast();
 
   useEffect(() => {
     if (isPending) return;
@@ -40,23 +43,25 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
     setBusyId(job.id);
     startTransition(async () => {
       const state = await sendAction(moveLabBill, { billId: job.id, status });
-      startTransition(() => setMessage(state.ok ? doneText(job) : state.message));
+      startTransition(() => {
+        setResult(state);
+        if (!state.ok) return;
+        if (status === 'sample_taken') say(`Sample taken for ${job.patient.name}.`);
+        else {
+          const bill = { href: `/bills/${job.id}`, label: 'Open the bill' };
+          say(`Report ready for ${job.patient.name}.`, bill);
+        }
+      });
     });
   }
 
   return (
-    <div>
-      {/* Always there, so that the list does not jump when the text changes. As wide as the
-          page, so that no edge of a card shows beside it. */}
-      <p
-        role="status"
-        data-sticky-line
-        className="sticky top-header z-3 -mx-gutter -mt-2 bg-ground px-gutter py-2 text-quiet empty:m-0 empty:p-0 print:m-0"
-      >
-        {message ?? (jobs.length > 0 && 'The oldest is first.')}
-      </p>
+    <div className="space-y-3">
+      <FormError state={result} />
       <DataTable
         caption="Lab bills waiting for a sample or a report, oldest first"
+        title={jobs.length > 0 ? 'Waiting now' : undefined}
+        note="The oldest is first"
         rows={jobs}
         rowKey={(job) => job.id}
         rowHref={(job) => `/bills/${job.id}`}
@@ -135,17 +140,5 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
         ]}
       />
     </div>
-  );
-}
-
-function doneText({ id, labStatus, patient }: LabJob): ReactNode {
-  if (labStatus === 'sample_pending') return `Sample taken for ${patient.name}.`;
-  return (
-    <>
-      Report ready for {patient.name}.{' '}
-      <Link href={`/bills/${id}`} className={linkClass}>
-        Open the bill
-      </Link>
-    </>
   );
 }

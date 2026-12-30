@@ -107,8 +107,8 @@ const feePaise = sql<number>`case when ${appointments.visitType} = 'new'
 
 /**
  * What these patients can be asked for now: the bills with money still to come that this
- * person may read, and the fees of today's visits. Nobody else is in the map, and nobody at
- * all for someone who may not see what is pending.
+ * person may read, and the fees of today's visits, unless the doctor is away. Nobody else
+ * is in the map, and nobody at all for someone who may not see what is pending.
  */
 export async function owedByPatient(
   db: Db,
@@ -126,8 +126,16 @@ export async function owedByPatient(
         .select({ patientId: appointments.patientId, paise: feePaise })
         .from(appointments)
         .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
+        .leftJoin(
+          doctorLeaves,
+          and(
+            eq(doctorLeaves.doctorId, appointments.doctorId),
+            eq(doctorLeaves.date, appointments.date)
+          )
+        )
         .where(
           and(
+            isNull(doctorLeaves.id),
             inArray(appointments.patientId, patientIds),
             eq(appointments.date, istDate()),
             eq(appointments.status, 'booked'),

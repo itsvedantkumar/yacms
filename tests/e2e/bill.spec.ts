@@ -238,7 +238,8 @@ test('only the paper is printed', async ({ page, seeded }) => {
   await expect(page.locator('[data-shell="header"]')).toBeHidden();
   await expect(page.locator('[data-shell="title"]').first()).toBeHidden();
   await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();
-  await expect(page.getByText('Demo. Do not enter')).toBeHidden();
+  const demo = page.getByText('Demo. Do not enter').filter({ visible: true });
+  await expect(demo).toHaveCount(0);
 });
 
 test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded }) => {

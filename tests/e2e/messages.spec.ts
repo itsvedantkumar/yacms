@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
+import { cardOf, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
 
@@ -117,7 +117,7 @@ test('when the message cannot be made, its tab closes and the reason is shown', 
   await other.goto(`${page.url()}/edit`);
   await other.getByLabel('Phone number').fill('');
   await other.getByRole('button', { name: 'Save changes' }).click();
-  await expect(other.getByText('Not given')).toBeVisible();
+  await expect(cardOf(other, 'Details')).toContainText('Phone numberNot given');
   await expect(button(other, WELCOME)).toHaveCount(0);
 
   const popup = page.waitForEvent('popup');

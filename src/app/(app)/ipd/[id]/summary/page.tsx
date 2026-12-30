@@ -5,7 +5,7 @@ import { type Actor, can } from '@/auth/permissions';
 import { idParam, orNotFound, requirePermission } from '@/auth/page-access';
 import { LinkButton, linkClass } from '@/components/button';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ageAndSex, formatDateTime } from '@/components/format';
+import { ageAndSex, formatDateTimeNarrow } from '@/components/format';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/page';
 import { PrintPage } from '@/components/print-page';
@@ -145,10 +145,11 @@ function Draft({
               { label: 'Doctor', value: doctor.name },
               { label: 'Room or bed', value: admission.room },
               { label: 'Admission no.', value: admission.ipNo },
-              { label: 'Admitted on', value: formatDateTime(admission.admittedAt) },
+              { label: 'Admitted on', value: formatDateTimeNarrow(admission.admittedAt) },
               {
                 label: 'Discharged on',
-                value: admission.dischargedAt && formatDateTime(admission.dischargedAt),
+                value:
+                  admission.dischargedAt && formatDateTimeNarrow(admission.dischargedAt),
               },
             ]}
           />
@@ -196,7 +197,7 @@ function OtherVersions({ view }: { view: SummaryView }) {
           >
             Version {version}
           </Link>
-          , signed by {name}, {formatDateTime(at)}
+          , signed by {name}, {formatDateTimeNarrow(at)}
         </li>
       ))}
     </ul>

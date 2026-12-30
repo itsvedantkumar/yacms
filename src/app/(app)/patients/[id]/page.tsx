@@ -74,7 +74,10 @@ export default async function PatientPage({ params, searchParams }: Props) {
       back={{ href: '/patients', label: 'Back to patients' }}
       actions={
         <>
-          {mayWelcome(actor, patient) && <WelcomeButton patientId={patientId} />}
+          {mayWelcome(actor, patient) && (
+            // Last on a phone, where the line that appears below it would move the others.
+            <WelcomeButton patientId={patientId} className="max-lg:order-last" />
+          )}
           <Jobs actor={actor} patientId={patientId} stay={stay} />
         </>
       }

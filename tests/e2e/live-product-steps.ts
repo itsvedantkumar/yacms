@@ -791,7 +791,7 @@ export async function putAway(clinic: Clinic): Promise<void> {
         await expect(next).toHaveText('Mark report ready');
       }
       await next.click();
-      await expect(lab.main.getByText(/^Report ready for/)).toBeVisible();
+      await expect(lab.page.getByText(/^Report ready for/)).toBeVisible();
     }
   );
 

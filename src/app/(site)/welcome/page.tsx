@@ -128,7 +128,7 @@ export default async function WelcomePage() {
             YACMS
           </p>
           {/* On a phone the same button is just below. */}
-          <LinkButton href={`#${DEPLOY_ID}`} variant="quiet" className="max-sm:hidden">
+          <LinkButton href={`#${DEPLOY_ID}`} variant="bare" className="max-sm:hidden">
             Put it online
           </LinkButton>
           <LinkButton href="/login">Try the demo</LinkButton>

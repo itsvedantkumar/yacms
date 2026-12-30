@@ -75,7 +75,6 @@ export default async function StaffPage() {
   return (
     <Page
       title="Staff logins"
-      subtitle="One login for each person, because every bill shows who made it."
       tabs={<SettingsTabs />}
       actions={<AddStaffButton doctors={freeDoctors} clinic={clinic} />}
     >
@@ -85,6 +84,8 @@ export default async function StaffPage() {
       >
         <DataTable
           caption="Staff logins"
+          title="Staff"
+          note="One login for each person: every bill shows who made it"
           columns={columns}
           rows={users}
           rowKey={({ id }) => id}

@@ -55,7 +55,7 @@ test('a new clinic is told in one line what is still empty, and where to start',
   }
   expect(html).toContain('No payments in these days.');
   expect(html).toContain('No payments today yet.');
-  expect(html).toContain('No bill is waiting for money.');
+  expect(html).toContain('Nothing is pending from earlier days.');
   expect(html).toContain('No doctor sits today.');
 
   const front = await htmlOf(FrontDeskHome, desk);

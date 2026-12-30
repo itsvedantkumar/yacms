@@ -42,7 +42,8 @@ export function StatCards({ label, stats }: { label: string; stats: Stat[] }) {
         const content = (
           <>
             <span
-              className={`flex items-start justify-between gap-2 font-medium md:items-center ${isFilled ? '' : 'text-quiet'}`}
+              // Two lines are as high as the icon, so that the numbers of a row are level.
+              className={`flex items-start justify-between gap-2 leading-4.5 font-medium md:items-center ${isFilled ? '' : 'text-quiet'}`}
             >
               {label}
               <span

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { ComponentProps } from 'react';
 import { Icon, type IconName } from './icon';
 
+const LINK_LOOK =
+  'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
 const VARIANTS = {
   /** The one main action of a screen or dialog. */
   primary:
@@ -12,7 +14,9 @@ const VARIANTS = {
   danger:
     'border-line-strong bg-surface text-danger not-disabled:hover:border-danger not-disabled:hover:bg-danger-tint',
   /** Only the words, for actions that repeat down a list. */
-  quiet: 'border-transparent text-accent not-disabled:hover:bg-tint',
+  quiet: `border-transparent max-lg:text-body pointer-coarse:text-body ${LINK_LOOK}`,
+  /** The same in the bar of the public page. */
+  bare: 'border-transparent text-accent not-disabled:hover:bg-tint',
   /** The one action of a row, such as "Collect". Mostly `little`. */
   soft: 'border-transparent bg-tint text-accent-dark not-disabled:hover:bg-accent-soft',
 };
@@ -24,8 +28,6 @@ const SIZES = {
   little: 'h-little rounded-sm px-3.5',
 };
 
-const LINK_LOOK =
-  'font-medium text-accent underline decoration-accent-soft underline-offset-3 hover:decoration-accent';
 /**
  * The padding makes it tall enough to tap; the margin keeps it from moving anything.
  * Both go with keyboard focus, so that the ring stands around the words only.

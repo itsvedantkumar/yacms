@@ -86,6 +86,8 @@ export function PatientSearch({
     'aria-selected': line === marked,
     tabIndex: -1,
     href: lines[line]!,
+    // Else what is typed would be asked for in an address, which the hosting writes down.
+    prefetch: false,
     onClick: () => setIsOpen(false),
     className:
       'flex min-h-control items-center gap-3 rounded-md px-2.5 py-2 hover:bg-tint aria-selected:bg-tint',

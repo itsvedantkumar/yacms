@@ -90,7 +90,7 @@ export function ShortList({
           {(seeAll ? rows.slice(0, SHORT) : rows).map((row) => (
             <li
               key={row.key}
-              className={`flex items-center gap-3 border-line py-3 not-first:border-t first:pt-1 ${row.href ? 'linked-row' : ''}`}
+              className={`flex items-start gap-3 border-line py-3 not-first:border-t first:pt-1 ${row.href ? 'linked-row' : ''}`}
             >
               {row.personId !== undefined && <Avatar id={row.personId} name={row.name} />}
               <div className="min-w-0 flex-1">
@@ -157,11 +157,8 @@ export function DoctorsToday({ doctors }: { doctors: OpdDoctor[] }) {
             <>
               {doctor.speciality}
               {doctor.sittings.map(({ id, startTime, endTime }) => (
-                <span key={id}>
-                  ,{' '}
-                  <span className="inline-block">
-                    {formatTime(startTime)} to {formatTime(endTime)}
-                  </span>
+                <span key={id} className="block">
+                  {formatTime(startTime)} to {formatTime(endTime)}
                 </span>
               ))}
             </>
@@ -187,7 +184,7 @@ export function PendingPayments({ bills }: { bills: DueRow[] }) {
       title="Pending payments"
       note="From earlier days"
       seeAll="/dues"
-      empty="No bill is waiting for money."
+      empty="Nothing is pending from earlier days."
       rows={bills.map((bill) => ({
         key: bill.id,
         personId: bill.patientId,
@@ -261,6 +258,6 @@ export async function ownCollection({ db, actor }: { db: Db; actor: Actor }) {
     note:
       collected.length === 0
         ? 'Nothing yet'
-        : `${formatINR(cash)} in cash, ${formatINR(total - cash)} other`,
+        : `${formatINR(cash)} in cash, ${formatINR(total - cash)}\u00a0other`,
   } as const;
 }

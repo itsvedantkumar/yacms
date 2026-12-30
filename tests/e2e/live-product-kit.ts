@@ -23,7 +23,7 @@ export const PATIENCE = 30_000;
 
 /** A line of the menu. "Pending payments" also says how many bills. */
 export const entryName = (label: string) =>
-  label === 'Pending payments' ? /^Pending payments( \d+ bills?)?$/ : label;
+  label === 'Pending payments' ? /^Pending payments\b/ : label;
 
 type Fixtures = {
   clinic: Clinic;

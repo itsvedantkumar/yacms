@@ -1286,7 +1286,7 @@ test('lab', async ({ clinic }) => {
   await clinic.job('take the sample', desk, async () => {
     await desk.menu('Lab');
     await desk.button(`Mark sample taken, ${patient.name}`).dblclick();
-    await expect(desk.main.getByText(`Sample taken for ${patient.name}.`)).toBeVisible();
+    await expect(page.getByText(`Sample taken for ${patient.name}.`)).toBeVisible();
     // Two clicks are one step.
     await expect(desk.row(patient.name)).toContainText('Waiting for report');
     await desk.open('/lab', 'Lab');
@@ -1311,10 +1311,10 @@ test('lab', async ({ clinic }) => {
   await clinic.job('finish the report', desk, async () => {
     await desk.menu('Lab');
     await desk.button(`Mark report ready, ${patient.name}`).click();
-    await expect(desk.main.getByText(`Report ready for ${patient.name}.`)).toBeVisible();
+    await expect(page.getByText(`Report ready for ${patient.name}.`)).toBeVisible();
     await expect(desk.row(patient.name)).toHaveCount(0);
     await desk.button(`Mark sample taken, ${admitted.name}`).click();
-    await expect(desk.main.getByText(`Sample taken for ${admitted.name}.`)).toBeVisible();
+    await expect(page.getByText(`Sample taken for ${admitted.name}.`)).toBeVisible();
     await desk.button(`Mark report ready, ${admitted.name}`).click();
     await expect(desk.row(admitted.name)).toHaveCount(0);
   });

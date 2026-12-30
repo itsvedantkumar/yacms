@@ -56,7 +56,7 @@ export const OwnerHome: Home = async ({ db, actor }) => {
     <HomePage
       actor={actor}
       line="Here is the clinic so far today."
-      actions={<LinkButton href="/reports/day-end">Day end report</LinkButton>}
+      actions={<LinkButton href="/reports/day-end">Day-end collection</LinkButton>}
     >
       <StatCards
         label="Today"

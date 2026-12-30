@@ -11,7 +11,12 @@ import {
   requestIdSchema,
   rupeesSchema,
 } from '@/domain/form-schemas';
-import { correctPaymentMode, recordPayment, refundPayment } from '@/services/bills';
+import {
+  correctPaymentMode,
+  paymentsTaken,
+  recordPayment,
+  refundPayment,
+} from '@/services/bills';
 
 /** Money for a bill, or a deposit for an admission. */
 const targetSchema = z.union([
@@ -29,8 +34,10 @@ export const takePayment = authedAction(
     payments: z.array(paymentSchema).length(1, 'Enter the amount received.'),
   }),
   async ({ db, actor, input: { requestId, target, payments } }) => {
-    await recordPayment(db, actor, { ...target, ...payments[0]!, requestId });
+    const payment = { ...target, ...payments[0]!, requestId };
+    const { paymentId } = await recordPayment(db, actor, payment);
     refresh();
+    return { data: { taken: await paymentsTaken(db, { paymentId }) } };
   }
 );
 

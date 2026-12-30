@@ -83,7 +83,10 @@ export async function expectOnScale(page: Page): Promise<void> {
 
 /** Runs in the page. Names each element that is off the scale, and what is wrong. */
 function offScale(): string[] {
-  const root = getComputedStyle(document.documentElement);
+  // The public page has sizes of its own.
+  const root = getComputedStyle(
+    document.querySelector('[data-site=welcome]') ?? document.documentElement
+  );
   const names = new Set<string>();
   const collect = (rules: CSSRuleList) => {
     for (const rule of rules) {
@@ -114,8 +117,10 @@ function offScale(): string[] {
 
   const found: string[] = [];
   if (!control || !textSizes.length || !corners.length) found.push('No tokens found');
-  // The portal is the badge of `next dev`.
-  const all = document.body.querySelectorAll<HTMLElement>('*:not(nextjs-portal)');
+  // Both are of Next.js: the badge of `next dev`, and what is read out after a click.
+  const all = document.body.querySelectorAll<HTMLElement>(
+    '*:not(nextjs-portal, next-route-announcer)'
+  );
   for (const element of all) {
     if (!element.checkVisibility({ visibilityProperty: true })) continue;
     const style = getComputedStyle(element);

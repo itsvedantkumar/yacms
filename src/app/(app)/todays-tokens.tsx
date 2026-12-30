@@ -1,10 +1,11 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { Panel } from '@/components/panel';
 import { SegmentChoice } from '@/components/segments';
+import { useEarlyInput } from '@/components/use-early-input';
 import type { TokenGroup } from './opd/token-groups';
 import { type CollectRights, TokenTable } from './opd/token-table';
 import { owedForVisit } from './opd/visit-money';
@@ -37,6 +38,8 @@ export function TodaysTokens({
   const doctor = doctors.some(({ id }) => String(id) === asked) ? asked : ALL;
   // Just collected: they stay where they are, also while only unpaid fees are shown.
   const [keptIds, setKeptIds] = useState<number[]>([]);
+  const tick = useRef<HTMLLabelElement>(null);
+  useEarlyInput(tick);
 
   const ofDoctor = (chosen: string) =>
     groups.filter(({ doctorId }) => chosen === ALL || String(doctorId) === chosen);
@@ -71,7 +74,10 @@ export function TodaysTokens({
       isFlush
       title="Today’s tokens"
       actions={
-        <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong px-3 font-medium has-checked:border-warn has-checked:bg-warn-tint has-checked:text-warn has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent max-lg:h-control">
+        <label
+          ref={tick}
+          className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-line-strong px-3 font-medium has-checked:border-warn has-checked:bg-warn-tint has-checked:text-warn has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent max-lg:h-control"
+        >
           <input
             type="checkbox"
             checked={isUnpaidOnly}

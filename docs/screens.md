@@ -38,7 +38,7 @@ The title is the first line of the page, with its back arrow, status and second 
 | OPD                                | Bill without a visit, New visit |
 | Home of the pharmacy, and its tabs | Add stock, New sale             |
 | Home of the lab, and its tabs      | New lab bill                    |
-| Home of the owner                  | Day end report                  |
+| Home of the owner                  | Day-end collection              |
 
 At most one is blue: the one in the page itself, if there is one, else the last of these. Alt+N opens the main job of the desk from every screen: New visit (owner and front desk), New sale (pharmacy), New lab bill (lab). Where only the owner bills, that is "Add stock" for the pharmacy and nothing for the lab.
 
@@ -56,11 +56,11 @@ Home starts with a greeting and the day, then a row of numbers that link to thei
 
 "Fees not collected" is the money of today's visits that has not come in: fees without a bill and what is left on their bills. "Pending payments" on Home are bills of earlier days. "Collected today" is compared with the same weekday last week, up to the same time of day.
 
+An owner who also signs for a doctor gets "Summaries to sign" on Home when a draft waits. A doctor with no patients sees "No patients admitted under you". A stay in "To sign" is not in "Also admitted" again; with nothing to sign, that list is called "Admitted now". On a summary the menu of a doctor marks Home.
+
 ## Collect
 
 Every fee and every balance is taken in one window, opened by "Collect" in a row (Home, OPD, Pending payments) or "Collect ₹600" on a pane, a patient or a bill. It has the name, the amount, the mode (Cash first) and one button. "Discount, part payment or change" opens the rest in the same window. A message then says what was collected and has "Print bill".
-
-An owner who also signs for a doctor gets "Summaries to sign" on Home when a draft waits. A doctor with no patients sees "No patients admitted under you". A stay in "To sign" is not in "Also admitted" again; with nothing to sign, that list is called "Admitted now". On a summary the menu of a doctor marks Home.
 
 ## Lists with a pane
 

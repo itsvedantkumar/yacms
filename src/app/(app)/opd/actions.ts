@@ -20,7 +20,7 @@ import {
   moveVisit,
   setDoctorAway,
 } from '@/services/appointments';
-import { createBill } from '@/services/bills';
+import { createBill, paymentsTaken } from '@/services/bills';
 import { AMOUNT_ERROR, DESCRIPTION_ERROR, NO_LINES_ERROR, QTY_ERROR } from './items';
 
 const chosenIdSchema = (message: string) =>
@@ -82,7 +82,7 @@ export const collectVisitFee = authedAction(
   async ({ db, actor, input: { discount, ...input } }) => {
     const { billId } = await collectFee(db, actor, { ...input, discountPaise: discount });
     refresh();
-    return { data: { billId } };
+    return { data: { billId, taken: await paymentsTaken(db, { billId }) } };
   }
 );
 

@@ -62,6 +62,12 @@ test('the number of admitted patients is what the list adds up to', async () => 
   const { now, today } = await admittedNow(db, desk);
   expect(now).toBe(admitted.length);
   expect(today).toBe(admitted.filter(isToday).length + (isToday(last) ? 0 : 1));
+
+  // Someone who came and left today did come in.
+  const status = eq(admissions.id, last.id);
+  await db.update(admissions).set({ status: 'discharged' }).where(status);
+  expect(await admittedNow(db, desk)).toEqual({ now: now - 1, today });
+  await db.update(admissions).set({ status: 'admitted' }).where(status);
 });
 
 test('the owner sees what everyone collected, and a desk its own money', async () => {

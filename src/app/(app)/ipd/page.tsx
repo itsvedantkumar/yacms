@@ -88,15 +88,17 @@ export default async function AdmittedPage() {
 const PATIENT_COLUMN: Column<Pick<AdmittedRow, 'patient'>> = {
   header: 'Patient',
   cell: ({ patient }) => (
-    <PersonCell
-      id={patient.id}
-      name={patient.name}
-      below={
-        <>
-          {patient.uhid}, <span className="inline-block">{ageAndSex(patient)}</span>
-        </>
-      }
-    />
+    <div className="wide:min-w-52">
+      <PersonCell
+        id={patient.id}
+        name={patient.name}
+        below={
+          <>
+            {patient.uhid}, <span className="inline-block">{ageAndSex(patient)}</span>
+          </>
+        }
+      />
+    </div>
   ),
 };
 
@@ -128,10 +130,14 @@ const STAY_COLUMNS: Column<AdmittedRow>[] = [
   },
 ];
 
+/** A tablet has no room for it, and the opened stay shows it too. */
+const NOT_ON_TABLET = 'md:max-xl:hidden';
+
 const MONEY_COLUMNS: Column<AdmittedRow>[] = [
   {
     header: 'Total',
     isNumber: true,
+    className: NOT_ON_TABLET,
     cell: ({ money }) => money && formatINR(money.totalPaise),
   },
   // Money for the clinic and money of the patient: only one of them has an amount.
@@ -161,6 +167,7 @@ type SummaryStates = Awaited<ReturnType<typeof summaryStates>>;
 /** `isDue`: once the patient has gone home, a summary that is not there is missing. */
 const summaryColumn = (states: SummaryStates, isDue = false): Column<{ id: number }> => ({
   header: 'Summary',
+  className: isDue ? undefined : NOT_ON_TABLET,
   cell: ({ id }) => {
     const state = states.get(id);
     return state && (isDue || state !== 'none') && <SummaryBadge state={state} />;

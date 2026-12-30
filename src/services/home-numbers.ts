@@ -1,4 +1,4 @@
-import { and, count, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, count, eq, gte, lte, or, sql } from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { admissions, bills, billType, payments } from '@/db/schema';
@@ -14,20 +14,22 @@ import { signedPaise, sumPaise, withinDays } from './reports/sums';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Who is in a bed now, and how many of them came in today. */
+/** Who is in a bed now, and how many came in today, also when they have left again. */
 export async function admittedNow(
   db: Db,
   actor: Actor
 ): Promise<{ now: number; today: number }> {
   assertCan(actor, 'admission.list');
   const { start } = istDayRange(istDate());
+  const isHere = eq(admissions.status, 'admitted');
+  const isNew = gte(admissions.admittedAt, start);
   const [counts] = await db
     .select({
-      now: count(),
-      today: count(sql`case when ${gte(admissions.admittedAt, start)} then 1 end`),
+      now: count(sql`case when ${isHere} then 1 end`),
+      today: count(sql`case when ${isNew} then 1 end`),
     })
     .from(admissions)
-    .where(eq(admissions.status, 'admitted'));
+    .where(or(isHere, isNew));
   return counts!;
 }
 

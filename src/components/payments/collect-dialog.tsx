@@ -8,6 +8,7 @@ import { ItemsFields } from '@/app/(app)/opd/items-fields';
 import { VISIT_TYPE_LABELS } from '@/app/(app)/opd/visit-facts';
 import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
+import type { PaymentMode } from '@/services/bills/money';
 import type { Service } from '@/services/catalog';
 import { BillSummary } from '../bill-summary';
 import { Button, TextButton } from '../button';
@@ -159,7 +160,7 @@ function VisitForm({
   const form = useForm(collectVisitFee, {
     getInput: () => ({ appointmentId: visit.id, ...input }),
     onDone: (data) => {
-      say(input.payments, data!.billId);
+      say(data!.taken, data!.billId);
       onDone();
     },
   });
@@ -216,8 +217,8 @@ function BillForm({ name, billId, duePaise, onDone }: FormProps<{ billId: number
   const sent = paymentsInput(payments, duePaise);
   const form = useForm(takePayment, {
     getInput: () => ({ requestId, target: { billId }, payments: sent }),
-    onDone: () => {
-      say(sent, billId);
+    onDone: (data) => {
+      say(data!.taken, billId);
       onDone();
     },
   });
@@ -276,8 +277,12 @@ function Money({
   error,
   children,
 }: MoneyProps) {
-  const [isAsked, setIsAsked] = useState(startsWithMore);
-  const isOpen = isAsked || Object.keys(errors).length > 0;
+  const [isOpen, setIsOpen] = useState(startsWithMore);
+  // It stays open after that: something may have been typed in there.
+  if (!isOpen && Object.keys(errors).length > 0) setIsOpen(true);
+  // Once, for the click that asks for the rest. The payment comes and goes with the sum,
+  // and must not take the cursor from the box that changes the sum.
+  const [startsAtAmount, setStartsAtAmount] = useState(false);
   const [first] = payments;
   const sumPaise = sumOf(sent);
   return (
@@ -298,21 +303,28 @@ function Money({
                 onChange={(mode) => onPayments([{ ...first!, mode }])}
               />
             </div>
-            <TextButton onClick={() => setIsAsked(true)}>
+            <TextButton
+              onClick={() => {
+                setIsOpen(true);
+                setStartsAtAmount(true);
+              }}
+            >
               {more} or {first!.mode === 'cash' ? 'change' : 'reference number'}
             </TextButton>
           </div>
         )}
         {isOpen && duePaise > 0 && (
-          <PaymentFields
-            single={single}
-            isLegendHidden
-            startsAtAmount={isAsked}
-            duePaise={duePaise}
-            value={payments}
-            onChange={onPayments}
-            errors={errors}
-          />
+          <div onFocus={() => setStartsAtAmount(false)}>
+            <PaymentFields
+              single={single}
+              isLegendHidden
+              startsAtAmount={startsAtAmount}
+              duePaise={duePaise}
+              value={payments}
+              onChange={onPayments}
+              errors={errors}
+            />
+          </div>
         )}
         {isOpen && children}
         {error}
@@ -331,14 +343,15 @@ function Money({
 const sumOf = (payments: PaymentInput[]) =>
   payments.reduce((sum, { amount }) => sum + typedPaise(amount), 0);
 
-/** "₹300 collected from Nafisa Merchant, Cash." */
+/** "₹300 collected from Nafisa Merchant, Cash.", as the server wrote it down. */
 function useSayCollected(name: string) {
   const say = useToast();
-  return (payments: PaymentInput[], billId: number) => {
-    const modes = [...new Set(payments.map(({ mode }) => MODE_LABELS[mode]))];
+  return (taken: { mode: PaymentMode; amountPaise: number }[], billId: number) => {
+    const modes = [...new Set(taken.map(({ mode }) => MODE_LABELS[mode]))];
+    const paise = taken.reduce((sum, { amountPaise }) => sum + amountPaise, 0);
     say(
-      payments.length > 0
-        ? `${formatINR(sumOf(payments))} collected from ${name}, ${modes.join(' and ')}.`
+      taken.length > 0
+        ? `${formatINR(paise)} collected from ${name}, ${modes.join(' and ')}.`
         : `Bill saved for ${name}. Nothing was collected.`,
       { href: `/bills/${billId}/print`, label: 'Print bill' }
     );

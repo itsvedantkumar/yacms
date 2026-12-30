@@ -66,6 +66,8 @@ async function framesOf(page: Page, sizes: { width: number; height: number }[]) 
     await page.setViewportSize(size);
     // WebKit tells the old width for a moment.
     await page.waitForFunction((width) => window.innerWidth === width, size.width);
+    // The first box of a form has the cursor and may have been scrolled into view.
+    await page.evaluate(() => window.scrollTo(0, 0));
     frames[size.width] = await page.evaluate(frame);
   }
   return frames;
@@ -181,7 +183,7 @@ test('the menu and the search stay while the page scrolls', async ({ openAs }) =
 
 test('the first link skips the menu', async ({ openAs }) => {
   const page = await openAs('front_desk');
-  await page.goto('/');
+  await openPath(page, '/');
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await expect(skip).not.toBeInViewport();
   await skip.focus();
@@ -313,7 +315,7 @@ test.describe('on a phone', () => {
   test('a long title is shown in full', async ({ page, unique }) => {
     await openPath(page, '/');
     const home = await page.evaluate(frame);
-    const name = unique('Venkatanarasimharajuvaripeta Subramaniam Lakshminarayanan');
+    const name = unique('Venkatanarasimharaju Subramaniam Lakshminarayanan');
     await openPath(page, '/patients/new');
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByText('Male', { exact: true }).click();

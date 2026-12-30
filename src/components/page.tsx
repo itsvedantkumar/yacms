@@ -62,7 +62,7 @@ export function Page({
         className={`flex flex-wrap items-start justify-between gap-x-5 gap-y-3.5 ${person ? 'card p-gutter phone:py-4' : ''}`}
       >
         {/* Where less than this is left for the title, the buttons go below it. */}
-        <div className="flex min-w-0 flex-1 items-start gap-4 md:basis-80">
+        <div className="flex min-w-0 flex-1 items-start gap-4 md:basis-80 phone:gap-3">
           {back && (
             <Link
               href={back.href}
@@ -73,7 +73,9 @@ export function Page({
               <Icon name="back" size={20} />
             </Link>
           )}
-          {person && <Avatar {...person} size="xl" className="phone:hidden" />}
+          {person && (
+            <Avatar {...person} size="xl" className="phone:size-10 phone:text-tiny" />
+          )}
           <div className="min-w-0">
             {/* As high as the buttons, so that the title is at one place on every screen. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">

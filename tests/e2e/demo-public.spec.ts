@@ -87,7 +87,8 @@ for (const { button, name, number } of PEOPLE) {
     await expect(shown(page, MENU_LINE)).toBeVisible();
     await expect(main(page).getByText(number).first()).toBeVisible();
     // Something of the made-up week, which has a line for everyone.
-    await expect(main(page).getByRole('row').getByRole('link').first()).toBeVisible();
+    const lines = main(page).locator('tr, li').locator('.row-link');
+    await expect(lines.first()).toBeVisible();
     await openMenu(page);
     await expect(shown(page, name)).toBeVisible();
   });
@@ -133,7 +134,7 @@ test('a visitor signs the summary that waits, prints it and corrects it', async 
   await expect(paper).toContainText('Corrected by a visitor');
   await page.goto('/');
   await expect(main(page).getByText('No summary is waiting for you.')).toBeVisible();
-  const signed = main(page).getByRole('table', { name: 'Signed' });
+  const signed = cardOf(page, 'Signed');
   await expect(signed.getByRole('link', { name: patient })).toBeVisible();
 });
 

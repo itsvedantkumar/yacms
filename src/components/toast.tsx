@@ -46,7 +46,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function Message({ text, link, onClose }: Toast & { onClose: () => void }) {
-  const [isHeld, setIsHeld] = useState(false);
+  const [isPointedAt, setIsPointedAt] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+  const isHeld = isPointedAt || hasFocus;
   // It stays while someone reads or reaches for it.
   useEffect(() => {
     if (isHeld) return;
@@ -55,10 +57,10 @@ function Message({ text, link, onClose }: Toast & { onClose: () => void }) {
   }, [isHeld, onClose]);
   return (
     <div
-      onPointerEnter={() => setIsHeld(true)}
-      onPointerLeave={() => setIsHeld(false)}
-      onFocus={() => setIsHeld(true)}
-      onBlur={() => setIsHeld(false)}
+      onPointerEnter={() => setIsPointedAt(true)}
+      onPointerLeave={() => setIsPointedAt(false)}
+      onFocus={() => setHasFocus(true)}
+      onBlur={() => setHasFocus(false)}
       className="flex min-w-0 items-center gap-3 rounded-lg bg-ink py-1 pr-1 pl-4 font-medium text-white shadow-pop max-sm:flex-1"
     >
       <span className="min-w-0 flex-1 py-2 wrap-anywhere tabular-nums">{text}</span>

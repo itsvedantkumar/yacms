@@ -62,7 +62,7 @@ export const PharmacyHome: Home = async ({ db, actor }) => {
             key: medicine.id,
             href: `/pharmacy/medicines/${medicine.id}`,
             name: medicine.name,
-            below: `Low at ${countUnits(medicine.reorderLevel, medicine.unit)}`,
+            below: `Running low at ${countUnits(medicine.reorderLevel, medicine.unit)}`,
             end:
               medicine.inStock > 0 ? (
                 countUnits(medicine.inStock, medicine.unit)
@@ -156,7 +156,7 @@ export const LabHome: Home = async ({ db, actor }) => {
               />
             ),
           },
-          { header: 'Tests', isLong: true, cell: ({ tests }) => tests.join(', ') },
+          { header: 'Tests', cell: ({ tests }) => tests.join(', ') },
           {
             header: 'Billed',
             // A tablet has no room for it beside the names.

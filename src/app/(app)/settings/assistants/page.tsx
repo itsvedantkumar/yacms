@@ -110,7 +110,6 @@ export default async function AssistantsPage() {
     >
       <Page
         title="Assistants"
-        subtitle="Links that let an AI assistant add to the app"
         tabs={<SettingsTabs />}
         actions={hasLinks && <AddLinkButton />}
       >

@@ -617,6 +617,54 @@ test('the fee is collected beside the list, which shows it at once', async ({
   await expect(row).toBeVisible();
 });
 
+test('the cursor stays in the box that brings the payment back', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Cursor');
+  await bookOnly(page, name);
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  await rowOf(page, name).getByRole('button', { name: 'Collect' }).click();
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await dialog.getByRole('button', { name: /^Discount, part payment/ }).click();
+  const received = dialog.getByLabel('Amount received');
+  await expect(received).toBeFocused();
+  await dialog.getByRole('button', { name: 'Add discount' }).click();
+  const discount = dialog.getByLabel('Discount (₹)');
+  await discount.fill('500');
+  // Nothing is left to pay.
+  await expect(received).toBeHidden();
+  await discount.press('Backspace');
+  await expect(received).toHaveValue('450');
+  await expect(discount).toBeFocused();
+  await expect(discount).toHaveValue('50');
+});
+
+test('after a lost answer the message names the payment that was saved', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Lost');
+  await bookOnly(page, name);
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  await rowOf(page, name).getByRole('button', { name: 'Collect' }).click();
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  let isLost = false;
+  await page.route(/\/opd/, async (route) => {
+    if (isLost || route.request().method() !== 'POST') return route.fallback();
+    isLost = true;
+    // The clinic gets it and answers, but nobody hears that.
+    await route.fetch();
+    await route.abort();
+  });
+  const button = dialog.getByRole('button', { name: 'Collect ₹500', exact: true });
+  await button.click();
+  await expect(dialog.getByText(/^The server did not answer/)).toBeVisible();
+  await dialog.getByText('UPI', { exact: true }).click();
+  await button.click();
+  await expect(said(page)).toContainText(`₹500 collected from ${name}, Cash.`);
+});
+
 test('the address alone brings back the day, the doctor and the visit', async ({
   page,
   openAs,

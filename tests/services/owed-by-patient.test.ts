@@ -3,6 +3,8 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/patients/search/route';
 import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
+import { istDate } from '@/domain/dates';
+import { setDoctorAway } from '@/services/appointments';
 import { createBill } from '@/services/bills';
 import { dues, owedByPatient } from '@/services/patient-history';
 import { createTestDb, type TestDb } from '../helpers/db';
@@ -25,6 +27,7 @@ let db: Db;
 let desk: Actor;
 let owing: number;
 let paid: number;
+let sitsToday: number;
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -46,6 +49,7 @@ beforeAll(async () => {
     });
   }
   const { id: doctorId } = await makeDoctor(db);
+  sitsToday = doctorId;
   const { id: sittingId } = await makeSitting(db, { doctorId });
   const visit = { doctorId, sittingId, patientId: owing, createdBy };
   await makeAppointment(db, visit);
@@ -57,6 +61,13 @@ test('open bills and the fees of today are what a patient owes', async () => {
   const owed = await owedByPatient(db, desk, [owing, paid]);
   // 60 rupees of the bill and the fee of 500; the cancelled visit costs nothing.
   expect([...owed]).toEqual([[owing, 56_000]]);
+});
+
+test('the fee of a doctor who is away is not owed', async () => {
+  const away = { doctorId: sitsToday, date: istDate() };
+  await setDoctorAway(db, desk, { ...away, isAway: true });
+  expect([...(await owedByPatient(db, desk, [owing]))]).toEqual([[owing, 6000]]);
+  await setDoctorAway(db, desk, { ...away, isAway: false });
 });
 
 test('nothing is asked for someone who may not see what is pending', async () => {

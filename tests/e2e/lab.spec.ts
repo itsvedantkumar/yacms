@@ -74,7 +74,9 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await expect(row).toContainText('Waiting for report');
   await row.getByRole('button', { name: 'Mark report ready' }).click();
   await expect(row).toBeHidden();
-  await expect(page.getByText(`Report ready for ${name}.`)).toBeVisible();
+  const said = page.locator('[data-toast]');
+  await expect(said).toContainText(`Report ready for ${name}.`);
+  await expect(said.getByRole('link', { name: 'Open the bill' })).toBeVisible();
 
   await page.goto('/lab/bills');
   await expectNoSidewaysScroll(page);
@@ -145,24 +147,6 @@ test('the lab moves between its two lists', async ({ page, openAs }) => {
   await expect(desk.getByRole('heading', { name: 'Lab bills', level: 1 })).toBeVisible();
   await expect(desk.getByRole('navigation', { name: 'Lab', exact: true })).toHaveCount(0);
   await expect(desk.getByRole('link', { name: 'New lab bill' })).toHaveCount(0);
-});
-
-test('what the last click did stays in view at the top', async ({ page }) => {
-  await page.goto('/lab');
-  // Low enough that the list is longer than the screen, however few bills it has.
-  await page.setViewportSize({ width: page.viewportSize()!.width, height: 200 });
-  const line = page.getByText('The oldest is first.');
-  await expect(line).toBeVisible();
-  // What stays there: the search on a laptop, the bar with the menu on a phone.
-  const isPhone = page.viewportSize()!.width < 1024;
-  const bar = page.locator(`[data-shell="${isPhone ? 'menu-button' : 'header'}"]`);
-  const { height } = (await bar.boundingBox())!;
-  const { y: before } = (await line.boundingBox())!;
-  // A little further than to where it stops.
-  await page.evaluate((top) => window.scrollTo(0, top), before - height + 30);
-  await expect(line).toBeInViewport({ ratio: 1 });
-  expect((await bar.boundingBox())!.y).toBe(0);
-  expect(Math.round((await line.boundingBox())!.y)).toBe(Math.round(height));
 });
 
 test('nothing is saved without a patient and a test', async ({ page }) => {

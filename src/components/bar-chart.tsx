@@ -61,7 +61,7 @@ export function BarChart({ caption, bars, axisLabel }: Props) {
               </span>
               <span
                 aria-hidden="true"
-                className={`-mx-2 mt-2 block text-center text-tiny whitespace-nowrap text-quiet ${(bars.length - 1 - i) % 2 === 1 ? 'max-md:hidden' : ''}`}
+                className={`-mx-2 mt-2 block text-center text-tiny whitespace-nowrap text-quiet ${(bars.length - 1 - i) % 2 === 1 ? 'max-md:hidden' : ''} ${i === bars.length - 1 ? 'max-md:mr-0 max-md:-ml-8 max-md:text-right' : ''}`}
               >
                 {label}
               </span>
