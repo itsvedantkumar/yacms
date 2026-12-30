@@ -109,6 +109,17 @@
     @slot;
   }
 }
+/* What is held in the hand and has a camera, and what stands on a desk. */
+@custom-variant handheld {
+  @media (pointer: coarse), (width < 48rem) {
+    @slot;
+  }
+}
+@custom-variant desk {
+  @media (width >= 48rem) and (not (pointer: coarse)) {
+    @slot;
+  }
+}
 @custom-variant wide {
   @media print, (width >= 48rem) {
     @slot;

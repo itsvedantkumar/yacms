@@ -218,10 +218,11 @@ test('the prescriptions of a patient are listed one by one, the newest first', a
   for (const actor of [front, pharm, lab, owner]) {
     const html = await htmlOf(PatientPage, actor, patientId);
     const text = textOf(html);
-    expect(text).not.toContain('Nothing here yet');
-    expect(text.match(/\d+ \w+ \d{4} Sent by User \d+/g)).toEqual([
-      `28 Dec 2026 Sent by ${front.name}`,
-      `12 Nov 2026 Sent by ${front.name}`,
+    expect(text).not.toContain('None yet.');
+    expect(text).toContain('Add prescription');
+    expect(text.match(/\d+ \w+ \d{4} Added by User \d+/g)).toEqual([
+      `28 Dec 2026 Added by ${front.name}`,
+      `12 Nov 2026 Added by ${front.name}`,
     ]);
     expect([...html.matchAll(/alt="([^"]*)"/g)].map(([, alt]) => alt)).toEqual([
       'Prescription of 28 Dec 2026, page 1 of 1',

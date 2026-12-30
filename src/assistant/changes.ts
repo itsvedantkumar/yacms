@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { ValidationError } from '@/domain/errors';
 import { priceSchema, rupeesSchema } from '@/domain/form-schemas';
+import { PHOTOS_PER_PRESCRIPTION } from '@/domain/photo-limits';
 import { MAX_SITTING_PATIENTS, TIME_PATTERN, WEEKDAYS } from '@/domain/sittings';
 import { GST_RATES, MEDICINE_UNITS, parseExpiry, parseMfgMonth } from '@/domain/stock';
 import { CHANGES_PER_DRAFT, PATIENTS_PER_DRAFT } from '@/services/assistant-links';
-import { BILL_PHOTOS_PER_DELIVERY, PHOTOS_PER_PRESCRIPTION } from '@/services/photos';
+import { BILL_PHOTOS_PER_DELIVERY } from '@/services/photos';
 import type { LinkArea } from './areas';
 
 /*

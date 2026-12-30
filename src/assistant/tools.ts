@@ -22,15 +22,11 @@ import {
 } from '@/services/assistant-links';
 import { listServices } from '@/services/catalog';
 import { listDoctorsWithSittings } from '@/services/doctors';
-import {
-  checkPatient,
-  findDuplicates,
-  findPatientByNumber,
-  isCalendarDay,
-} from '@/services/patients';
+import { checkPatient, findDuplicates, findPatientByNumber } from '@/services/patients';
 import {
   cleanUploads,
   holdPhotos,
+  isPrescriptionDay,
   keepBillPhotos,
   keepPrescription,
   PHOTO_PENDING_MINUTES,
@@ -539,8 +535,6 @@ function assertPhotosFit(content: DraftContent): void {
   }
 }
 
-const FIRST_DAY = '2000-01-01';
-
 /** What can be said about prescriptions without looking for the patient. */
 async function checkPrescriptions(
   prescriptions: Numbered<'prescription'>[]
@@ -554,8 +548,7 @@ async function checkPrescriptions(
   for (const { position, change } of prescriptions) {
     const { writtenOn = today } = change;
     await forChange(position, 'prescription', () => {
-      if (isCalendarDay(writtenOn) && writtenOn >= FIRST_DAY && writtenOn <= today)
-        return;
+      if (isPrescriptionDay(writtenOn)) return;
       throw new ValidationError('The date must be a day up to today, as YYYY-MM-DD.');
     });
   }

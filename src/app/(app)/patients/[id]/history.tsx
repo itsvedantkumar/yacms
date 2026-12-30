@@ -20,31 +20,26 @@ type Props = {
   visits: VisitRow[];
   /** All of them, a photo for each page, the newest first. */
   prescriptions: PhotoFacts[];
+  /** The button beside their heading. */
+  addPrescription: ReactNode;
   bills: BillRow[];
   admissions: AdmissionRow[];
   /** How many of each to show; the visits and bills hold one more when there are older ones. */
   shown: number;
 };
 
-/** Visits, prescriptions, bills and admissions, as far as there are any. */
+/** Prescriptions, which can always be added; visits, bills and admissions if there are any. */
 export function History({
   actor,
   patientId,
   visits,
   prescriptions: photos,
+  addPrescription,
   bills,
   admissions,
   shown,
 }: Props) {
-  if (visits.length + photos.length + bills.length + admissions.length === 0) {
-    return (
-      <EmptyState title="Nothing here yet">
-        {can(actor, 'statement.read')
-          ? 'Visits, prescriptions, bills and admissions of this patient will be listed here.'
-          : 'Prescriptions and your bills for this patient will be listed here.'}
-      </EmptyState>
-    );
-  }
+  const seesAll = can(actor, 'statement.read');
   const prescriptions = [
     ...Map.groupBy(
       photos,
@@ -63,20 +58,30 @@ export function History({
     );
   return (
     <>
-      {visits.length > 0 && (
-        <Section title="Visits" more={showAll(visits, 'Show all visits')}>
-          <Visits visits={visits.slice(0, shown)} />
-        </Section>
-      )}
-      {prescriptions.length > 0 && (
-        <Section
-          title="Prescriptions"
-          more={showAll(prescriptions, 'Show all prescriptions')}
-        >
+      <Section
+        title="Prescriptions"
+        action={addPrescription}
+        more={showAll(prescriptions, 'Show all prescriptions')}
+      >
+        {prescriptions.length > 0 ? (
           <Prescriptions
             prescriptions={prescriptions.slice(0, shown)}
             canRemove={can(actor, 'photo.remove')}
           />
+        ) : (
+          <p className="text-quiet">None yet.</p>
+        )}
+      </Section>
+      {visits.length + bills.length + admissions.length === 0 && (
+        <EmptyState title={seesAll ? 'No visits or bills yet' : 'No bills yet'}>
+          {seesAll
+            ? 'Visits, bills and admissions of this patient will be listed here.'
+            : 'Your bills for this patient will be listed here.'}
+        </EmptyState>
+      )}
+      {visits.length > 0 && (
+        <Section title="Visits" more={showAll(visits, 'Show all visits')}>
+          <Visits visits={visits.slice(0, shown)} />
         </Section>
       )}
       {bills.length > 0 && (
@@ -95,16 +100,22 @@ export function History({
 
 function Section({
   title,
+  action,
   more,
   children,
 }: {
   title: string;
+  /** At the right of the heading. */
+  action?: ReactNode;
   more?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="min-w-0">
-      <h2 className="mb-3">{title}</h2>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2>{title}</h2>
+        {action}
+      </div>
       {children}
       {more}
     </section>
@@ -178,7 +189,7 @@ function Prescriptions({
             <div className="wide:py-1.5">
               {formatDay(first!.writtenOn!)}
               <div className="text-small font-normal text-quiet">
-                Sent by {first!.sentBy}
+                Added by {first!.sentBy}
                 {first!.linkLabel && ` through ${first!.linkLabel}`}
               </div>
             </div>

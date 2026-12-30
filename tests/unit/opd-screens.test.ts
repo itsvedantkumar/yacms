@@ -53,6 +53,7 @@ const historyOf = ({ feePaise }: Visit) =>
     History({
       actor: front,
       ...{ patientId: 5, prescriptions: [], bills: [], admissions: [], shown: 5 },
+      addPrescription: null,
       visits: [
         {
           ...{ id: 7, date, startTime: '10:00:00', tokenNo: 3, visitType: 'new' },

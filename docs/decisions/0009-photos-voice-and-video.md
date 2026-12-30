@@ -22,7 +22,7 @@ Staff may rather say or show a change than type it: a photo, a voice note or a v
 - **PDFs:** a photo or a picture of the page does.
 - **Downloading from an address the assistant gives:** the server would fetch addresses a stranger chooses.
 - **The photo as base64 inside `prepare`:** large messages that the assistant has to write out.
-- **An upload button on the website:** photos come through the assistant only.
+- **An upload button on the website:** photos come through the assistant only. Replaced for prescriptions by [0011](0011-add-prescription-button.md); a supplier's bill still comes through the assistant only.
 
 ## Consequences
 
