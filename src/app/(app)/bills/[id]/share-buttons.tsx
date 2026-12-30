@@ -1,11 +1,13 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import type { ActionState } from '@/auth/action';
 import { Button } from '@/components/button';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { TextField } from '@/components/field';
 import { sendAction } from '@/components/use-form';
 import { WhatsAppButton } from '@/components/whatsapp-button';
-import { shareBill } from './actions';
+import { shareBill, turnOffLinks } from './actions';
 
 /** A link with a hint about it, or only a message about what went wrong. */
 type Shown = { url?: string; message?: string };
@@ -13,11 +15,15 @@ type Shown = { url?: string; message?: string };
 export function ShareButtons({
   billId,
   hasPhone,
+  wasShared = false,
 }: {
   billId: number;
   hasPhone: boolean;
+  /** Someone can open this bill through a link already. */
+  wasShared?: boolean;
 }) {
   const [shown, setShown] = useState<Shown>({});
+  const [isShared, setIsShared] = useState(wasShared);
   const [isPending, startTransition] = useTransition();
 
   function copyLink() {
@@ -26,9 +32,19 @@ export function ShareButtons({
     startTransition(async () => {
       const { data, message } = await shared;
       if (!data) return setShown({ message });
+      setIsShared(true);
       const hint = (await copied) ? 'Link copied.' : 'Copy this link.';
       setShown({ url: data.url, message: `${hint} It works for 30 days.` });
     });
+  }
+
+  async function turnOff(previous: ActionState, input: { billId: number }) {
+    const answer = await turnOffLinks(previous, input);
+    if (answer.ok) {
+      setIsShared(false);
+      setShown({ message: 'The links to this bill no longer work.' });
+    }
+    return answer;
   }
 
   return (
@@ -36,7 +52,10 @@ export function ShareButtons({
       {hasPhone && (
         <WhatsAppButton
           getAddress={() => sendAction(shareBill, { billId })}
-          onAnswer={({ message }) => setShown({ message })}
+          onAnswer={({ ok, message }) => {
+            if (ok) setIsShared(true);
+            setShown({ message });
+          }}
         >
           Send bill on WhatsApp
         </WhatsAppButton>
@@ -64,6 +83,21 @@ export function ShareButtons({
           shown.message
         )}
       </div>
+      {isShared && (
+        <ConfirmDialog
+          trigger="Turn off links"
+          triggerClassName="col-span-full"
+          title="Turn off the links to this bill?"
+          confirmLabel="Turn off links"
+          action={turnOff}
+          input={{ billId }}
+        >
+          <p>
+            Every link sent or copied for this bill stops working at once. You can send a
+            new one afterwards.
+          </p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

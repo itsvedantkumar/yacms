@@ -4,6 +4,7 @@ import { istDate } from '../../src/domain/dates';
 import { openMenu } from './fixtures';
 import { type Clinic, type Desk, PATIENCE } from './live-product-kit';
 import { sheetsOf } from './pdf';
+import { enterSearch } from './screens';
 
 /** Words of the app that are likely to change. Everything else is used where it stands. */
 export const WORDS = {
@@ -178,7 +179,8 @@ export async function pickPatient(desk: Desk, { name }: Person): Promise<void> {
 
 /** All that match, also when there is only one, which Enter would open. */
 export async function search(desk: Desk, text: string): Promise<void> {
-  await desk.open(`/patients?q=${encodeURIComponent(text)}`, 'Patients');
+  await desk.open('/patients', 'Patients');
+  await enterSearch(desk.page, text);
 }
 
 // ---------------------------------------------------------------- visits

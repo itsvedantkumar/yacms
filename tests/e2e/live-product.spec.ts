@@ -1961,7 +1961,7 @@ test('doctor', async ({ clinic }) => {
     for (const path of [
       ...[bill.address, `${bill.address}/print`, stay, `${stay}/interim`],
       ...[`/patients/${patient.id}`, `/statement/${patient.id}`],
-      `/patients?q=${encodeURIComponent(own.name)}`,
+      '/patients',
     ]) {
       await desk.open(path, 'Not allowed');
       await expect(desk.main).not.toContainText(own.name);

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { ROUTES } from '../../src/app/(app)/nav';
 import type { Role } from '../../src/auth/permissions';
 import { istDate } from '../../src/domain/dates';
@@ -37,6 +37,25 @@ const inDays = (days: number) => istDate(new Date(Date.now() + days * 86_400_000
 export async function openPath(page: Page, path: string) {
   await page.goto(path);
   await page.locator('h1:not(:text-is("Loading…"))').first().waitFor();
+}
+
+/** Sends what the search at the top holds; Enter alone would open the only patient found. */
+export async function enterSearch(page: Page, text: string) {
+  const box = page.getByRole('combobox', { name: 'Find a patient' });
+  await box.fill(text);
+  await expect(box).toHaveAttribute('aria-expanded', 'true');
+  await box.press('Escape');
+  await box.press('Enter');
+  await page.waitForURL(/\/patients\?s=[\w-]+$/);
+  await expect(page.getByText(`“${text}”`).first()).toBeVisible();
+}
+
+/** The Patients screen with all that match, and its address, which only this login can open. */
+export async function searchFor(page: Page, text: string): Promise<string> {
+  await openPath(page, '/patients');
+  await enterSearch(page, text);
+  const { pathname, search } = new URL(page.url());
+  return pathname + search;
 }
 
 async function linksOn(page: Page, pattern: RegExp, path: string): Promise<string[]> {
@@ -101,7 +120,7 @@ export const SCREENS: Screen[] = [
     name: 'patients-none',
     route: '/patients',
     role: 'front_desk',
-    path: '/patients?q=qqqqqq',
+    path: (page) => searchFor(page, 'qqqqqq'),
   },
   {
     name: 'patient-new',
@@ -114,7 +133,8 @@ export const SCREENS: Screen[] = [
     route: '/patients/[id]',
     role: 'front_desk',
     // With a prescription.
-    path: (page) => linkOn(page, /^\/patients\/\d+$/, '/patients?q=Asha%20Example'),
+    path: async (page) =>
+      linkOn(page, /^\/patients\/\d+$/, await searchFor(page, 'Asha Example')),
   },
   {
     name: 'patient-edit',

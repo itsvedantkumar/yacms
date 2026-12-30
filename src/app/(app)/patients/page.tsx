@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { logUnexpected } from '@/auth/action';
 import { requirePermission } from '@/auth/page-access';
+import { openText } from '@/auth/sealed-text';
 import { PersonCell } from '@/components/avatar';
 import { LinkButton, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
@@ -12,19 +13,21 @@ import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { recentPatients } from '@/services/patient-history';
 import { searchPatients } from '@/services/patients';
+import { SearchedText } from '../searched-text';
 
 export const metadata: Metadata = { title: 'Patients' };
 
 /** `searchPatients` returns no more than this. */
 const SEARCH_LIMIT = 20;
 
-type Props = { searchParams: Promise<{ q?: string | string[] }> };
+/** `?s=` is what was searched for, sealed by `openSearch`. */
+type Props = { searchParams: Promise<{ s?: string | string[] }> };
 
 /** What the search box in the top bar finds; without a search, the newest patients. */
 export default async function PatientsPage({ searchParams }: Props) {
   const actor = await requirePermission('patient.read');
-  const { q } = await searchParams;
-  const text = typeof q === 'string' ? q.trim() : '';
+  const { s } = await searchParams;
+  const text = await openText(s);
   const db = await getDb();
   const patients = text
     ? await searchPatients(db, actor, text).catch((error: unknown) => {
@@ -34,7 +37,7 @@ export default async function PatientsPage({ searchParams }: Props) {
       })
     : await recentPatients(db, actor);
   // Unlike the button at the top it takes along what was searched for.
-  const registerHref = `/patients/new?q=${encodeURIComponent(text)}`;
+  const registerHref = `/patients/new?s=${s}`;
   return (
     <Page
       title="Patients"
@@ -45,6 +48,7 @@ export default async function PatientsPage({ searchParams }: Props) {
         </>
       }
     >
+      <SearchedText text={text} />
       <DataTable
         title={
           patients.length === 0

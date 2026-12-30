@@ -66,5 +66,5 @@ To confirm: accountant.
 - Welcome and review messages are only prepared; a person sends each one in WhatsApp. Whether patients must agree to such messages, and whether asking for reviews is allowed for a clinic: to confirm.
 - Phone number is optional. Patient IDs look like `PT-000001`.
 - Receipts and bills print on A4 or A5, except those of a stay (receipts, interim and final bill), which print on a quarter of an A4 sheet cut before printing. The discharge summary prints on A4.
-- Receipt links work for 30 days; anyone holding a link can see that bill. A sign-in lasts 12 hours.
+- Receipt links work for 30 days, unless a desk turns them off; until then anyone holding a link can see that bill. A sign-in lasts 12 hours.
 - Lab: only the sample and report status is tracked, not results.

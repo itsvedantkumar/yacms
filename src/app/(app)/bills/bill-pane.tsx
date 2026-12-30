@@ -111,6 +111,8 @@ type Props = {
   /** A `Notice`, such as why nothing can be paid. */
   notice?: ReactNode;
   isOwnPage?: boolean;
+  /** Someone can open it through a link, which can then be turned off here. */
+  wasShared?: boolean;
   /** Opens the window to collect at once, when there is something to pay. */
   startsPaying?: boolean;
   /** Has `money.reverse`. */
@@ -131,6 +133,7 @@ export function BillPane({
   about,
   notice,
   isOwnPage,
+  wasShared,
   startsPaying,
   mayRefund = false,
   mustCall = false,
@@ -182,7 +185,11 @@ export function BillPane({
           >
             Print
           </LinkButton>
-          <ShareButtons billId={bill.id} hasPhone={patient.phone !== null} />
+          <ShareButtons
+            billId={bill.id}
+            hasPhone={patient.phone !== null}
+            wasShared={wasShared}
+          />
         </div>
         <div className="flex flex-wrap gap-2 *:grow empty:hidden">{children}</div>
       </div>
