@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LinkButton } from '@/components/button';
+import { Segments } from '@/components/segments';
 
 /** The arrow of every report, for whoever may open the list of them. */
 export const backToReports = { href: '/reports', label: 'Back to Reports' };
@@ -28,19 +29,17 @@ export function QuickDays({
   return (
     <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end md:gap-3">
       {children}
-      <nav aria-label="Quick choice of days" className="flex gap-1">
-        {choices.map(({ href, label }) => (
-          <LinkButton
-            key={href}
-            href={href}
-            variant="quiet"
-            aria-current={href === current ? 'true' : undefined}
-            className="aria-[current]:bg-tint"
-          >
-            {label}
-          </LinkButton>
-        ))}
-      </nav>
+      {/* Its track is a little higher than the boxes beside it. */}
+      <div className="md:-mb-1 lg:-mb-0.5">
+        <Segments
+          label="Quick choice of days"
+          current="true"
+          links={choices.map((choice) => ({
+            ...choice,
+            isCurrent: choice.href === current,
+          }))}
+        />
+      </div>
     </div>
   );
 }

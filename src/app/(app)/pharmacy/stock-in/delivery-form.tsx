@@ -65,7 +65,7 @@ export function DeliveryForm({ firstMedicine, suppliers, onSaved }: Props) {
 
   return (
     <>
-      <form onSubmit={form.onSubmit} onKeyDown={focusNextOnEnter} className="space-y-5">
+      <form onSubmit={form.onSubmit} onKeyDown={focusNextOnEnter} className="page-blocks">
         <Panel>
           <SupplierField
             suppliers={suppliers}

@@ -61,7 +61,8 @@ export function Page({
         data-person={person ? true : undefined}
         className={`flex flex-wrap items-start justify-between gap-x-5 gap-y-3.5 ${person ? 'card p-gutter phone:py-4' : ''}`}
       >
-        <div className="flex min-w-0 flex-1 items-start gap-4">
+        {/* Where less than this is left for the title, the buttons go below it. */}
+        <div className="flex min-w-0 flex-1 items-start gap-4 md:basis-80">
           {back && (
             <Link
               href={back.href}
@@ -85,7 +86,8 @@ export function Page({
         {actions && (
           <div
             data-page-actions
-            className="flex flex-wrap items-start gap-2.5 self-center max-md:w-full max-md:*:grow print:hidden"
+            // Not centred: a line that appears below a button would move the row.
+            className={`flex max-w-full flex-wrap items-start gap-2.5 max-md:w-full max-md:*:grow print:hidden ${person ? 'lg:pt-2' : ''}`}
           >
             {actions}
           </div>

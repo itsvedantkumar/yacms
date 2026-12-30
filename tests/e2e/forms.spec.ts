@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { istDate } from '../../src/domain/dates';
 import { expectAccessible } from './checks';
-import { expect, patientIsChecked, test, USERS } from './fixtures';
+import { expect, homeTitle, main, patientIsChecked, test, USERS } from './fixtures';
 import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
@@ -81,7 +81,7 @@ test('the cursor stays in the search of the header while a form loads', async ({
     loadScripts();
     await expect(page.getByRole('button', { name: button })).toBeEnabled();
     await page.keyboard.type('ha');
-    const search = page.getByRole('searchbox', { name: 'Find a patient' });
+    const search = page.getByRole('combobox', { name: 'Find a patient' });
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('Asha');
     await page.unroute('**/_next/static/**/*.js*');
@@ -119,7 +119,7 @@ test('signing in works with the username typed early', async ({ openAs }) => {
   loadScripts();
   await page.getByLabel('Password', { exact: true }).fill(USERS.front_desk.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 });
 
 test('Enter before the search has answered picks the one result', async ({ page }) => {
@@ -256,7 +256,8 @@ test('on a phone the amount and mode stand above the button that records them', 
   await expect(bar).not.toContainText('₹');
   await page.getByRole('button', { name: 'Register new patient' }).click();
   const dialog = page.getByRole('dialog', { name: 'Register new patient' });
-  await dialog.getByLabel('Name').fill(unique('Shown'));
+  const name = unique('Shown');
+  await dialog.getByLabel('Name').fill(name);
   await dialog.getByText('Female', { exact: true }).click();
   await dialog.getByLabel('Age in years').fill('34');
   await dialog.getByRole('button', { name: 'Register patient' }).click();
@@ -282,9 +283,13 @@ test('on a phone the amount and mode stand above the button that records them', 
   await expect(button).toHaveText('Book only');
   await expect(bar).not.toContainText('₹');
   await button.click();
-  await page.getByRole('link', { name: 'Collect fee' }).click();
-  await expect(button).toHaveText('Collect fee');
-  await expectLine('₹500', 'Cash');
+  await page.getByRole('link', { name: 'Collect ₹500' }).click();
+  await main(page).getByRole('button', { name: 'Collect ₹500' }).click();
+  // In the window to collect, both stand right above the button by themselves.
+  const collect = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await expect(collect.getByRole('radio', { name: 'Cash' })).toBeChecked();
+  const send = collect.getByRole('button', { name: 'Collect ₹500' });
+  await expect(send).toBeInViewport({ ratio: 1 });
 
   await page.goto('/opd/bill/new');
   await page.getByRole('checkbox', { name: 'ECG' }).check();

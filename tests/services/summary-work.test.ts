@@ -97,7 +97,7 @@ test('a doctor sees the own stays by what waits for the signature', async () => 
   expect(names(work.signed)).toEqual(['Firoz Signed Again', 'Dev Signed']);
   const facts = ({ patient, admission }: typeof draft) => ({
     ...{ admissionId: admission.id, ipNo: admission.ipNo, room: 'Room 2' },
-    ...{ patientName: patient.name, uhid: patient.uhid },
+    ...{ patientId: patient.id, patientName: patient.name, uhid: patient.uhid },
     admittedAt: admission.admittedAt,
   });
   expect(work.toSign[1]).toEqual(facts(draft));

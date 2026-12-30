@@ -31,7 +31,7 @@ type Person = {
   name: string;
 };
 
-/** The initials of a person, always beside the name. */
+/** The initials of a person, always beside the name, and not on paper. */
 export function Avatar({
   id,
   name,
@@ -41,7 +41,7 @@ export function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full font-semibold no-underline ${SIZES[size]} ${TINTS[id % TINTS.length]} ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full font-semibold no-underline print:hidden ${SIZES[size]} ${TINTS[id % TINTS.length]} ${className}`}
     >
       {initials(name)}
     </span>

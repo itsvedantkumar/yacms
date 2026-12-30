@@ -116,7 +116,6 @@ function Draft({
       key="draft"
       {...frame}
       badge={revision !== null && <SummaryBadge state="draft" />}
-      width="form"
     >
       {version > 1 && <OtherVersions view={view} />}
       <SummaryForm

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
+import { PersonCell } from '@/components/avatar';
 import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatTime } from '@/components/format';
@@ -19,12 +20,16 @@ type Row = Awaited<ReturnType<typeof listDoctorsWithSittings>>[number];
 const COLUMNS: Column<Row>[] = [
   {
     header: 'Doctor',
-    cell: ({ name, speciality, isActive }) => (
-      <>
+    cell: ({ id, name, speciality, isActive }) => (
+      <PersonCell id={id} name={name} below={speciality}>
         {name}
-        <span className="block text-small font-normal text-quiet">{speciality}</span>
-        {!isActive && <StatusBadge tone="quiet">Removed</StatusBadge>}
-      </>
+        {!isActive && (
+          <>
+            {' '}
+            <StatusBadge tone="quiet">Removed</StatusBadge>
+          </>
+        )}
+      </PersonCell>
     ),
   },
   { header: 'Sittings', cell: ({ sittings }) => <Sittings sittings={sittings} /> },

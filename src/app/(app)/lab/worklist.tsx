@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState, useTransition } from 'react';
+import { PersonCell } from '@/components/avatar';
 import { Button, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
@@ -44,92 +45,96 @@ export function Worklist({ jobs }: { jobs: LabJob[] }) {
   }
 
   return (
-    <>
-      {/* Always there, so that the list does not jump when the text changes. */}
+    <div>
+      {/* Always there, so that the list does not jump when the text changes. As wide as the
+          page, so that no edge of a card shows beside it. */}
       <p
         role="status"
         data-sticky-line
-        className="sticky top-header z-10 bg-surface px-gutter py-2 text-quiet empty:p-0"
+        className="sticky top-header z-3 -mx-gutter -mt-2 bg-ground px-gutter py-2 text-quiet empty:m-0 empty:p-0 print:m-0"
       >
         {message ?? (jobs.length > 0 && 'The oldest is first.')}
       </p>
-      <div className="page-blocks">
-        <DataTable
-          caption="Lab bills waiting for a sample or a report, oldest first"
-          rows={jobs}
-          rowKey={(job) => job.id}
-          rowHref={(job) => `/bills/${job.id}`}
-          empty={
-            <EmptyState title="Nothing is waiting">
-              A new lab bill appears here until its report is ready.
-            </EmptyState>
-          }
-          columns={[
-            {
-              header: 'Patient',
-              cell: ({ patient }) => (
-                <>
-                  {patient.name}
-                  <div className="text-small font-normal text-quiet tabular-nums">
-                    {patient.uhid}, {ageAndSex(patient)}
-                  </div>
-                </>
-              ),
-            },
-            {
-              header: 'Tests',
-              isLong: true,
-              // The bill has no column of its own: the button must fit on a tablet.
-              cell: ({ tests, referredBy, billNo, createdAt }) => (
-                <>
-                  {tests.join(', ')}
-                  <div className="text-small text-quiet">
-                    {referredBy && <div>Referred by {referredBy}</div>}
-                    <span className="whitespace-nowrap">{billNo},</span>{' '}
-                    <span className="inline-block">{formatDateTime(createdAt)}</span>
-                  </div>
-                </>
-              ),
-            },
-            {
-              header: 'Status',
-              cell: (job) => (
-                <div className="flex flex-col items-start gap-1 phone:items-end">
-                  <LabStatusBadge status={job.labStatus} />
-                  {job.balancePaise > 0 && (
-                    <span className="flex flex-wrap items-center gap-x-2 phone:justify-end">
-                      <BillStatusBadge
-                        bill={{ ...job, status: 'issued', onIpdAccount: false }}
-                      />
-                      <span className="text-small whitespace-nowrap tabular-nums">
-                        {formatINR(job.balancePaise)} to pay
-                      </span>
-                    </span>
-                  )}
+      <DataTable
+        caption="Lab bills waiting for a sample or a report, oldest first"
+        rows={jobs}
+        rowKey={(job) => job.id}
+        rowHref={(job) => `/bills/${job.id}`}
+        empty={
+          <EmptyState title="Nothing is waiting">
+            A new lab bill appears here until its report is ready.
+          </EmptyState>
+        }
+        columns={[
+          {
+            header: 'Patient',
+            cell: ({ patient }) => (
+              <PersonCell
+                {...patient}
+                below={
+                  <>
+                    <span className="whitespace-nowrap">{patient.uhid},</span>{' '}
+                    <span className="inline-block">{ageAndSex(patient)}</span>
+                  </>
+                }
+              />
+            ),
+          },
+          {
+            header: 'Tests',
+            isLong: true,
+            // The bill has no column of its own: the button must fit on a tablet.
+            cell: ({ tests, referredBy, billNo, createdAt }) => (
+              <>
+                {tests.join(', ')}
+                <div className="text-small text-quiet">
+                  {referredBy && <div>Referred by {referredBy}</div>}
+                  <span className="whitespace-nowrap">{billNo},</span>{' '}
+                  <span className="inline-block">{formatDateTime(createdAt)}</span>
                 </div>
-              ),
-            },
-            {
-              header: 'Next step',
-              className: 'phone:items-center phone:pt-2 print:hidden',
-              cell: (job) => (
-                <Button
-                  className="w-full"
-                  aria-label={`${NEXT_STEP[job.labStatus].button}, ${job.patient.name}`}
-                  // Unlike `disabled` this keeps the focus on the button.
-                  aria-disabled={busyId !== null}
-                  onClick={() => move(job)}
-                >
-                  {isPending && busyId === job.id
-                    ? 'Saving…'
-                    : NEXT_STEP[job.labStatus].button}
-                </Button>
-              ),
-            },
-          ]}
-        />
-      </div>
-    </>
+              </>
+            ),
+          },
+          {
+            header: 'Status',
+            cell: (job) => (
+              <div className="flex flex-col items-start gap-1 phone:items-end">
+                <LabStatusBadge status={job.labStatus} />
+                {job.balancePaise > 0 && (
+                  <span className="flex flex-wrap items-center gap-x-2 phone:justify-end">
+                    <BillStatusBadge
+                      bill={{ ...job, status: 'issued', onIpdAccount: false }}
+                    />
+                    <span className="text-small whitespace-nowrap tabular-nums">
+                      {formatINR(job.balancePaise)} to pay
+                    </span>
+                  </span>
+                )}
+              </div>
+            ),
+          },
+          {
+            header: 'Next step',
+            className: 'phone:items-center phone:pt-2 print:hidden',
+            cell: (job) => (
+              <Button
+                variant="soft"
+                size="little"
+                className="w-full"
+                aria-label={`${NEXT_STEP[job.labStatus].button}, ${job.patient.name}`}
+                // Unlike `disabled` this keeps the focus on the button.
+                aria-disabled={busyId !== null}
+                onClick={() => move(job)}
+              >
+                {isPending && busyId === job.id
+                  ? 'Saving…'
+                  : NEXT_STEP[job.labStatus].button}
+              </Button>
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }
 

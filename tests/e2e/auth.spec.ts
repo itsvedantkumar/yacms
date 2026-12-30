@@ -4,6 +4,7 @@ import { expectAccessible, expectOnScale } from './checks';
 import {
   expect,
   expectNoSidewaysScroll,
+  homeTitle,
   main,
   openMenu,
   signIn,
@@ -57,7 +58,7 @@ test('a password copied with a space around it still signs in', async ({ page })
   await page.getByLabel('Username').fill(` ${USERS.lab.username} `);
   await page.getByLabel('Password', { exact: true }).fill(` ${USERS.lab.password} `);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 });
 
 test('a login page left open during an update says so and works after a reload', async ({
@@ -83,7 +84,7 @@ test('a login page left open during an update says so and works after a reload',
   await page.getByLabel('Username').fill(USERS.lab.username);
   await page.getByLabel('Password', { exact: true }).fill(USERS.lab.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 });
 
 test('a clinic has no front page and no sign-in without a password', async ({
@@ -129,8 +130,13 @@ test('a user signs in and out again', async ({ page }) => {
   await signIn(page, 'front_desk');
   await expectNoSidewaysScroll(page);
   const menu = await openMenu(page);
-  await expect(menu).toContainText(USERS.front_desk.name);
-  await expect(menu).toContainText('front desk');
+  // Beside the search on a laptop, in the open menu on a phone.
+  const person = page
+    .locator('[data-shell=header], dialog[open]')
+    .getByText(USERS.front_desk.name, { exact: true })
+    .filter({ visible: true });
+  await expect(person).toHaveCount(1);
+  await expect(person.locator('..')).toContainText('front desk');
   await menu.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/');
@@ -150,7 +156,7 @@ const MENUS = {
       ['Reports', '/reports'],
       ['Settings', '/settings/clinic'],
     ],
-    primary: 'New visit',
+    buttons: ['Day end report'],
   },
   front_desk: {
     links: [
@@ -163,7 +169,7 @@ const MENUS = {
       ['Pending payments', '/dues'],
       ['My collection', '/reports/day-end'],
     ],
-    primary: 'New visit',
+    buttons: ['Register', 'New visit'],
   },
   pharmacy: {
     links: [
@@ -173,7 +179,7 @@ const MENUS = {
       ['Pharmacy', '/pharmacy'],
       ['My collection', '/reports/day-end'],
     ],
-    primary: 'New sale',
+    buttons: ['Add stock', 'New sale'],
   },
   lab: {
     links: [
@@ -183,21 +189,28 @@ const MENUS = {
       ['Lab', '/lab'],
       ['My collection', '/reports/day-end'],
     ],
-    primary: 'New lab bill',
+    buttons: ['New lab bill'],
   },
 } as const;
 
 for (const role of ['owner', 'front_desk', 'pharmacy', 'lab'] as const) {
-  test(`the menu and the header of ${role} hold what that login may open`, async ({
+  test(`the menu, the header and Home of ${role} hold what that login may open`, async ({
     openAs,
   }) => {
     const page = await openAs(role);
     await page.goto('/');
     const header = page.getByRole('banner');
-    await expect(header.getByRole('link')).toHaveText(['Register', MENUS[role].primary]);
+    await expect(header.getByRole('combobox', { name: 'Find a patient' })).toBeVisible();
+    await expect(header.getByRole('link')).toHaveCount(0);
+    const buttons = page.locator('[data-page-actions]').getByRole('link');
+    await expect(buttons).toHaveText([...MENUS[role].buttons]);
     const links = (await openMenu(page)).getByRole('link');
     const found = await links.evaluateAll((all) =>
-      all.map((link) => [link.textContent, link.getAttribute('href')])
+      all.map((link) => [
+        // Without the number of bills.
+        link.textContent.replace(/ \d+ bills?$/, ''),
+        link.getAttribute('href'),
+      ])
     );
     expect(found).toEqual([
       ...MENUS[role].links,
@@ -270,7 +283,7 @@ test('a temporary password opens nothing until it is replaced', async ({
   await page.getByLabel('New password', { exact: true }).fill('my own secret 1');
   await page.getByLabel('New password again', { exact: true }).fill('my own secret 1');
   await page.getByRole('button', { name: 'Save new password' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 });
 
 test('strangers who guess cannot keep someone out of a browser they have used', async ({
@@ -314,7 +327,7 @@ test('the pharmacy may not open an OPD bill', async ({ openAs, seeded }) => {
   await page.goto(`/bills/${seeded.partPaid}`);
   await expect(page.getByRole('heading', { name: 'Not allowed' })).toBeVisible();
   await main(page).getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  await expect(homeTitle(page)).toBeVisible();
 });
 
 test('an address that does not exist says so', async ({ openAs }) => {

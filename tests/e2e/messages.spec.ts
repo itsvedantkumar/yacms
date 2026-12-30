@@ -68,7 +68,7 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
 
   // What stands in the row before the button is pressed stays where it is.
   const row = [
-    main(page).getByText('Balance due'),
+    page.getByRole('heading', { level: 1, name }),
     main(page).getByRole('link', { name: 'New visit' }),
     button(page, WELCOME),
   ];
@@ -102,6 +102,7 @@ test('a new patient is welcomed with the patient ID, and again when nothing open
   expect(await messageOf(page, WELCOME)).toEqual({ to: `/91${phone}`, text });
 
   await page.reload();
+  await expect(main(page).getByText('All paid')).toBeVisible();
   await expect(main(page).getByRole('link', { name: 'New visit' })).toBeVisible();
   await expect(button(page, WELCOME)).toHaveCount(0);
 });

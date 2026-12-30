@@ -12,12 +12,17 @@ type Payment = DayEnd['payments'][number];
 /** Every payment and refund of the day, to find the one that makes the cash not match. */
 export function PaymentList({ report, isOwner }: { report: DayEnd; isOwner: boolean }) {
   return (
-    <details id="payments" className="group break-inside-avoid unfold-on-paper">
-      <summary className="flex min-h-control w-fit cursor-pointer items-center gap-2 marker:hidden hover:text-accent">
-        <span className="group-open:rotate-90 print:hidden">
+    <details
+      id="payments"
+      data-card
+      data-flush
+      className="group card break-inside-avoid unfold-on-paper print:mt-5"
+    >
+      <summary className="card-head cursor-pointer rounded-card border-line -outline-offset-2 marker:hidden group-open:rounded-b-none group-open:border-b hover:text-accent-dark print:border-0">
+        <h2>All payments and refunds ({report.payments.length})</h2>
+        <span className="text-quiet group-open:rotate-90 print:hidden">
           <Icon name="chevron" />
         </span>
-        <h2>All payments and refunds ({report.payments.length})</h2>
       </summary>
       <DataTable
         caption="All payments and refunds of this day"

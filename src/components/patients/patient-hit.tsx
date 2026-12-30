@@ -1,4 +1,5 @@
 import type { Patient } from '@/services/patients';
+import { PersonCell } from '../avatar';
 import { ageAndSex } from '../format';
 
 /** A patient in the list of the search, with what this person may see they owe. */
@@ -15,11 +16,10 @@ export function toPatientHit(patient: PatientHit): PatientHit {
 /** Name, and below it the patient ID, age, sex and phone number. */
 export function PatientLines({ patient }: { patient: PatientHit }) {
   return (
-    <div className="min-w-0">
-      <div className="font-semibold wrap-break-word">{patient.name}</div>
-      <div className="text-small text-quiet tabular-nums">
-        {[patient.uhid, ageAndSex(patient), patient.phone].filter(Boolean).join(', ')}
-      </div>
-    </div>
+    <PersonCell
+      id={patient.id}
+      name={patient.name}
+      below={[patient.uhid, ageAndSex(patient), patient.phone].filter(Boolean).join(', ')}
+    />
   );
 }

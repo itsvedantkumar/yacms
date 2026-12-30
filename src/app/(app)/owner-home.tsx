@@ -1,18 +1,22 @@
+import { PersonCell } from '@/components/avatar';
 import { BarChart } from '@/components/bar-chart';
 import { LinkButton } from '@/components/button';
-import { BILL_TYPE_LABELS, formatDay, MODE_LABELS } from '@/components/format';
+import { DataTable } from '@/components/data-table';
+import { BILL_TYPE_LABELS, formatDay } from '@/components/format';
 import { Icon } from '@/components/icon';
 import { Meter } from '@/components/meter';
 import { Panel } from '@/components/panel';
 import { Split } from '@/components/split';
 import { StatCards } from '@/components/stat';
+import { StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
-import { listOpd } from '@/services/appointments';
+import { listOpd, type OpdDoctor } from '@/services/appointments';
 import type { BillType } from '@/services/bills/insert';
 import { listDoctors } from '@/services/doctors';
 import {
   admittedNow,
+  collectedByThisTimeLastWeek,
   collectedByType,
   collectedToday,
   collectionByDay,
@@ -20,9 +24,9 @@ import {
 import { dues } from '@/services/patient-history';
 import { listSummaryWork } from '@/services/summaries';
 import { admittedRow } from './doctor-home';
+import { comparedLine, withDoctors } from './greeting';
 import {
   admittedCard,
-  DoctorsToday,
   feesCard,
   type Home,
   HomePage,
@@ -33,9 +37,10 @@ import {
 } from './home-parts';
 
 export const OwnerHome: Home = async ({ db, actor }) => {
-  const [collected, days, departments, oldest, doctors, admitted, { toSign }] =
+  const [collected, lastWeek, days, departments, oldest, doctors, admitted, { toSign }] =
     await Promise.all([
       collectedToday(db, actor),
+      collectedByThisTimeLastWeek(db, actor),
       collectionByDay(db, actor, 14),
       collectedByType(db, actor),
       dues(db, actor, { before: istDate(), limit: SHORT }),
@@ -46,6 +51,7 @@ export const OwnerHome: Home = async ({ db, actor }) => {
     ]);
   const isNew = doctors.length === 0 && (await listDoctors(db, actor)).length === 0;
   const visits = visitsOf(doctors);
+  const collectedPaise = collected.reduce((sum, { paise }) => sum + paise, 0);
   return (
     <HomePage
       actor={actor}
@@ -59,15 +65,18 @@ export const OwnerHome: Home = async ({ db, actor }) => {
             href: '/reports/day-end',
             icon: 'money',
             look: 'filled',
-            value: formatINR(collected.reduce((sum, { paise }) => sum + paise, 0)),
+            value: formatINR(collectedPaise),
             label: 'Collected today',
-            note: collected
-              // A line never ends between a mode and its amount.
-              .map(({ mode, paise }) => `${MODE_LABELS[mode]}\u00a0${formatINR(paise)}`)
-              .join(', '),
+            note: comparedLine(collectedPaise, lastWeek),
           },
           feesCard(visits, '/opd'),
-          { href: '/opd', icon: 'opd', value: visits.booked, label: 'OPD visits today' },
+          {
+            href: '/opd',
+            icon: 'opd',
+            value: visits.booked,
+            label: 'OPD visits today',
+            note: withDoctors(visits.sitting),
+          },
           admittedCard(admitted),
         ]}
       />
@@ -75,8 +84,8 @@ export const OwnerHome: Home = async ({ db, actor }) => {
         mode="aside"
         pane={
           <>
+            <Departments departments={departments} />
             <PendingPayments bills={oldest} />
-            <DoctorsToday doctors={doctors} />
           </>
         }
       >
@@ -85,7 +94,7 @@ export const OwnerHome: Home = async ({ db, actor }) => {
           <ShortList title="Summaries to sign" rows={toSign.map(admittedRow)} />
         )}
         <Collection days={days} />
-        <Departments departments={departments} />
+        <DoctorsTable doctors={doctors} />
       </Split>
     </HomePage>
   );
@@ -147,6 +156,62 @@ function shortRupees(paise: number): string {
   if (rupees >= 100_000) return `₹${oneDecimal.format(rupees / 100_000)}L`;
   if (rupees >= 1000) return `₹${oneDecimal.format(rupees / 1000)}k`;
   return `₹${rupees}`;
+}
+
+/** The visits of each doctor today, and what was paid and is still to be paid for them. */
+function DoctorsTable({ doctors }: { doctors: OpdDoctor[] }) {
+  const rows = doctors.map((doctor) => {
+    const visits = doctor.sittings
+      .flatMap((sitting) => sitting.visits)
+      .filter(({ status }) => status === 'booked');
+    return {
+      ...doctor,
+      booked: visits.length,
+      paidPaise: visits.reduce((sum, { bill }) => sum + (bill?.paidPaise ?? 0), 0),
+      owedPaise: visitsOf([doctor]).owedPaise,
+    };
+  });
+  return (
+    <DataTable
+      title="Doctors today"
+      caption="Doctors today"
+      rows={rows}
+      rowKey={({ id }) => id}
+      rowHref={({ id }) => `/opd?doctor=${id}`}
+      empty={<p className="text-quiet">No doctor sits today.</p>}
+      columns={[
+        {
+          header: 'Doctor',
+          cell: ({ id, name, speciality }) => (
+            <PersonCell id={id} name={name} below={speciality} />
+          ),
+        },
+        {
+          header: 'Patients',
+          isNumber: true,
+          // Visits to a doctor who is away are to be moved, not seen.
+          cell: ({ isAway, booked }) =>
+            isAway ? <StatusBadge tone="warn">Away</StatusBadge> : booked,
+        },
+        {
+          header: 'Fees collected',
+          isNumber: true,
+          cell: ({ isAway, paidPaise }) =>
+            (!isAway || paidPaise > 0) && formatINR(paidPaise),
+        },
+        {
+          header: 'Not collected',
+          isNumber: true,
+          cell: ({ isAway, owedPaise }) =>
+            owedPaise > 0 ? (
+              <StatusBadge tone="warn">{formatINR(owedPaise)}</StatusBadge>
+            ) : (
+              !isAway && <span className="text-quiet">None</span>
+            ),
+        },
+      ]}
+    />
+  );
 }
 
 /** How the money of today is shared out. A department that gave back more has no bar. */

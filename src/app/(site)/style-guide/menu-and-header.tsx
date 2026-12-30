@@ -58,7 +58,7 @@ export function MenuAndHeader() {
         code="AppHeader, UserName"
         use="At the top right of every screen, across from the patient search."
       >
-        <ul className="grid gap-4 sm:grid-cols-2">
+        <ul className="grid gap-4 card p-gutter sm:grid-cols-2">
           {PEOPLE.map(({ actor, title }) => (
             <li key={title} className="flex min-w-0 items-center gap-3">
               <Avatar {...actor} size="lg" />

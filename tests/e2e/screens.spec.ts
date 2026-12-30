@@ -41,9 +41,11 @@ test('dialogs', async ({ openAs }, { project }) => {
     page,
     SCREENS.find(({ name }) => name === 'bill')!
   );
-  await page.getByRole('button', { name: 'Take payment' }).click();
+  await page.getByRole('button', { name: /^Collect ₹/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await shoot(page, 'dialog-payment', project.name);
+  await shoot(page, 'dialog-collect', project.name);
+  await page.getByRole('button', { name: /^Part payment or/ }).click();
+  await shoot(page, 'dialog-collect-more', project.name);
   await page.goto('/opd/new');
   await page.getByRole('button', { name: 'Register new patient' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();

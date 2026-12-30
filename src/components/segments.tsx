@@ -9,7 +9,7 @@ import { useEarlyInput } from './use-early-input';
 /** The grey track, in a card and on the ground of a page. */
 const TRACK = 'flex min-w-0 flex-wrap gap-1 rounded-lg segment-track p-1 print:hidden';
 const PART =
-  'flex min-h-9 flex-auto items-center justify-center gap-1.5 rounded-sm px-3 text-center font-medium text-quiet pointer-coarse:min-h-control max-lg:min-h-control';
+  'flex min-h-9 flex-auto items-center justify-center gap-1.5 rounded-sm px-3 text-center font-medium pointer-coarse:min-h-control max-lg:min-h-control';
 const CHOSEN = 'bg-surface text-accent-dark shadow-chosen';
 
 export type SegmentLink = {
@@ -37,24 +37,9 @@ export function Segments({
   /** For names that may be long or many: a list to choose from on a phone. */
   selectOnPhone?: boolean;
 }) {
-  const router = useRouter();
   return (
     <>
-      {selectOnPhone && (
-        <div className="md:hidden print:hidden">
-          <Select
-            aria-label={label}
-            value={links.find(({ isCurrent }) => isCurrent)?.href}
-            onChange={(event) => router.push(event.target.value)}
-          >
-            {links.map(({ href, label, endText }) => (
-              <option key={href} value={href}>
-                {endText ? `${label}, ${endText}` : label}
-              </option>
-            ))}
-          </Select>
-        </div>
-      )}
+      {selectOnPhone && <LinkList label={label} links={links} />}
       <nav
         aria-label={label}
         className={`${TRACK} ${selectOnPhone ? 'max-md:hidden' : ''}`}
@@ -64,7 +49,7 @@ export function Segments({
             key={href}
             href={href}
             aria-current={isCurrent ? current : undefined}
-            className={`${PART} ${isCurrent ? CHOSEN : 'hover:text-ink'}`}
+            className={`${PART} ${isCurrent ? CHOSEN : 'text-quiet hover:text-ink'}`}
           >
             {label}
             {end && <span className="font-normal tabular-nums">{end}</span>}
@@ -72,6 +57,28 @@ export function Segments({
         ))}
       </nav>
     </>
+  );
+}
+
+/** The same links as a list to choose from, on a phone. */
+function LinkList({ label, links }: { label: string; links: SegmentLink[] }) {
+  const router = useRouter();
+  const ref = useRef<HTMLDivElement>(null);
+  useEarlyInput(ref);
+  return (
+    <div ref={ref} className="md:hidden print:hidden">
+      <Select
+        aria-label={label}
+        value={links.find(({ isCurrent }) => isCurrent)?.href}
+        onChange={(event) => router.push(event.target.value)}
+      >
+        {links.map(({ href, label, endText }) => (
+          <option key={href} value={href}>
+            {endText ? `${label}, ${endText}` : label}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }
 
@@ -118,7 +125,7 @@ export function SegmentChoice<Value extends string>({
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className={`${PART} relative cursor-pointer hover:text-ink has-checked:bg-surface has-checked:text-accent-dark has-checked:shadow-chosen has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}
+            className={`${PART} relative cursor-pointer text-quiet hover:text-ink has-checked:bg-surface has-checked:text-accent-dark has-checked:shadow-chosen has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}
           >
             <input
               type="radio"

@@ -582,7 +582,8 @@
    both what has `data-first`, such as what a patient owes. */
 @utility split-aside {
   @variant stacked {
-    & > * {
+    /* By its name, or the grid of the column itself would win. */
+    & > .page-blocks {
       display: contents;
     }
     & [data-first] {

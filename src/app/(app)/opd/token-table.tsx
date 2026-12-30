@@ -35,6 +35,14 @@ type Props = CollectRights & {
   onCollected?: (visitId: number) => void;
 };
 
+/**
+ * Where there is no room for a column, the kind of visit stands below the name, or below
+ * the fee where the line below the name is longer.
+ */
+const VISIT_COLUMN = {
+  patient: { cell: '@2xl:table-cell', below: '@2xl:hidden' },
+  visit: { cell: '@3xl:table-cell', below: '@3xl:hidden' },
+};
 const CELL = 'wide:h-row wide:border-t wide:border-line wide:px-2.5 phone:block';
 const HEAD = 'h-9.5 px-2.5 text-small font-medium text-quiet';
 
@@ -43,8 +51,10 @@ const HEAD = 'h-9.5 px-2.5 text-small font-medium text-quiet';
  * a phone a token is one line. Goes into a `Panel isFlush`.
  */
 export function TokenTable({ caption, groups, hasHeads = true, ...row }: Props) {
+  const visitColumn = VISIT_COLUMN[row.opens].cell;
   return (
-    <div className="@container">
+    // Clipped, so that the tint of an open last row keeps to the corners of the card.
+    <div className="@container overflow-clip rounded-b-card">
       <table role="table" className="w-full border-collapse wide:table-fixed phone:block">
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup" className="phone:sr-only">
@@ -62,7 +72,7 @@ export function TokenTable({ caption, groups, hasHeads = true, ...row }: Props) 
             <th
               role="columnheader"
               scope="col"
-              className={`hidden w-29 text-left @2xl:table-cell ${HEAD}`}
+              className={`hidden w-29 text-left ${visitColumn} ${HEAD}`}
             >
               Visit
             </th>
@@ -121,32 +131,45 @@ function TokenRow({
     opens === 'patient'
       ? `/patients/${patient.id}`
       : opdHref({ date, doctor: doctor.id, visit: id });
-  const about = opens === 'patient' ? [] : [patient.uhid];
+  const visitColumn = VISIT_COLUMN[opens];
   // For a doctor who is away the patient is called and moved first.
   const canCollect = owedPaise > 0 && !isAway && (bill ? mayTake : services !== null);
+  // Words in place of the button: on a phone they stand below the amount.
+  const isStacked = owedPaise > 0 && !canCollect;
+  const beside = isStacked ? 'phone:row-span-2' : '';
   return (
     <tr
       role="row"
       aria-current={isCurrent ? 'true' : undefined}
       className={`linked-row phone:grid phone:grid-cols-token phone:items-center phone:gap-2.5 phone:border-t phone:border-line phone:px-gutter phone:py-2.5 ${isCurrent ? 'bg-tint' : 'hover:bg-hover'} ${isCancelled ? 'text-quiet' : ''}`}
     >
-      <td role="cell" className={`${CELL} wide:pl-gutter`}>
+      <td role="cell" className={`${CELL} wide:pl-gutter ${beside}`}>
         <span
           className={`grid size-8 place-items-center rounded-sm font-semibold tabular-nums ${isCurrent ? 'bg-surface' : 'bg-ground'} ${isCancelled ? 'line-through' : 'text-text'}`}
         >
           {tokenNo}
         </span>
       </td>
-      <td role="cell" className={`${CELL} min-w-0 wide:py-1.5`}>
+      <td role="cell" className={`${CELL} min-w-0 wide:py-1.5 ${beside}`}>
         <PersonCell
           id={patient.id}
           name={patient.name}
           below={
             <>
-              {[...about, ageAndSex(patient)].join(', ')}
-              <span className="@2xl:hidden phone:hidden">
-                , {VISIT_TYPE_LABELS[visitType]}
-              </span>
+              {opens === 'visit' && (
+                <span className="phone:hidden">{patient.uhid}, </span>
+              )}
+              <span className="whitespace-nowrap">{ageAndSex(patient)}</span>
+              {opens === 'patient' && (
+                <span className={`phone:hidden ${visitColumn.below}`}>
+                  , {VISIT_TYPE_LABELS[visitType]}
+                </span>
+              )}
+              {opens === 'visit' && !mustCall && patient.phone && (
+                <span className={isCancelled ? 'phone:hidden' : ''}>
+                  , <span className="whitespace-nowrap">{patient.phone}</span>
+                </span>
+              )}
               {mustCall && (
                 <span className="block">
                   <PhoneNumber phone={patient.phone} mustCall />
@@ -166,12 +189,15 @@ function TokenRow({
           </Link>
         </PersonCell>
       </td>
-      <td role="cell" className={`${CELL} hidden @2xl:table-cell phone:hidden`}>
+      <td role="cell" className={`${CELL} hidden ${visitColumn.cell} phone:hidden`}>
         <span className={`whitespace-nowrap ${isCancelled ? 'line-through' : ''}`}>
           {VISIT_TYPE_LABELS[visitType]}
         </span>
       </td>
-      <td role="cell" className={`${CELL} text-right font-medium tabular-nums`}>
+      <td
+        role="cell"
+        className={`${CELL} text-right font-medium tabular-nums ${isStacked ? 'phone:col-span-2 phone:self-end' : ''}`}
+      >
         {owedPaise > 0 ? (
           <StatusBadge tone="warn">{formatINR(owedPaise)}</StatusBadge>
         ) : (
@@ -179,13 +205,24 @@ function TokenRow({
             {formatINR(bill ? bill.totalPaise : feePaise)}
           </span>
         )}
+        {opens === 'visit' && (
+          <span
+            className={`block text-small font-normal whitespace-nowrap text-quiet ${visitColumn.below}`}
+          >
+            {VISIT_TYPE_LABELS[visitType]}
+          </span>
+        )}
       </td>
-      <td role="cell" className={`${CELL} text-right wide:pr-gutter`}>
+      <td
+        role="cell"
+        className={`${CELL} text-right wide:pr-gutter ${isStacked ? 'phone:col-span-2 phone:self-start' : ''}`}
+      >
         {canCollect ? (
           <CollectButton
             name={patient.name}
             size="little"
-            variant="soft"
+            // On the tint of the open row a soft one would not be seen.
+            variant={isCurrent ? 'secondary' : 'soft'}
             focusAfter="row"
             what={
               bill

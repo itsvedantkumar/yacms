@@ -13,19 +13,19 @@ import { getDb } from '@/db/client';
 import { appUrl } from '@/domain/app-url';
 import { istDate } from '@/domain/dates';
 import { isPublicDemo } from '@/domain/demo';
-import { formatINR } from '@/domain/money';
 import { squareCode } from '@/domain/square-code';
 import { listBills } from '@/services/bills';
+import { listServices } from '@/services/catalog';
 import {
   type AdmissionRow,
   patientAdmissions,
-  patientBalance,
   patientVisits,
 } from '@/services/patient-history';
 import { getPatient, mayWelcome, type Patient } from '@/services/patients';
 import { patientPrescriptions } from '@/services/photos';
 import { AddPrescription } from './add-prescription';
-import { History } from './history';
+import { History, Visits } from './history';
+import { OwedCard, unpaidToday } from './owed-card';
 
 export const metadata: Metadata = { title: 'Patient' };
 
@@ -43,50 +43,67 @@ export default async function PatientPage({ params, searchParams }: Props) {
   const patientId = idParam((await params).id);
   const { all, add } = await searchParams;
   const shown = all ? ALL : SHORT;
+  const today = istDate();
   const db = await getDb();
   const patient = await orNotFound(getPatient(db, actor, patientId));
-  // One more than is shown tells whether there are older ones.
-  const page = { patientId, limit: shown + 1 };
-  const [balancePaise, admissions, bills, visits, prescriptions] = await Promise.all([
-    patientBalance(db, actor, patientId),
+  // Also those that are not shown: what is owed may be on an old one.
+  const everything = { patientId, limit: ALL };
+  const [admissions, bills, visits, prescriptions] = await Promise.all([
     patientAdmissions(db, actor, patientId),
-    listBills(db, actor, page),
-    can(actor, 'appointment.manage') ? patientVisits(db, actor, page) : [],
+    listBills(db, actor, everything),
+    can(actor, 'appointment.manage') ? patientVisits(db, actor, everything) : [],
     patientPrescriptions(db, actor, patientId),
   ]);
+  const unpaid = unpaidToday(visits, today);
+  const services =
+    unpaid.length > 0 && can(actor, 'bill.create.opd')
+      ? await listServices(db, actor, 'opd', { activeOnly: true })
+      : null;
   const stay = admissions.find((admission) => admission.status === 'admitted');
   return (
     <Page
       title={patient.name}
+      person={{ id: patientId, name: patient.name }}
       badge={stay && <StatusBadge tone="good">Admitted now</StatusBadge>}
       subtitle={
-        <span className="tabular-nums">{`${patient.uhid}, ${ageAndSex(patient)}`}</span>
+        <span className="flex flex-wrap gap-x-4 tabular-nums">
+          <span>{`${patient.uhid}, ${ageAndSex(patient)}`}</span>
+          {patient.phone && <span>{patient.phone}</span>}
+        </span>
       }
       back={{ href: '/patients', label: 'Back to patients' }}
-      // Above the history and not in the pane, which on a phone comes after all of it.
-      filters={
-        <Balance actor={actor} balancePaise={balancePaise} isAdmitted={Boolean(stay)} />
-      }
       actions={
         <>
-          <Jobs actor={actor} patientId={patientId} stay={stay} />
           {mayWelcome(actor, patient) && <WelcomeButton patientId={patientId} />}
+          <Jobs actor={actor} patientId={patientId} stay={stay} />
         </>
       }
     >
       <Split
-        mode="stack"
-        pane={<Details patient={patient} canEdit={can(actor, 'patient.update')} />}
+        mode="aside"
+        pane={
+          <>
+            <OwedCard
+              actor={actor}
+              name={patient.name}
+              bills={bills}
+              visits={unpaid}
+              services={services}
+              isAdmitted={Boolean(stay)}
+            />
+            <Visits patientId={patientId} visits={visits} shown={shown} />
+            <Details patient={patient} canEdit={can(actor, 'patient.update')} />
+          </>
+        }
       >
         <History
           actor={actor}
           patientId={patientId}
-          visits={visits}
           prescriptions={prescriptions}
           addPrescription={
             <AddPrescription
               patient={{ id: patientId, name: patient.name, uhid: patient.uhid }}
-              today={istDate()}
+              today={today}
               photos={prescriptions.length}
               // Only an address: whoever opens it has to sign in.
               code={
@@ -97,6 +114,7 @@ export default async function PatientPage({ params, searchParams }: Props) {
               opensAtOnce={add === 'prescription'}
             />
           }
+          visits={visits}
           bills={bills}
           admissions={admissions}
           shown={shown}
@@ -106,37 +124,7 @@ export default async function PatientPage({ params, searchParams }: Props) {
   );
 }
 
-function Balance({
-  actor,
-  balancePaise,
-  isAdmitted,
-}: {
-  actor: Actor;
-  balancePaise: number;
-  isAdmitted: boolean;
-}) {
-  const label = balancePaise < 0 ? 'Refund due' : 'Balance due';
-  return (
-    <div className="flex max-w-sm flex-col justify-center md:min-h-control">
-      <p className="flex items-baseline gap-2">
-        <span className="text-quiet">{label}</span>
-        <span className="text-title font-semibold tabular-nums">
-          {formatINR(Math.abs(balancePaise))}
-        </span>
-      </p>
-      {(actor.role === 'pharmacy' || actor.role === 'lab') && (
-        <p className="text-small text-quiet">On {actor.role} bills only.</p>
-      )}
-      {isAdmitted && (
-        <p className="text-small text-quiet">
-          The current stay is billed at discharge and is not in this amount.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** What this desk does next for the patient; the first is what it does all day. */
+/** What this desk does next for the patient; the last is what it does all day. */
 function Jobs({
   actor,
   patientId,
@@ -147,48 +135,62 @@ function Jobs({
   stay: AdmissionRow | undefined;
 }) {
   const jobs = [
-    can(actor, 'appointment.manage') && {
-      href: `/opd/new?patient=${patientId}`,
-      label: 'New visit',
-    },
-    can(actor, 'admission.manage') &&
-      (stay
-        ? { href: `/ipd/${stay.id}`, label: 'Open IPD stay' }
-        : { href: `/ipd/new?patient=${patientId}`, label: 'Admit' }),
-    can(actor, 'bill.create.pharmacy') && {
-      href: `/pharmacy/sale/new?patient=${patientId}`,
-      label: 'New sale',
+    can(actor, 'statement.read') && {
+      href: `/statement/${patientId}`,
+      label: 'Statement',
     },
     can(actor, 'bill.create.lab') && {
       href: `/lab/bill/new?patient=${patientId}`,
       label: 'New lab bill',
     },
-    can(actor, 'statement.read') && {
-      href: `/statement/${patientId}`,
-      label: 'Statement',
+    can(actor, 'bill.create.pharmacy') && {
+      href: `/pharmacy/sale/new?patient=${patientId}`,
+      label: 'New sale',
+    },
+    can(actor, 'admission.manage') &&
+      (stay
+        ? { href: `/ipd/${stay.id}`, label: 'Open IPD stay' }
+        : { href: `/ipd/new?patient=${patientId}`, label: 'Admit' }),
+    can(actor, 'appointment.manage') && {
+      href: `/opd/new?patient=${patientId}`,
+      label: 'New visit',
     },
   ].filter((job) => job !== false);
-  return jobs.map(({ href, label }, i) => (
-    <LinkButton key={href} href={href} variant={i === 0 ? 'primary' : 'secondary'}>
-      {label}
-    </LinkButton>
-  ));
+  return jobs.map(({ href, label }, i) => {
+    const isMain = i === jobs.length - 1;
+    return (
+      <LinkButton
+        key={href}
+        href={href}
+        variant={isMain ? 'primary' : 'secondary'}
+        icon={isMain ? 'add' : undefined}
+      >
+        {label}
+      </LinkButton>
+    );
+  });
 }
 
+/** What the head of the page does not say. */
 function Details({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
   const facts = [
-    // The title of the page cuts off a long name.
-    { label: 'Name', value: patient.name },
-    { label: 'Patient ID', value: patient.uhid },
-    { label: 'Age and sex', value: ageAndSex(patient) },
+    !patient.phone && { label: 'Phone number', value: 'Not given' },
     !patient.dobEstimated && { label: 'Date of birth', value: formatDay(patient.dob) },
-    { label: 'Phone number', value: patient.phone ?? 'Not given' },
     patient.guardianName && { label: "Guardian's name", value: patient.guardianName },
-    patient.address && { label: 'Address', value: patient.address },
+    { label: 'Address', value: patient.address || 'Not given' },
   ].filter((fact) => !!fact);
   return (
-    <Panel title="Details">
-      <dl className="grid grid-cols-auto-wide gap-x-6 gap-y-2">
+    <Panel
+      title="Details"
+      actions={
+        canEdit && (
+          <Link href={`/patients/${patient.id}/edit`} className={linkButtonClass}>
+            Edit details
+          </Link>
+        )
+      }
+    >
+      <dl className="grid grid-cols-auto-wide gap-x-5 gap-y-2">
         {facts.map(({ label, value }) => (
           <div key={label} className="contents">
             <dt className="text-quiet">{label}</dt>
@@ -196,11 +198,6 @@ function Details({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
           </div>
         ))}
       </dl>
-      {canEdit && (
-        <Link href={`/patients/${patient.id}/edit`} className={`mt-2 ${linkButtonClass}`}>
-          Edit details
-        </Link>
-      )}
     </Panel>
   );
 }

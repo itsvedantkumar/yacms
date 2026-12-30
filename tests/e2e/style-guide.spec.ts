@@ -26,6 +26,22 @@ test('the style guide shows every section and can be used by everyone', async ({
   }
 });
 
+test('the window to collect opens for a try, and sends nothing', async ({ page }) => {
+  await page.goto('/style-guide');
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(request.url());
+  });
+  const section = page.locator('section#payment');
+  await section.getByRole('button', { name: 'Collect ₹300 from Asha Example' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Collect from Asha Example' });
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Collect ₹300' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(section.getByText('Nothing is saved in the style guide.')).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
 test('the list of sections follows the page and leads to each part', async ({ page }) => {
   await page.goto('/style-guide');
   const isLaptop = page.viewportSize()!.width >= 1024;

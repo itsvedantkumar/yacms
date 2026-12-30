@@ -73,6 +73,7 @@ const COLUMNS: Column<AssistantLinkRow>[] = [
   },
   {
     header: 'Action',
+    isHeaderHidden: true,
     // Without access it would work again as soon as the person gets that back.
     cell: ({ id, label, personName, state }) =>
       (state === 'working' || state === 'no_access') && (
@@ -80,7 +81,7 @@ const COLUMNS: Column<AssistantLinkRow>[] = [
           trigger="Turn off"
           triggerVariant="quiet"
           // As high as a finger needs, without making the row higher.
-          triggerClassName="-mx-3 -my-1.5 phone:-my-2.5"
+          triggerClassName="-mx-4 -my-1.5 phone:-my-2.5"
           title={`Turn off the link ${label} of ${personName}?`}
           confirmLabel="Turn off"
           action={turnOffLink}
@@ -115,31 +116,29 @@ export default async function AssistantsPage() {
       >
         <DataTable
           caption="Assistant links"
+          title={hasLinks ? 'Links' : undefined}
+          note={`Photos kept: ${room.count}, using ${megabytes(room.usedBytes)} MB of ${megabytes(room.roomBytes)} MB`}
+          more={
+            <p className="max-w-form py-2 text-small text-pretty text-quiet">
+              A link stops working after 30 days without use. It cannot read bills or
+              payments. It learns a patient&apos;s name only when it is given their number
+              with a prescription.
+            </p>
+          }
           columns={COLUMNS}
           rows={links}
           rowKey={({ id }) => id}
           empty={
             <EmptyState title="No links yet" action={<AddLinkButton />}>
-              A link lets one person&apos;s AI assistant add medicines, stock, doctors,
-              prices and new patients, and keep photos of suppliers&apos; bills and
-              prescriptions. You send it a photo, a voice note, a video or a message, and
-              it asks before it saves.
+              <p className="mx-auto max-w-form text-pretty">
+                A link lets one person&apos;s AI assistant add medicines, stock, doctors,
+                prices and new patients, and keep photos of suppliers&apos; bills and
+                prescriptions. You send it a photo, a voice note, a video or a message,
+                and it asks before it saves.
+              </p>
             </EmptyState>
           }
         />
-        {hasLinks && (
-          <div className="space-y-1 text-small text-quiet">
-            <p>
-              A link stops working after 30 days without use. It cannot read bills or
-              payments. It learns a patient&apos;s name only when it is given their number
-              with a prescription.
-            </p>
-            <p>
-              Photos kept: {room.count}, using {megabytes(room.usedBytes)} MB of{' '}
-              {megabytes(room.roomBytes)} MB.
-            </p>
-          </div>
-        )}
       </Page>
     </AddLink>
   );

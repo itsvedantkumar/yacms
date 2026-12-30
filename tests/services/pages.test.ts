@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import PrintBillPage from '@/app/(app)/bills/[id]/print/page';
+import DuesPage from '@/app/(app)/dues/page';
 import InterimPage from '@/app/(app)/ipd/[id]/interim/page';
 import SummaryPage from '@/app/(app)/ipd/[id]/summary/page';
 import AdmittedPage from '@/app/(app)/ipd/page';
@@ -225,7 +226,7 @@ test('the staff list says when a doctor login has no doctor', async () => {
   });
   const worksAs = async () =>
     rowsOf(await htmlOf(StaffPage, owner), 'Staff logins').find(([name]) =>
-      name!.startsWith('Login Listed')
+      name!.includes('Login Listed')
     )![2];
   expect(await worksAs()).toBe('Doctor: Dr Listed');
   await setActive(db, owner, { userId, isActive: false });
@@ -610,6 +611,19 @@ test('the reports say on paper whose they are', async () => {
     expect(html).toMatch(/hidden print:block"><p[^>]*>Example Clinic</);
   }
   expect(textOf(await htmlOf(DayEndPage, front))).toContain(`Taken by ${front.name}`);
+});
+
+test('a pending payment is collected from its row, but not by who may not take it', async () => {
+  const { billId } = await sale();
+  const rowFor = async (actor: Actor) =>
+    (await htmlOf(DuesPage, actor))
+      .split('<tr')
+      .find((row) => row.includes(`href="/dues?bill=${billId}"`))!;
+  const collect = /<button[^>]*aria-label="Collect ₹\S+ from \w/;
+  expect(await rowFor(front)).toMatch(collect);
+  const locked = await rowFor({ ...front, staffBilling: false });
+  expect(locked).toContain('₹');
+  expect(locked).not.toContain('<button');
 });
 
 test('the audit log says through which assistant link something was done', async () => {

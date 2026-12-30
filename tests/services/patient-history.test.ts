@@ -5,7 +5,7 @@ import { savePatient } from '@/app/(app)/patients/[id]/edit/actions';
 import type { Actor } from '@/auth/permissions';
 import { NEW_PATIENT } from '@/components/patients/patient-fields';
 import { type Db, getDb } from '@/db/client';
-import { admissions, bills, patients } from '@/db/schema';
+import { admissions, bills, doctorLeaves, patients } from '@/db/schema';
 import { ageLabel } from '@/domain/dates';
 import { ForbiddenError } from '@/domain/errors';
 import {
@@ -246,15 +246,23 @@ describe('patientVisits', () => {
     const other = await newPatient();
     await makeAppointment(db, { ...visit, patientId: other.id });
     const { billId, billNo } = await opdBill(patient.id, 0, first.id);
+    await db
+      .insert(doctorLeaves)
+      .values({ doctorId, date: '2026-03-09', createdBy: front.id });
 
     const rows = await patientVisits(db, front, { patientId: patient.id, limit: 10 });
     expect(rows.map((row) => row.id)).toEqual([later.id, first.id]);
-    expect(rows[0]).toMatchObject({ billId: null, billNo: null, feePaise: 20_000 });
+    expect(rows[0]).toMatchObject({
+      ...{ billId: null, billNo: null, feePaise: 20_000 },
+      isAway: true,
+    });
     expect(rows[1]).toMatchObject({
       date: '2026-03-02',
       startTime: '10:00:00',
       tokenNo: 4,
+      doctorId,
       doctorName: 'Dr Visit',
+      isAway: false,
       visitType: 'new',
       feePaise: 50_000,
       status: 'booked',

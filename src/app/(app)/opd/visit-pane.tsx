@@ -12,7 +12,6 @@ import type { BillView } from '@/services/bills';
 import type { Service } from '@/services/catalog';
 import { BillPane, PaneHead } from '../bills/bill-pane';
 import { CancelVisitButton } from './cancel-visit-button';
-
 import { shortDay } from './day-label';
 import { FeeForOwner } from './fee-for-owner';
 import { FeeBadge, PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
@@ -69,7 +68,7 @@ export function VisitPane({ actor, visit, bill, services, today, isAway }: Props
     </>
   );
   return (
-    <section aria-label={`Visit of ${patient.name}`} className="space-y-5">
+    <section aria-label={`Visit of ${patient.name}`} className="grid grid-cols-1 gap-5">
       {bill && !isCancelled ? (
         <BillPane
           actor={actor}
@@ -96,11 +95,11 @@ export function VisitPane({ actor, visit, bill, services, today, isAway }: Props
             !isAway &&
             (can(actor, 'bill.create.opd') ? (
               <div className="grid gap-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-number font-semibold tabular-nums">
-                    {formatINR(visit.feePaise)}
-                  </span>
+                <div>
                   <FeeBadge feePaise={visit.feePaise} />
+                  <p className="mt-1 text-amount font-semibold tabular-nums">
+                    {formatINR(visit.feePaise)}
+                  </p>
                 </div>
                 <CollectButton
                   name={patient.name}

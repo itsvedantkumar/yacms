@@ -80,7 +80,7 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 
 - `npm run dev`: the app on port 3000. Without `DATABASE_URL` it uses PGlite in `.data/pglite` and migrates it on first use. `next dev`, `next build` and `next start` also read `.env.local`.
 - `npm run check`: typecheck, lint, format check and all Vitest tests. One file: `npx vitest run tests/unit/money.test.ts`.
-- `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (393 px), against `next start` with a fresh, seeded database in `.data/e2e`. It takes four ports from `E2E_PORT` (default 3210), so two copies can be tested at once. The other servers are for the projects `setup` (`setup.spec.ts`, second port, a clinic nobody has set up, with `SETUP_CODE`), `demo` (`demo-public.spec.ts`, third port, a public demo) and `locked` with `locked-phone` (`locked.spec.ts`, fourth port, where only the owner bills, `.data/e2e-locked`). Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
+- `npm run build && npm run test:e2e`: Playwright in Chromium (1280 px) and WebKit (390 px), against `next start` with a fresh, seeded database in `.data/e2e`. It takes four ports from `E2E_PORT` (default 3210), so two copies can be tested at once. The other servers are for the projects `setup` (`setup.spec.ts`, second port, a clinic nobody has set up, with `SETUP_CODE`), `demo` (`demo-public.spec.ts`, third port, a public demo) and `locked` with `locked-phone` (`locked.spec.ts`, fourth port, where only the owner bills, `.data/e2e-locked`). Build again after every change. One file, one browser: `npx playwright test opd --project webkit`.
 - `SHOTS=1 npx playwright test screens`: a picture of every screen at every width, in `artifacts/screens`. Normal runs leave it out. The list of screens is `tests/e2e/screens.ts`, which the accessibility, frame and size checks use too: add every new screen there.
 - `LIVE_BASE_URL=https://... npx playwright test live-smoke`: the smoke test against a deployed clinic, with the logins in `E2E_USER_<ROLE>` and `E2E_PW_<ROLE>`. It registers a patient and makes a bill there, so never run it on a clinic in use.
 - `LIVE_BASE_URL=https://... npm run live-product`: every job of every role, the doctor's as well, on a deployed demo or a copy of a clinic, with the same logins, on a laptop and a phone. It uses up bill and receipt numbers, so never run it on a clinic in use. `LIVE_PRIVATE=1` keeps no picture, trace or screen text: always on a copy of real data, and it makes WebKit several times faster. One run at a time; `-- --project webkit -g pharmacy` runs one role on one device. All jobs are done even if one fails, and each failed one leaves a picture and a trace in `test-results`. `SHOTS=1` keeps the last screen of every job in `artifacts/live`. Its records have "Smoke" in their name; doctors, prices, medicines and logins are taken off the lists again. Words of the screens that may change stand at the top of `tests/e2e/live-product-steps.ts`.
@@ -120,7 +120,7 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 
 ## Building a screen
 
-Look: [docs/decisions/0004-workbench-design-system.md](docs/decisions/0004-workbench-design-system.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the header, `loading`, `error` and `not-found`.
+Look: [docs/decisions/0012-cards-and-collect.md](docs/decisions/0012-cards-and-collect.md), and `/style-guide`, which shows the tokens, parts and kinds of page. Reuse `src/components` before writing markup. The layout in `src/app/(app)` gives the menu, the bar with the patient search, the messages (`useToast`), `loading`, `error` and `not-found`.
 
 ### Page
 
@@ -147,21 +147,24 @@ export default async function DoctorsPage() {
 }
 ```
 
-| Kind of screen           | Build it with                                                                                      |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| List                     | `Page` with `filters`, a `DataTable`                                                               |
-| List with details beside | `<Page flush>`, `<Split mode="sheet" listHref hint pane>`                                          |
-| Form                     | `<Page width="form">`: `Panel`s, and the main button below them                                    |
-| Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                                        |
-| Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane (`paneFirst`: above it on a phone) |
-| Two things to compare    | `<Page flush>`, `<Split mode="compare" pane>`                                                      |
-| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet about` (`document.tsx`)                   |
-| Message                  | `MessagePage`                                                                                      |
+| Kind of screen           | Build it with                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| List                     | `Page` with `filters`, a `DataTable`                                                                              |
+| List with details beside | `Page`, `<Split mode="sheet" listHref hint pane>`                                                                 |
+| Form                     | `<Page width="form">`: `Panel`s, and the main button below them                                                   |
+| Form with a total beside | `Page`, `<form>` around `<Split mode="stack" pane>`                                                               |
+| Record                   | `Page` with `back`, and `person` when it is about one; `Split` for a side pane (`paneFirst`: above it on a phone) |
+| Home, patient            | `StatCards`, `<Split mode="aside" pane>` with cards on both sides                                                 |
+| Two things to compare    | `Page`, `<Split mode="compare" pane>`                                                                             |
+| Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet about` (`document.tsx`)                                  |
+| Message                  | `MessagePage`                                                                                                     |
 
-- Other `Page` props: `subtitle`, `badge`, `tabs`, `actions` for this screen's own buttons, and `menu` for the menu entry to mark where the address does not start with it (a bill's type). Without `flush` the blocks get their margin and gap.
+- Other `Page` props: `subtitle`, `badge`, `tabs`, `actions` for the buttons beside the title, and `menu` for the menu entry to mark where the address does not start with it (a bill's type). The blocks of a page stand 20 px apart by themselves.
+- Everything in a page is a card: `Panel` (`title`, `note`, `actions`, `isFlush`), `DataTable` and `EmptyState` draw one, and inside another card they do not. Columns side by side start at the variant `beside:`, which looks at the width of the page and not of the window; below it is `stacked:`.
+- An empty form for the next person is opened by `<StartButton actor href isMain />`, which is not there for whoever may not open it. Labels and Alt+N are in `nav.ts`.
 - A form on a page that reads its address needs `key={formKey(await searchParams)}` (`src/components/form-key.ts`). Without it the form keeps the patient before.
 - The permission is the one in `src/app/(app)/nav.ts`. `[id]`: `idParam((await params).id)`, then `await orNotFound(getThing(db, actor, id))` (`src/auth/page-access.ts`). `?patient=<id>`: pass `toPatientHit(patient)` to the form.
-- One primary button per screen; that of the header then turns white by itself. `EmptyState` takes its one button as `action`. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
+- At most one primary button per screen; the one beside the title turns white by itself when the content has one. `EmptyState` takes its one button as `action`. A client file (`'use client'`) exports components and hooks only: a server component that imports a constant from it gets an empty stand-in, without an error.
 
 ### Sizes and colours
 
@@ -174,7 +177,8 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 - `FormError` and `SubmitButton` end a form: in the pane where there is a total, else below the cards. `sticky` keeps the button in reach on a phone, except where an amount must be seen first (discharge). Where it takes money it gets the `payments` of the input, and shows the amount and mode above itself there.
 - `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
 - An existing bill beside something is `BillPane` (`src/app/(app)/bills/bill-pane.tsx`), so it looks the same everywhere. A label with an amount is `AmountLine`.
-- Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.
+- Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. A fee or a balance is taken with `CollectButton` only (`what={{ visit, services }}` or `{{ billId, duePaise }}`; in a row `size="little" variant="soft" focusAfter="row"`), rendered only for whoever may. `TakeDepositButton` and `RefundButton` are for the rest. `ConfirmDialog` is for what cannot be undone.
+- People in a list: `PersonCell`. Numbers of the day: `StatCards`. One of a few screens or doctors: `Tabs` and `Segments` (links), `SegmentChoice` (without leaving the page).
 - Kept photos are shown with `PhotoStrip` (`thumb` in a list, `column` beside something); `canRemove` is `can(actor, 'photo.remove')`. A screen that takes one makes it small in the browser first (`photo-page.ts` beside the patient's page), because Vercel takes 4.5 MB a request.
 - What differs between a phone in the hand and a computer on a desk, such as the camera, uses the variants `handheld:` and `desk:`, which also look at the kind of pointer. For the width alone: `phone:` and `wide:`.
 - `SearchBox` routes are `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`), never `GET`: the text would reach the request log. Patients: `RegisterPatientForm`, and `PatientFields` with `patientSchema` to edit.
@@ -187,7 +191,7 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 1. Add it with its permission to `ROUTES` in `nav.ts` (and to `MENU` there only for a new menu line).
 2. Add a screen to `SCREENS` in `tests/e2e/screens.ts`; a page outside `ROUTES` also goes in `OTHER_ROUTES`.
 
-Then `tests/unit/pages-guarded.test.ts` opens it as every role, if it needs a permission, and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes, no amount over two lines) and `shell.spec.ts` (menu, header and title in the same place as on Home, for `ROUTES`) go over it.
+Then `tests/unit/pages-guarded.test.ts` opens it as every role, if it needs a permission, and `tests/unit/screens-cover-routes.test.ts` fails without a screen. In the browsers, `a11y.spec.ts`, `tokens.spec.ts` (only token sizes, no amount over two lines) and `shell.spec.ts` (menu, search and title in the same place as on Home, for `ROUTES`) go over it.
 
 ### End-to-end spec
 

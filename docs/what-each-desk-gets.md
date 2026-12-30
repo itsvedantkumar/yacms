@@ -32,6 +32,6 @@ Bills, and which samples and reports are waiting.
 
 The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.
 
-![The owner's home screen: money collected today, pending payments, visits, and a chart of the last seven days](images/owner.png)
+![The owner's home screen: money collected today, pending payments, visits, and a chart of the last 14 days](images/owner.png)
 
 The staff's AI assistants can add to the app too: see [assistant links](assistant-link.md). Every screen, and who may open it, is in [screens](screens.md).

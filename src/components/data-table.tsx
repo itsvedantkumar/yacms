@@ -9,6 +9,8 @@ export type Column<Row> = {
   isNumber?: boolean;
   /** For long texts: on a phone the value stands below its label, over the full width. */
   isLong?: boolean;
+  /** For a button or a status that says itself what it is: the heading is only read out. */
+  isHeaderHidden?: boolean;
   /** For the last row, which appears when any column has a total. */
   total?: ReactNode;
   /** On the heading and every cell, such as to leave the column out of a narrow table. */
@@ -117,14 +119,14 @@ export function DataTable<Row>({
           <caption className="sr-only">{caption}</caption>
           <thead role="rowgroup" className="phone:sr-only">
             <tr role="row" className={title ? 'border-t border-line' : ''}>
-              {columns.map(({ header, isNumber, className = '' }) => (
+              {columns.map(({ header, isNumber, isHeaderHidden, className = '' }) => (
                 <th
                   key={header}
                   role="columnheader"
                   scope="col"
                   className={`h-9.5 px-2.5 text-small font-medium text-quiet ${EDGE} ${isNumber ? 'text-right' : 'text-left'} ${className}`}
                 >
-                  {header}
+                  {isHeaderHidden ? <span className="sr-only">{header}</span> : header}
                 </th>
               ))}
             </tr>
@@ -140,13 +142,14 @@ export function DataTable<Row>({
                 aria-current={isCurrent?.(row) ? 'true' : undefined}
                 className={rowLook(row)}
               >
-                {columns.map(({ header, cell, isNumber, isLong, className = '' }, i) => {
+                {columns.map((column, i) => {
+                  const { header, cell, isNumber, isLong, className = '' } = column;
                   const content = cell(row);
                   return (
                     <td
                       key={header}
                       role="cell"
-                      data-label={header}
+                      data-label={column.isHeaderHidden ? undefined : header}
                       className={`${CELL} ${EDGE} ${isLong ? LONG : SHORT} ${isNumber ? NUMBER : ''} ${isBlank(content) ? 'phone:hidden' : ''} ${className}`}
                     >
                       {/* Crosses out the value, not its label on a phone. */}

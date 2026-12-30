@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/auth/page-access';
+import { PersonCell } from '@/components/avatar';
 import { type Column, DataTable } from '@/components/data-table';
 import { formatDateTime, ROLE_LABELS } from '@/components/format';
 import { Page } from '@/components/page';
+import { Split } from '@/components/split';
 import { StatusBadge } from '@/components/status-badge';
 import { getDb } from '@/db/client';
 import { appUrl } from '@/domain/app-url';
@@ -30,7 +32,7 @@ export default async function StaffPage() {
     {
       header: 'Name',
       cell: (user) => (
-        <>
+        <PersonCell id={user.id} name={user.fullName}>
           <StaffMember
             user={user}
             isSelf={user.id === actor.id}
@@ -40,7 +42,7 @@ export default async function StaffPage() {
             clinic={clinic}
           />
           <Access user={user} />
-        </>
+        </PersonCell>
       ),
     },
     { header: 'Username', cell: ({ username }) => username },
@@ -73,22 +75,24 @@ export default async function StaffPage() {
   return (
     <Page
       title="Staff logins"
+      subtitle="One login for each person, because every bill shows who made it."
       tabs={<SettingsTabs />}
       actions={<AddStaffButton doctors={freeDoctors} clinic={clinic} />}
     >
-      <StaffBilling isOwnerOnly={actor.staffBilling === false} />
-      <DataTable
-        caption="Staff logins"
-        columns={columns}
-        rows={users}
-        rowKey={({ id }) => id}
-        opensDialog={() => true}
-        // Whoever reads this list is on it.
-        empty={null}
-      />
-      <p className="text-small text-quiet">
-        One login for each person, because every bill shows who made it.
-      </p>
+      <Split
+        mode="aside"
+        pane={<StaffBilling isOwnerOnly={actor.staffBilling === false} />}
+      >
+        <DataTable
+          caption="Staff logins"
+          columns={columns}
+          rows={users}
+          rowKey={({ id }) => id}
+          opensDialog={() => true}
+          // Whoever reads this list is on it.
+          empty={null}
+        />
+      </Split>
     </Page>
   );
 }

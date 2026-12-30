@@ -4,15 +4,15 @@ The owner may open everything; the "who" column lists the other roles that may, 
 
 Bills by type: front desk may open all four types, pharmacy only pharmacy bills, lab only lab bills. A doctor opens no bill.
 
-Where the owner has set "only the owner bills" (Settings, Staff), front desk, pharmacy and lab have no "Collect fee", "Bill without a visit", "New sale", "New lab bill" or "Take payment" for OPD, pharmacy and lab; they still see and print bills. IPD stays as it is.
+Where the owner has set "only the owner bills" (Settings, Staff), front desk, pharmacy and lab have no "Collect", "Bill without a visit", "New sale" or "New lab bill" for OPD, pharmacy and lab; they still see and print bills. IPD stays as it is.
 
-## Menu and header
+## Menu and search
 
-The menu lists what the login may open, in this order. It ends with the user's name and role, "Change password" and "Sign out". Below 1024 px it opens from the "Menu" button.
+The menu lists what the login may open, in this order and in four groups: Clinic, Departments, Money, Setup. Beside "Pending payments" is the number of those bills. It ends with "Change password" and "Sign out". Below 1024 px it opens from the "Menu" button.
 
 One entry is marked: the section of the screen. A bill, its paper and its receipts mark the department of the bill, a deposit marks IPD, and a statement marks Patients. "Not allowed" and a bill that does not exist mark nothing. The first screen of OPD, IPD, Pharmacy and Lab has the name of its entry.
 
-A doctor's menu has Home only, and the header has no search, "Register" or main button.
+A doctor's menu has Home only, and there is no search.
 
 | Menu entry       | Owner              | Front desk         | Pharmacy           | Lab                |
 | ---------------- | ------------------ | ------------------ | ------------------ | ------------------ |
@@ -27,21 +27,38 @@ A doctor's menu has Home only, and the header has no search, "Register" or main 
 | My collection    |                    | `/reports/day-end` | `/reports/day-end` | `/reports/day-end` |
 | Settings         | `/settings/clinic` |                    |                    |                    |
 
-The header row has the screen's title at the left, and at the right "Find a patient", "Register" and the main button of the role: "New visit" (owner and front desk), "New sale" (pharmacy) or "New lab bill" (lab). Where only the owner bills, the pharmacy gets "Add stock" instead and the lab none. It is blue, and white where the screen has a blue button of its own; Alt+N presses it. Below 1024 px the search is a button; on a phone "Register" is an icon. A screen's own buttons stand below the header.
+The bar at the top has "Find a patient" and who is signed in. The search lists patients while someone types, with what each owes for those who may see it (owner and front desk), and ends with "Register" for the name typed. Below 1024 px the search has a row of its own, and who is signed in stands in the menu.
 
-On a phone the header row has the clinic's name in place of the title. The title, with its back arrow, status and second line, has a row of its own below, on every screen.
+The title is the first line of the page, with its back arrow, status and second line, and the buttons of that screen at the right:
+
+| Screen                             | Buttons                         |
+| ---------------------------------- | ------------------------------- |
+| Home of the front desk             | Register, New visit             |
+| Patients                           | New visit, Register             |
+| OPD                                | Bill without a visit, New visit |
+| Home of the pharmacy, and its tabs | Add stock, New sale             |
+| Home of the lab, and its tabs      | New lab bill                    |
+| Home of the owner                  | Day end report                  |
+
+At most one is blue: the one in the page itself, if there is one, else the last of these. Alt+N opens the main job of the desk from every screen: New visit (owner and front desk), New sale (pharmacy), New lab bill (lab). Where only the owner bills, that is "Add stock" for the pharmacy and nothing for the lab.
 
 ## Home
 
-Home has the day's date, a row of numbers that link to their lists, then short lists.
+Home starts with a greeting and the day, then a row of numbers that link to their lists, then lists.
 
-| Role       | Numbers                                                                 | Lists                                                                                         | Beside them                     |
-| ---------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------- |
-| Owner      | Collected today, Pending payments, OPD visits today, Admitted now       | Getting started (only while there is no doctor), Collection, last 7 days, Today by department | Pending payments, Doctors today |
-| Front desk | OPD visits today, Fees not collected, Admitted now, You collected today | Doctors today                                                                                 | Fees not collected              |
-| Pharmacy   | Medicines running low, Expired or expiring, You collected today         | Running low                                                                                   | Expired or expiring soon        |
-| Lab        | Samples to take, Reports to finish, You collected today                 | Waiting now                                                                                   |                                 |
-| Doctor     | none                                                                    | To sign, Also admitted (own patients; each opens the summary)                                 | Signed, in the last 30 days     |
+| Role       | Numbers                                                                 | Lists                                                                                               | Beside them                                     |
+| ---------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Owner      | Collected today, Fees not collected, OPD visits today, Admitted now     | Getting started (only while there is no doctor), Money collected in the last 14 days, Doctors today | Where today's money came from, Pending payments |
+| Front desk | OPD visits today, Fees not collected, You collected today, Admitted now | Today's tokens by doctor, with "Collect"; the doctor and "Fee not collected" can be chosen          | Doctors today, Pending payments                 |
+| Pharmacy   | Medicines running low, Expired or expiring, You collected today         | Running low                                                                                         | Expired or expiring soon                        |
+| Lab        | Samples to take, Reports to finish, You collected today                 | Waiting now                                                                                         |                                                 |
+| Doctor     | none                                                                    | To sign, Also admitted (own patients; each opens the summary)                                       | Signed, in the last 30 days                     |
+
+"Fees not collected" is the money of today's visits that has not come in: fees without a bill and what is left on their bills. "Pending payments" on Home are bills of earlier days. "Collected today" is compared with the same weekday last week, up to the same time of day.
+
+## Collect
+
+Every fee and every balance is taken in one window, opened by "Collect" in a row (Home, OPD, Pending payments) or "Collect ₹600" on a pane, a patient or a bill. It has the name, the amount, the mode (Cash first) and one button. "Discount, part payment or change" opens the rest in the same window. A message then says what was collected and has "Print bill".
 
 An owner who also signs for a doctor gets "Summaries to sign" on Home when a draft waits. A doctor with no patients sees "No patients admitted under you". A stay in "To sign" is not in "Also admitted" again; with nothing to sign, that list is called "Admitted now". On a summary the menu of a doctor marks Home.
 
@@ -49,9 +66,9 @@ An owner who also signs for a doctor gets "Summaries to sign" on Home when a dra
 
 On OPD (`/opd?visit=`) and Pending payments (`/dues?bill=`) a chosen row opens in a pane beside the list. Where there is no room for both, the pane takes the place of the list.
 
-A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Take payment", else "Print"), then "Print", "Send bill on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
+A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Collect", else "Print"), then "Print", "Send bill on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
 
-- **OPD:** above the list are the date with "Show", "Back to today" (on another day), "Bill without a visit", the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee form or the bill, "Move visit" and cancelling.
+- **OPD:** above the list are the date with "Show", "Back to today" (on another day), the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee with "Collect" or the bill, "Move visit" and cancelling.
 - **Pending payments:** bills with a balance, oldest first, with "Download CSV". The pane shows the bill and takes the payment.
 
 ## Tabs
@@ -89,7 +106,7 @@ A kept photo is shown small (on a delivery as wide as its column) and opens at f
 
 | Route                 | Who may open it | Its one job                                                                                                                                                                                                         |
 | --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/patients`           | all but doctor  | Newest patients, or what the header search found                                                                                                                                                                    |
+| `/patients`           | all but doctor  | Newest patients, or all that the search found                                                                                                                                                                       |
 | `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                                                  |
 | `/patients/[id]`      | all but doctor  | Balance, prescription photos with "Add prescription", the rest of the history, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
 | `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                                                             |

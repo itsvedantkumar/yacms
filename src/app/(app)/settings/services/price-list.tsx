@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
 import { SelectField, TextField } from '@/components/field';
@@ -8,6 +8,7 @@ import { FormError } from '@/components/form-error';
 import { MoneyInput } from '@/components/money-input';
 import { moneyText } from '@/components/money-text';
 import { Panel } from '@/components/panel';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
@@ -22,40 +23,57 @@ const EXAMPLES: Record<ServiceDept, string> = {
   lab: 'Such as complete blood count.',
 };
 
-const LIST = 'divide-y divide-line-soft border-y border-line';
+const ADD_TITLES: Record<ServiceDept, string> = {
+  opd: 'Add to the OPD list',
+  ipd: 'Add to the IPD list',
+  lab: 'Add a lab test',
+};
+const LINE = 'border-t border-line px-gutter';
 
 type Props = {
   dept: ServiceDept;
   services: Service[];
   /** Whether bills show GST, so that a rate is needed. */
   hasGst: boolean;
+  /** Leads to the lists of the other departments. */
+  choice: ReactNode;
 };
 
-export function PriceList({ dept, services, hasGst }: Props) {
+export function PriceList({ dept, services, hasGst, choice }: Props) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [added, setAdded] = useState<string[]>([]);
   const current = services.filter(({ isActive }) => isActive);
   const takenOff = services.filter(({ isActive }) => !isActive);
   return (
-    <div className="space-y-5">
-      <AddService
-        // A fresh form for the next one, ready while the list is still loading.
-        key={added.length}
-        dept={dept}
-        hasGst={hasGst}
-        lastAdded={added.at(-1)}
-        onAdded={(name) => setAdded([...added, name])}
-      />
-      {current.length === 0 ? (
-        <EmptyState title="Nothing on this list yet">{EXAMPLES[dept]}</EmptyState>
-      ) : (
-        <div className="space-y-3">
-          <p className="text-small text-quiet">
+    <Split
+      mode="aside"
+      pane={
+        <div data-first>
+          <AddService
+            // A fresh form for the next one, ready while the list is still loading.
+            key={added.length}
+            dept={dept}
+            hasGst={hasGst}
+            lastAdded={added.at(-1)}
+            onAdded={(name) => setAdded([...added, name])}
+          />
+        </div>
+      }
+    >
+      <Panel isFlush title="Prices" actions={choice}>
+        {current.length > 0 && (
+          <p className="px-gutter pb-3.5 text-small text-quiet">
             The price is what the patient pays. A new price counts from the next bill.
           </p>
-          <ul className={LIST}>
+        )}
+        {current.length === 0 ? (
+          <div className="border-t border-line">
+            <EmptyState title="Nothing on this list yet">{EXAMPLES[dept]}</EmptyState>
+          </div>
+        ) : (
+          <ul>
             {current.map((service) => (
-              <li key={service.id} className="py-1">
+              <li key={service.id} className={LINE}>
                 {openId === service.id ? (
                   <EditService
                     service={service}
@@ -72,16 +90,15 @@ export function PriceList({ dept, services, hasGst }: Props) {
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        )}
+      </Panel>
       {takenOff.length > 0 && (
-        <section className="space-y-3">
-          <h2>Removed</h2>
-          <ul className={LIST}>
+        <Panel isFlush title="Removed">
+          <ul>
             {takenOff.map(({ id, name }) => (
               <li
                 key={id}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 ${LINE}`}
               >
                 <span className="min-w-0 wrap-break-word">{name}</span>
                 <ActionButton
@@ -93,9 +110,9 @@ export function PriceList({ dept, services, hasGst }: Props) {
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
-    </div>
+    </Split>
   );
 }
 
@@ -110,15 +127,20 @@ function ServiceLine({
 }) {
   const notes = [isDoctorFee && "Doctor's fee", hasGst && `GST ${gstRateBp / 100}%`];
   return (
-    <div className="flex items-center gap-4">
-      <div className="min-w-0 flex-1 wrap-break-word">
+    <div className="flex min-h-row items-center gap-4 py-1">
+      <div className="min-w-0 flex-1 font-medium wrap-break-word">
         {name}
-        <span className="block text-small text-quiet empty:hidden">
+        <span className="block text-small font-normal text-quiet empty:hidden">
           {notes.filter(Boolean).join(', ')}
         </span>
       </div>
       <span className="tabular-nums">{formatINR(pricePaise)}</span>
-      <Button variant="quiet" onClick={onEdit} aria-label={`Change ${name}`}>
+      <Button
+        variant="quiet"
+        onClick={onEdit}
+        aria-label={`Change ${name}`}
+        className="-mr-4"
+      >
         Change
       </Button>
     </div>
@@ -143,7 +165,7 @@ function AddService({
     onDone: (data) => onAdded(data!.name),
   });
   return (
-    <Panel title={dept === 'lab' ? 'Add a test' : 'Add to the list'}>
+    <Panel title={ADD_TITLES[dept]}>
       <form onSubmit={form.onSubmit} className="space-y-5">
         <ServiceFields
           dept={dept}
@@ -154,12 +176,12 @@ function AddService({
         />
         <FormError state={form.state} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="w-full sm:w-40">
+          <div className="w-full stacked:md:w-40">
             <SubmitButton variant="secondary" isPending={form.isPending}>
               Add
             </SubmitButton>
           </div>
-          <p role="status" className="min-w-0 wrap-break-word text-quiet">
+          <p role="status" className="min-w-0 font-medium wrap-break-word text-good">
             {lastAdded && `Added ${lastAdded}.`}
           </p>
         </div>
@@ -245,7 +267,10 @@ function ServiceFields({
 }) {
   return (
     <>
-      <div className="grid items-start gap-x-3 gap-y-5 sm:grid-cols-wide-narrow">
+      <div
+        // A new one is typed in the narrow column, where there are two.
+        className={`grid items-start gap-x-3 gap-y-5 ${service ? 'sm:grid-cols-wide-narrow' : 'stacked:sm:grid-cols-wide-narrow'}`}
+      >
         <TextField
           label="Name"
           name="name"

@@ -44,8 +44,9 @@ Who owns what, and how each part fails:
 - Patient ID: `<uhid_prefix>-<6 digits>` from sequence `patient_uhid_seq`, e.g. `PT-000001`. Never reused, never edited.
 - Before saving a new patient with a phone number already on file, the form lists those patients ("Already registered? Pick one") with a "No, register as new" button.
 - Changing the details of a patient changes them on every bill and receipt printed from then on, so each change is in the audit log.
-- "New visit", "New sale", "New lab bill" and "Register" in the header always open an empty form, also from that same form with someone in it. When something was typed there, they ask first (`Start again? What you typed is lost.`). A form that takes a patient or a medicine from the address starts again when the address changes.
-- Alt+N (Option+N on a Mac) presses the main button of the header from any screen, and does nothing while a dialog is open. The button's tooltip says so.
+- "New visit", "New sale", "New lab bill" and "Register" stand beside the title of the screens where that work starts, and open an empty form. A form that takes a patient or a medicine from the address starts again when the address changes.
+- Alt+N (Option+N on a Mac) opens the empty form of this desk's main job from any screen: a new visit, sale or lab bill, or "Add stock" for a pharmacy that may not bill. On that same form with something typed it asks first (`Start again? What you typed is lost.`). It does nothing while a dialog is open. The button's tooltip says so.
+- The patient search is at the top of every screen, except for a doctor. It finds from 2 characters on, and a pick opens the patient. Whoever may see pending payments sees what each patient owes: open bills they may read, and today's visits without a bill. For everyone else the server sends 0. The last line registers someone new with the name typed.
 - A screen that opens has the focus in its first box, or else on its content, so that Tab goes on from there. After a full page load the first Tab is "Skip to content".
 - Search: 2 to 60 characters; digits only matches phone prefix or the numeric part of the ID; text starting with the prefix matches the ID exactly; anything else is a case-insensitive name contains-match (`%` and `_` escaped); 20 results, by name.
 
@@ -61,8 +62,9 @@ Who owns what, and how each part fails:
 - Open sittings for a doctor and date: active sittings on that weekday, doctor not away, booked count below the maximum, date from today to today + 30 days. Today's sittings stay open until midnight. Full or closed sittings are listed greyed with the reason ("Full 20/20", "Doctor away") and cannot be chosen.
 - Booking gives the next token number for that sitting and date (starts at 1; cancelled tokens are not reused). A patient cannot be booked twice in the same sitting and date.
 - Visit type is `follow_up` when the patient's latest non-cancelled appointment of type `new` with the same doctor is dated within the doctor's follow-up window before the visit date, else `new`; staff can switch it, and a follow-up booked outside the window is in the audit log. The fee follows the type. A Rs 0 follow-up still makes a bill (the token slip).
-- "Book and collect fee" (default for today; only for whoever may bill, else there is one "Book visit" button and the note `Fee not collected. The owner takes the fee.`) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and the OPD list then shows "Fee not collected" with a "Collect fee" button. A visit that costs nothing shows "No fee" and is not counted as waiting. On a phone the amount and the payment mode stand above the main button that records them.
+- "Book and collect fee" (default for today; only for whoever may bill, else there is one "Book visit" button and the note `Fee not collected. The owner takes the fee.`) books and makes the OPD bill in one step; "Book only" (default for future dates) books without a bill, and Home and the OPD list then show the fee in amber with a "Collect" button. A visit that costs nothing shows "No fee" and is not counted as waiting. On a phone the amount and the payment mode stand above the main button that records them.
 - OPD bill lines: the consultation, services from the OPD price list, and "Other item" (free text + amount).
+- "Collect" is the one window for a fee or a balance: amount, mode (Cash first) and one button that names the sum. "Discount, part payment or change" opens the rest in it: discount with reason, items, amount received, change, reference number, split. Without the right to bill or to take that payment there is no button, and the server refuses.
 - A visit can be moved until its day (India time) is over, not later: it may have been used, and its bill would then pay for a second one. Someone who did not come gets a new visit, and the owner refunds the old bill or the desk gives a discount with a reason.
 
 **IPD**
@@ -150,7 +152,7 @@ Who owns what, and how each part fails:
 - After adding staff or making a new password the owner sees what to pass on, once: the sign-in address (from `appUrl()`, never from the request), the username, the temporary password and the step of choosing an own one, with "Copy the steps" and "Send on WhatsApp".
 - A doctor's login is linked to one active doctor, an owner's optionally; a doctor has one login. Only an owner sets the link or renames staff. While the doctor is off the list, the login signs for nobody and a doctor sees no summaries, from the next request on. Removing a login's access frees its doctor for another login; given back, it has no doctor until the owner chooses one, and Home says so.
 - The owner creates staff with a temporary password; `must_change_password` forces `/choose-password` at first login. Changing a password needs the current one. The owner resets passwords and deactivates staff; the last active owner cannot be deactivated or demoted. There is no self-service reset.
-- A banner `Demo. Do not enter real patient details.` shows on every screen when env `DEMO_BANNER=1`. In the public demo (`DEMO_PUBLIC=1` as well) it reads `Public demo. Everything here is made up and erased every night.`
+- With env `DEMO_BANNER=1` the sign-in pages have the strip `Demo. Do not enter real patient details.`, in the public demo (`DEMO_PUBLIC=1` as well) `Public demo. Everything here is made up and erased every night.` Signed in, a short form of it stands below the clinic's name in the menu, on every screen.
 
 **Look and wording **
 - Who it is for: front-desk, pharmacy and lab staff who are not technical, mostly on a desktop PC, doctors who write and sign summaries, and the owner who may look at reports on a phone. Each screen has one job named in its heading (for example "New visit": book this patient with a doctor and collect the fee); anything that does not serve that job is left off the screen.
@@ -252,7 +254,7 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 | Desk | Route | Screen |
 |---|---|---|
 | All | `/login`, `/choose-password`, `/change-password` | Sign in; replace a temporary password; change password |
-| All | `/` | Home for the signed-in role: today's numbers and short lists; a doctor sees summaries to sign, patients admitted now and what was signed |
+| All | `/` | Home for the signed-in role: today's numbers and short lists; the front desk sees today's tokens by doctor and collects fees there; a doctor sees summaries to sign, patients admitted now and what was signed |
 | Front desk | `/patients`, `/patients/new`, `/patients/[id]`, `/patients/[id]/edit` | Find, register, patient page (details, prescriptions with "Add prescription", visits, bills, admissions, buttons: New visit, Admit, Statement), edit |
 | Front desk | `/opd`, `/opd/new` | Today's OPD by doctor and sitting with tokens and fee status, date picker, "Doctor away"; new visit (patient, doctor, sitting, visit type, extra items, payment) |
 | Front desk | `/opd/[id]/move` | Move a booked visit, until its day is over, to another open sitting of the same doctor; the bill moves along |
@@ -268,7 +270,7 @@ Module-owned services (signatures chosen by their owner, following the rule abov
 | Pharmacy | `/pharmacy/deliveries/[id]` | One delivery: what was entered beside the photo of the supplier's bill; reached from a batch on the medicine's page and from the audit log |
 | All but doctor | `/photos/[id]` | One kept photo at full size, `private, no-store`: a bill for the owner and pharmacy, a prescription for everyone with the patients; else 404 |
 | Lab | `/lab`, `/lab/bill/new`, `/lab/bills` | Worklist; new lab bill; bills list |
-| All (by permission) | `/bills/[id]`, `/bills/[id]/print`, `/payments/[id]/print` | Bill with Take payment, Print, Send bill on WhatsApp, Copy link, and for the owner Cancel and Refund; print layouts |
+| All (by permission) | `/bills/[id]`, `/bills/[id]/print`, `/payments/[id]/print` | Bill with Collect, Print, Send bill on WhatsApp, Copy link, and for the owner Cancel and Refund; print layouts |
 | All | `/reports/day-end` | Day-end collection (own row, or everyone for the owner) |
 | Owner | `/reports`, `/reports/doctors`, `/reports/audit` | Reports index; doctor-wise; audit log |
 | Owner | `/settings/clinic`, `/settings/doctors`, `/settings/doctors/[id]`, `/settings/services`, `/settings/staff` | Clinic details, GST numbers, messages and summary texts; doctors, fees, share, sittings; price lists (OPD, IPD, lab); staff logins and who may bill |

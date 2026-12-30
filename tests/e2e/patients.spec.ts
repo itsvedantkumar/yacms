@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSidewaysScroll, main, startAgain, test } from './fixtures';
+import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 import { openPath } from './screens';
 
 test.use({ role: 'front_desk' });
@@ -31,15 +31,9 @@ async function register(page: Page, typed: Typed): Promise<string> {
   return (await page.getByText(/^[A-Z]+-\d{6}, /).innerText()).split(',')[0]!;
 }
 
-async function search(page: Page, text: string) {
-  await page.goto('/');
-  const box = page.getByRole('searchbox', { name: 'Find a patient' });
-  const opener = page.getByRole('button', { name: 'Open the search' });
-  if (await opener.isVisible()) await opener.click();
-  await box.fill(text);
-  await box.press('Enter');
-  await expect(page).toHaveURL(/\/patients\?q=/);
-}
+/** All that match, as Enter in the search shows them (`search.spec.ts`). */
+const search = (page: Page, text: string) =>
+  page.goto(`/patients?q=${encodeURIComponent(text)}`);
 
 test('registering by keyboard gives a patient ID and the next jobs', async ({
   page,
@@ -54,7 +48,6 @@ test('registering by keyboard gives a patient ID and the next jobs', async ({
   await expect(page.getByText(/^[A-Z]+-\d{6}, 34 y, Female$/)).toBeVisible();
   await expect(page.getByText('No visits or bills yet')).toBeVisible();
   const id = page.url().split('/').pop();
-  // The header has a "New visit" too, but not for this patient.
   const hrefOf = (label: string) =>
     main(page).getByRole('link', { name: label, exact: true });
   await expect(hrefOf('New visit')).toHaveAttribute('href', `/opd/new?patient=${id}`);
@@ -143,7 +136,7 @@ test('someone who is not found is registered with the name searched for', async 
   await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
 });
 
-test('"Register" in the header leaves nothing of the patient before', async ({
+test('a form for the next person has nothing of the patient before', async ({
   page,
   unique,
 }) => {
@@ -152,13 +145,10 @@ test('"Register" in the header leaves nothing of the patient before', async ({
   await page.goto(`/patients/new?q=${encodeURIComponent(searched)}`);
   await expect(name).toHaveValue(searched);
   await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
-  await page.getByRole('banner').getByRole('link', { name: 'Register' }).click();
+  await fill(page, { name: searched, phone: randomPhone() });
+  await goInApp(page, '/patients/new');
   await expect(name).toHaveValue('');
   await expect(name).toBeFocused();
-
-  await fill(page, { name: searched, phone: randomPhone() });
-  await startAgain(page);
-  await expect(name).toHaveValue('');
   await expect(page.getByLabel('Age in years')).toHaveValue('');
   await expect(page.getByLabel('Phone number')).toHaveValue('');
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
@@ -243,8 +233,13 @@ test('home leads to the list of a doctor; the money of the clinic is for the own
   openAs,
 }) => {
   await page.goto('/');
-  const doctors = main(page).getByRole('table', { name: 'Doctors today' });
-  await expect(main(page).getByText('Collection, last 7 days')).toHaveCount(0);
+  const cardOf = (page: Page, name: string) =>
+    main(page)
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { level: 2, name }) });
+  const doctors = cardOf(page, 'Doctors today');
+  await expect(doctors).toBeVisible();
+  await expect(cardOf(page, 'Money collected')).toHaveCount(0);
   await expectNoSidewaysScroll(page);
   await doctors.getByRole('link', { name: 'Dr Test Two' }).click();
   await expect(page.getByRole('heading', { name: 'OPD', level: 1 })).toBeVisible();
@@ -254,10 +249,8 @@ test('home leads to the list of a doctor; the money of the clinic is for the own
 
   const owner = await openAs('owner');
   await owner.goto('/');
-  await expect(main(owner).getByText('Collection, last 7 days').first()).toBeVisible();
-  await expect(
-    main(owner).getByRole('table', { name: 'Today by department' })
-  ).toContainText('Pharmacy');
+  await expect(cardOf(owner, 'Money collected')).toContainText('Last 14 days');
+  await expect(cardOf(owner, 'Where today’s money came from')).toContainText('Pharmacy');
   await expectNoSidewaysScroll(owner);
 });
 
@@ -310,7 +303,6 @@ test('pharmacy and lab see their own bills and their own job', async ({
   await expect(pharmacy.getByRole('link', { name: /^OPD\// })).toHaveCount(0);
   await expect(pharmacy.getByRole('heading', { name: 'Visits' })).toHaveCount(0);
   await expect(pharmacy.getByText('On pharmacy bills only.')).toBeVisible();
-  // The header has a "New sale" too, but not for this patient.
   const patientId = address.split('/').pop();
   await expect(main(pharmacy).getByRole('link', { name: 'New sale' })).toHaveAttribute(
     'href',
@@ -328,6 +320,42 @@ test('pharmacy and lab see their own bills and their own job', async ({
   await expect(lab.getByRole('link', { name: 'New sale' })).toHaveCount(0);
 });
 
+test('what is left of a bill is collected on the page of the patient', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Owing');
+  await page.goto('/opd/bill/new');
+  await page.getByRole('button', { name: 'Register new patient' }).click();
+  const form = page.getByRole('dialog', { name: 'Register new patient' });
+  await fill(page, { name });
+  await form.getByRole('button', { name: 'Register patient' }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole('checkbox', { name: 'ECG' }).check();
+  await page.getByLabel('Amount received').fill('100');
+  await page.getByRole('button', { name: 'Make bill' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Bill OPD/ })).toBeVisible();
+  await main(page).getByRole('link', { name }).click();
+
+  const money = main(page).getByRole('region', { name: 'Money' });
+  await expect(money).toContainText('Not collected');
+  // On a phone too it comes before all that happened earlier.
+  const heading = main(page).getByRole('heading', { name: 'Prescriptions' });
+  const [first, next] = [await money.boundingBox(), await heading.boundingBox()];
+  expect(first!.y).toBeLessThan(next!.y);
+
+  await money.getByRole('button', { name: 'Collect ₹200' }).click();
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await dialog.getByRole('button', { name: 'Collect ₹200' }).click();
+  await expect(page.locator('[data-toast]')).toContainText(
+    `₹200 collected from ${name}, Cash.`
+  );
+  await expect(money).toContainText('All paid');
+  await expect(money.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: /^OPD\// })).toContainText('Paid');
+  await expectNoSidewaysScroll(page);
+});
+
 test('a bill with a balance is pending, and opens to be paid', async ({
   page,
   openAs,
@@ -342,8 +370,8 @@ test('a bill with a balance is pending, and opens to be paid', async ({
   await expectNoSidewaysScroll(page);
   await row.getByRole('link').click();
   const pane = page.getByRole('region', { name: `Bill ${billNo}` });
-  await pane.getByRole('button', { name: 'Take payment' }).click();
-  await expect(page.getByRole('dialog', { name: 'Take payment' })).toBeVisible();
+  await pane.getByRole('button', { name: 'Collect ₹600' }).click();
+  await expect(page.getByRole('dialog', { name: /^Collect from / })).toBeVisible();
 
   const pharmacy = await openAs('pharmacy');
   await pharmacy.goto('/dues');

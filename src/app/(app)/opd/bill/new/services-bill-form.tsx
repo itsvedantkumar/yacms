@@ -86,10 +86,6 @@ export function ServicesBillForm({ services, doctors, initialPatient }: Props) {
           </>
         }
       >
-        <p className="text-quiet">
-          For services only, such as a dressing or an injection. To see a doctor, make a
-          new visit.
-        </p>
         <Panel>
           <PatientPicker
             value={patient}

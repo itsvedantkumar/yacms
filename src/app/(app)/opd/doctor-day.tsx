@@ -1,16 +1,16 @@
+import { Avatar } from '@/components/avatar';
 import { LinkButton } from '@/components/button';
-import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
-import { ageAndSex, formatTime } from '@/components/format';
+import { formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
-import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
-import { formatINR } from '@/domain/money';
-import type { OpdDoctor, Visit } from '@/services/appointments';
+import { Panel } from '@/components/panel';
+import { StatusBadge } from '@/components/status-badge';
+import type { OpdDoctor } from '@/services/appointments';
 import { countBooked, patientsAre } from './booked';
-import { opdHref } from './opd-href';
-import { FeeBadge, PhoneNumber, VISIT_TYPE_LABELS } from './visit-facts';
+import { tokenGroups } from './token-groups';
+import { type CollectRights, TokenTable } from './token-table';
 
-type Props = {
+type Props = CollectRights & {
   doctor: OpdDoctor;
   date: string;
   isPast: boolean;
@@ -18,9 +18,9 @@ type Props = {
   visitId?: number;
 };
 
-/** One doctor's sittings of the day, each with its visits by token. */
-export function DoctorDay({ doctor, date, isPast, visitId }: Props) {
-  const { name, isAway, sittings } = doctor;
+/** One doctor's sittings of the day, each a card with its visits by token. */
+export function DoctorDay({ doctor, date, isPast, visitId, ...rights }: Props) {
+  const { id, name, speciality, isAway, sittings } = doctor;
   const booked = countBooked(sittings);
   return (
     <>
@@ -35,141 +35,52 @@ export function DoctorDay({ doctor, date, isPast, visitId }: Props) {
         const taken = countBooked([sitting]);
         return (
           <section key={sitting.id} aria-label={`${name}, ${time}`}>
-            <div className="mb-2 flex min-h-control items-center gap-3 tabular-nums">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                <h2>{time}</h2>
-                <span className="text-quiet">
-                  {taken} of {sitting.maxPatients} booked
-                </span>
-                {isAway && <StatusBadge tone="warn">Doctor away</StatusBadge>}
+            <Panel isFlush>
+              <div className="card-head">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar id={id} name={name} className="phone:hidden" />
+                  <div className="min-w-0 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <h2>{time}</h2>
+                      {isAway && <StatusBadge tone="warn">Doctor away</StatusBadge>}
+                    </div>
+                    <p className="text-small text-quiet">
+                      {name}, {speciality}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 tabular-nums phone:w-full phone:justify-between">
+                  <span className="text-quiet">
+                    {taken} of {sitting.maxPatients} booked
+                  </span>
+                  {taken > 0 && (
+                    <LinkButton
+                      href={`/opd/sittings/${sitting.id}/print?date=${date}`}
+                      icon="print"
+                    >
+                      Print list
+                    </LinkButton>
+                  )}
+                </div>
               </div>
-              {taken > 0 && (
-                <LinkButton
-                  href={`/opd/sittings/${sitting.id}/print?date=${date}`}
-                  icon="print"
-                >
-                  Print list
-                </LinkButton>
+              {sitting.visits.length === 0 ? (
+                <div className="border-t border-line">
+                  <EmptyState title="No visits booked" />
+                </div>
+              ) : (
+                <TokenTable
+                  caption="Visits by token"
+                  opens="visit"
+                  groups={tokenGroups([{ ...doctor, sittings: [sitting] }])}
+                  hasHeads={false}
+                  currentId={visitId}
+                  {...rights}
+                />
               )}
-            </div>
-            <VisitTable
-              visits={sitting.visits}
-              isAway={isAway}
-              visitId={visitId}
-              hrefOf={(visit) => opdHref({ date, doctor: doctor.id, visit: visit.id })}
-            />
+            </Panel>
           </section>
         );
       })}
     </>
   );
-}
-
-/** Where the table is narrow, two of its columns stand below the name instead. */
-const OWN_COLUMN = 'hidden phone:hidden @6xl/main:table-cell';
-const BELOW_NAME = '@6xl/main:hidden';
-
-function VisitTable({
-  visits,
-  isAway,
-  visitId,
-  hrefOf,
-}: {
-  visits: Visit[];
-  isAway: boolean;
-  visitId?: number;
-  hrefOf: (visit: Visit) => string;
-}) {
-  const mustCall = ({ status }: Visit) => isAway && status === 'booked';
-  return (
-    <DataTable
-      caption="Visits by token"
-      rows={visits}
-      rowKey={(visit) => visit.id}
-      rowHref={hrefOf}
-      isCurrent={(visit) => visit.id === visitId}
-      isStruck={(visit) => visit.status === 'cancelled'}
-      empty={<EmptyState title="No visits booked" />}
-      columns={[
-        {
-          header: 'Token',
-          cell: ({ tokenNo, patient }) => (
-            <span className="tabular-nums">
-              <span className="phone:mr-2">{tokenNo}</span>{' '}
-              {/* Names the row: on a phone for everyone, else for screen readers. */}
-              <span className="wide:sr-only">{patient.name}</span>
-            </span>
-          ),
-        },
-        {
-          header: 'Patient',
-          cell: (visit) => (
-            <>
-              <div className="font-semibold wrap-anywhere phone:hidden">
-                {visit.patient.name}
-              </div>
-              <div className="text-small text-quiet tabular-nums">
-                {visit.patient.uhid}
-                <span className={BELOW_NAME}>
-                  , {ageAndSex(visit.patient)}
-                  {!mustCall(visit) && visit.patient.phone && `, ${visit.patient.phone}`}
-                </span>
-              </div>
-              {mustCall(visit) && (
-                <div className={BELOW_NAME}>
-                  <PhoneNumber phone={visit.patient.phone} mustCall />
-                </div>
-              )}
-            </>
-          ),
-        },
-        {
-          header: 'Age, sex',
-          className: OWN_COLUMN,
-          cell: ({ patient }) => (
-            <span className="whitespace-nowrap">{ageAndSex(patient)}</span>
-          ),
-        },
-        {
-          header: 'Phone',
-          className: OWN_COLUMN,
-          cell: (visit) => (
-            <PhoneNumber phone={visit.patient.phone} mustCall={mustCall(visit)} />
-          ),
-        },
-        {
-          header: 'Visit',
-          cell: ({ visitType }) => (
-            <span className="whitespace-nowrap">{VISIT_TYPE_LABELS[visitType]}</span>
-          ),
-        },
-        {
-          header: 'Fee',
-          isNumber: true,
-          cell: ({ bill, feePaise }) => formatINR(bill ? bill.totalPaise : feePaise),
-        },
-        { header: 'Status', cell: (visit) => <VisitStatus visit={visit} /> },
-      ]}
-    />
-  );
-}
-
-function VisitStatus({
-  visit: { status, bill, cancelReason, feePaise },
-}: {
-  visit: Visit;
-}) {
-  if (status === 'cancelled') {
-    return (
-      <>
-        <StatusBadge tone="quiet">Cancelled</StatusBadge>
-        <div>
-          {/* The line through the row stops at an inline block. */}
-          <span className="inline-block text-small tabular-nums">{cancelReason}</span>
-        </div>
-      </>
-    );
-  }
-  if (bill) return <BillStatusBadge bill={bill} />;
-  return <FeeBadge feePaise={feePaise} />;
 }

@@ -1,31 +1,39 @@
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
+import { Icon } from '@/components/icon';
 import { Split } from '@/components/split';
 import { istDate } from '@/domain/dates';
 import { listSummaryWork, type SummaryStay } from '@/services/summaries';
 import { type Home, HomePage, ShortList } from './home-parts';
 
-const rowOf = ({ admissionId, patientName, uhid, ipNo, room }: SummaryStay) => ({
+const rowOf = (
+  { admissionId, patientId, patientName, uhid, ipNo, room }: SummaryStay,
+  /** "Admitted 27 Dec 2026" */
+  what: string
+) => ({
   key: admissionId,
+  personId: patientId,
   href: `/ipd/${admissionId}/summary`,
   name: patientName,
   below: (
     <>
-      {uhid}, <span className="whitespace-nowrap">{ipNo}</span>
-      {room && `, ${room}`}
+      <p>
+        {uhid}, <span className="whitespace-nowrap">{ipNo}</span>
+      </p>
+      <p>
+        {what}
+        {room && `, ${room}`}
+      </p>
     </>
   ),
+  end: (
+    <span className="inline-block align-middle text-quiet">
+      <Icon name="chevron" />
+    </span>
+  ),
 });
-const quietDay = (at: Date, before = '') => (
-  <span className="text-small font-normal text-quiet">
-    {before}
-    {formatDay(istDate(at))}
-  </span>
-);
-export const admittedRow = (stay: SummaryStay) => ({
-  ...rowOf(stay),
-  end: quietDay(stay.admittedAt, 'Admitted '),
-});
+export const admittedRow = (stay: SummaryStay) =>
+  rowOf(stay, `Admitted ${formatDay(istDate(stay.admittedAt))}`);
 
 /** Only the own patients: a doctor sees no OPD list and no money. */
 export const DoctorHome: Home = async ({ db, actor }) => {
@@ -55,10 +63,9 @@ export const DoctorHome: Home = async ({ db, actor }) => {
           <ShortList
             title="Signed"
             empty="Nothing was signed in the last 30 days."
-            rows={signed.map((stay) => ({
-              ...rowOf(stay),
-              end: quietDay(stay.signedAt),
-            }))}
+            rows={signed.map((stay) =>
+              rowOf(stay, `Signed ${formatDay(istDate(stay.signedAt))}`)
+            )}
           />
         }
       >

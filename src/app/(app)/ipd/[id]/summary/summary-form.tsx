@@ -6,6 +6,7 @@ import { Button } from '@/components/button';
 import { TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { Panel } from '@/components/panel';
+import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
 import { istDate } from '@/domain/dates';
@@ -91,87 +92,95 @@ export function SummaryForm(props: Props) {
 
   return (
     <>
-      <form ref={formRef} onSubmit={form.onSubmit} className="space-y-5">
-        <Panel title="Stay" className="space-y-5">
-          {facts}
-          <div className="sm:w-1/2 sm:pr-1.5">
-            <TextField
-              label="Date of discharge"
-              type="date"
-              value={typed.dischargeDate ?? ''}
-              onChange={({ target }) => change({ dischargeDate: target.value || null })}
-              error={errors.dischargeDate}
-            />
-          </div>
-        </Panel>
-        <Panel title="Vitals at discharge" className="space-y-3">
-          <p className="text-small text-quiet">Leave empty what was not measured.</p>
-          <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
-            {VITAL_LABELS.map(({ name, label }) => (
+      <form ref={formRef} onSubmit={form.onSubmit}>
+        <Split
+          mode="aside"
+          pane={
+            <div data-first>
+              <Panel title="Stay">{facts}</Panel>
+            </div>
+          }
+        >
+          <Panel title="At discharge" className="space-y-5">
+            <div className="sm:w-1/2 sm:pr-1.5">
               <TextField
-                key={name}
-                label={label}
-                value={typed.vitals[name] ?? ''}
-                onChange={({ target }) =>
-                  change({ vitals: { ...typed.vitals, [name]: target.value } })
-                }
-                error={errors[`vitals.${name}`]}
+                label="Date of discharge"
+                type="date"
+                value={typed.dischargeDate ?? ''}
+                onChange={({ target }) => change({ dischargeDate: target.value || null })}
+                error={errors.dischargeDate}
               />
-            ))}
+            </div>
+            <div className="space-y-3">
+              <p className="text-small text-quiet">
+                Vitals: leave empty what was not measured.
+              </p>
+              <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
+                {VITAL_LABELS.map(({ name, label }) => (
+                  <TextField
+                    key={name}
+                    label={label}
+                    value={typed.vitals[name] ?? ''}
+                    onChange={({ target }) =>
+                      change({ vitals: { ...typed.vitals, [name]: target.value } })
+                    }
+                    error={errors[`vitals.${name}`]}
+                  />
+                ))}
+              </div>
+            </div>
+          </Panel>
+          <Panel title="Illness and treatment" className="space-y-5">
+            <GrowingField
+              label="Diagnosis"
+              rows={3}
+              className="min-h-22"
+              {...text('diagnosis')}
+            />
+            <GrowingField
+              label="Treatment given"
+              rows={6}
+              className="min-h-38"
+              {...text('treatment')}
+            />
+          </Panel>
+          <Panel title="Medicines to take home">
+            <MedicineRows
+              rows={rows}
+              onChange={(changed) => {
+                setRows(changed);
+                setIsSaved(false);
+              }}
+              errorOf={(row, name) => {
+                const index = sentRows.findIndex(({ key }) => key === row.key);
+                return errors[`medicines.${index}.${name}`];
+              }}
+              error={errors.medicines}
+            />
+          </Panel>
+          <Panel title="After discharge">
+            <GrowingField
+              label="Follow-up"
+              rows={3}
+              className="min-h-22"
+              hint="When to come back, and what to watch for at home."
+              {...text('followUp')}
+            />
+          </Panel>
+          {notice}
+          {!isSigning && <FormError state={form.state} />}
+          <div className={signer ? 'grid gap-2 md:grid-cols-2' : ''}>
+            <SubmitButton isPending={form.isPending} sticky>
+              Save draft
+            </SubmitButton>
+            {signer && (
+              <Button disabled={form.isPending} onClick={startSigning}>
+                Sign summary
+              </Button>
+            )}
           </div>
-        </Panel>
-        <Panel>
-          <GrowingField
-            label="Diagnosis"
-            rows={3}
-            className="min-h-22"
-            {...text('diagnosis')}
-          />
-        </Panel>
-        <Panel>
-          <GrowingField
-            label="Treatment given"
-            rows={6}
-            className="min-h-38"
-            {...text('treatment')}
-          />
-        </Panel>
-        <Panel title="Medicines to take home">
-          <MedicineRows
-            rows={rows}
-            onChange={(changed) => {
-              setRows(changed);
-              setIsSaved(false);
-            }}
-            errorOf={(row, name) => {
-              const index = sentRows.findIndex(({ key }) => key === row.key);
-              return errors[`medicines.${index}.${name}`];
-            }}
-            error={errors.medicines}
-          />
-        </Panel>
-        <Panel>
-          <GrowingField
-            label="Follow-up"
-            rows={3}
-            className="min-h-22"
-            hint="When to come back, and what to watch for at home."
-            {...text('followUp')}
-          />
-        </Panel>
-        {notice}
-        {!isSigning && <FormError state={form.state} />}
-        <div className={signer ? 'grid gap-2 md:grid-cols-2' : ''}>
-          <SubmitButton isPending={form.isPending} sticky>
-            Save draft
-          </SubmitButton>
-          {signer && (
-            <Button disabled={form.isPending} onClick={startSigning}>
-              Sign summary
-            </Button>
-          )}
-        </div>
-        <SavedNote isShown={isSaved} sticky />
+          <SavedNote isShown={isSaved} sticky />
+        </Split>
       </form>
       {signer && isSigning && (
         <SignDialog

@@ -32,7 +32,9 @@ export function PrescriberFields({ doctors, value, onChange, h1Names, error }: P
   const isNeeded = h1Names.length > 0;
   if (!isNeeded && !isOpen && value.choice === '') {
     return (
-      <TextButton onClick={() => setIsOpen(true)}>Add prescribing doctor</TextButton>
+      <TextButton className="-my-2.5" onClick={() => setIsOpen(true)}>
+        Add prescribing doctor
+      </TextButton>
     );
   }
   const isOther = value.choice === OTHER;

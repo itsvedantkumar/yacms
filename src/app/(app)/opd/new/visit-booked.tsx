@@ -7,6 +7,7 @@ import { Page } from '@/components/page';
 import { Panel } from '@/components/panel';
 import { WelcomeButton } from '@/components/patients/message-buttons';
 import { PatientLines } from '@/components/patients/patient-hit';
+import { StartButton } from '@/components/start-button';
 import { BillStatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
@@ -33,7 +34,17 @@ export function VisitBooked({
   const mayBill = can(actor, 'bill.create.opd');
   const canCollect = isFeeDue && mayBill && !movedFrom;
   return (
-    <Page title={movedFrom ? 'Visit moved' : 'Visit booked'} width="form">
+    <Page
+      title={movedFrom ? 'Visit moved' : 'Visit booked'}
+      actions={
+        <StartButton
+          actor={actor}
+          href="/opd/new"
+          isMain={!movedFrom && !bill && !canCollect}
+        />
+      }
+      width="form"
+    >
       <Panel className="space-y-5">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 tabular-nums">
           <p className="text-display font-semibold">Token {visit.tokenNo}</p>

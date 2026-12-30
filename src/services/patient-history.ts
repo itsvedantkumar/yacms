@@ -6,6 +6,7 @@ import {
   appointments,
   bills,
   billType,
+  doctorLeaves,
   doctors,
   doctorSittings,
   patients,
@@ -156,7 +157,10 @@ export async function patientVisits(
       tokenNo: appointments.tokenNo,
       visitType: appointments.visitType,
       status: appointments.status,
+      doctorId: doctors.id,
       doctorName: doctors.name,
+      /** The doctor is away on that day. */
+      isAway: sql<boolean>`${doctorLeaves.id} is not null`,
       newFeePaise: doctors.newFeePaise,
       followUpFeePaise: doctors.followUpFeePaise,
       billId: appointments.billId,
@@ -165,6 +169,13 @@ export async function patientVisits(
     .from(appointments)
     .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
     .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .leftJoin(
+      doctorLeaves,
+      and(
+        eq(doctorLeaves.doctorId, appointments.doctorId),
+        eq(doctorLeaves.date, appointments.date)
+      )
+    )
     .leftJoin(bills, eq(bills.id, appointments.billId))
     .where(eq(appointments.patientId, patientId))
     .orderBy(desc(appointments.date), desc(appointments.id))

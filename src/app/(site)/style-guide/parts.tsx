@@ -1,22 +1,32 @@
+import { Avatar, PersonCell } from '@/components/avatar';
 import { BarChart } from '@/components/bar-chart';
-import { Button, LinkButton } from '@/components/button';
+import { Button, LinkButton, linkButtonClass } from '@/components/button';
 import { type Column, DataTable } from '@/components/data-table';
 import { DemoStrip } from '@/components/demo-banner';
 import { dialogClass } from '@/components/dialog-class';
 import { EmptyState } from '@/components/empty-state';
 import { TextAreaField } from '@/components/field';
+import { ageAndSex } from '@/components/format';
+import { Meter } from '@/components/meter';
 import { Notice } from '@/components/notice';
 import { Panel } from '@/components/panel';
 import { PhotoStrip } from '@/components/photo-strip';
+import { Segments } from '@/components/segments';
 import { StatCards } from '@/components/stat';
 import { BillStatusBadge, StatusBadge, type Tone } from '@/components/status-badge';
 import { Tabs } from '@/components/tabs';
 import { formatINR } from '@/domain/money';
 import prescription from '../../../../scripts/demo/photos/prescription.webp';
 import supplierBill from '../../../../scripts/demo/photos/supplier-bill.webp';
-import { ConfirmButton, DialogButton, FormErrorStates } from './live';
-import { ASHA, LONG_NAME } from './samples';
-import { PageFrame, Specimen, State, States } from './specimen';
+import {
+  ConfirmButton,
+  DialogButton,
+  FormErrorStates,
+  QueueChoice,
+  ToastButton,
+} from './live';
+import { ASHA, LONG_NAME, PATIENTS } from './samples';
+import { Specimen, State, States } from './specimen';
 
 const TONES: { tone: Tone; words: string; use: string }[] = [
   { tone: 'good', words: 'Report ready', use: 'Done, nothing left to do' },
@@ -60,7 +70,7 @@ export function Badges() {
         code="StatusBadge"
         use="One or two words. The kind says how it stands, the words say what it is."
       >
-        <ul className="grid grid-cols-2 gap-6 md:grid-cols-4">
+        <ul className="grid card grid-cols-2 gap-6 p-gutter md:grid-cols-4">
           {TONES.map(({ tone, words, use }) => (
             <li key={tone}>
               <StatusBadge tone={tone}>{words}</StatusBadge>
@@ -75,7 +85,7 @@ export function Badges() {
         code="BillStatusBadge"
         use="Worked out from the bill itself, so it is the same in every list."
       >
-        <ul className="grid grid-cols-2 gap-6 md:grid-cols-3">
+        <ul className="grid card grid-cols-2 gap-6 p-gutter md:grid-cols-3">
           {BILL_STATES.map(({ bill, use }) => (
             <li key={use}>
               <BillStatusBadge bill={bill} />
@@ -88,9 +98,69 @@ export function Badges() {
   );
 }
 
+const STAFF = [
+  'Asha Example',
+  'Dr Demo One',
+  'Meera Specimen',
+  'Kiran Sample',
+  'Farhan Placeholder',
+  'Lalit Testcase',
+];
+
+export function People() {
+  return (
+    <>
+      <Specimen
+        name="Initials"
+        code="Avatar"
+        use='Without "Dr". Each person keeps the same one of six colours. The name always stands beside them.'
+      >
+        <States columns="wide">
+          <State label="In a list">
+            <div className="flex flex-wrap gap-3">
+              {STAFF.map((name, id) => (
+                <Avatar key={name} id={id} name={name} />
+              ))}
+            </div>
+          </State>
+          <State label="In the header, and at the head of a person's own page">
+            <div className="flex flex-wrap items-center gap-3">
+              <Avatar id={2} name="Meera Specimen" size="lg" />
+              <Avatar id={1} name={ASHA.name} size="xl" />
+            </div>
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
+        name="A person in a list"
+        code="PersonCell"
+        use="In every list whose first column is a person. On a phone the initials make room for the name."
+      >
+        <States>
+          {PATIENTS.map((patient) => (
+            <State
+              key={patient.id}
+              label={patient === LONG_NAME ? 'A long name' : 'Usual'}
+            >
+              <PersonCell {...patient} below={ageAndSex(patient)} />
+            </State>
+          ))}
+        </States>
+      </Specimen>
+    </>
+  );
+}
+
 export function Messages() {
   return (
     <>
+      <Specimen
+        name="Done"
+        code="useToast"
+        use="At the bottom right, for ten seconds, or for as long as someone points at it. For what was done, never for what went wrong."
+      >
+        <ToastButton />
+      </Specimen>
       <Specimen
         name="Something to know"
         code="Notice"
@@ -110,7 +180,7 @@ export function Messages() {
         code="EmptyState, MessagePage"
         use="In place of an empty list, or of a page that cannot be shown. It says what is missing and what to do next."
       >
-        <States columns={2}>
+        <States columns={2} onGround>
           <State label="With words">
             <EmptyState title="No visits on this day">
               Choose another day, or book a visit.
@@ -133,12 +203,16 @@ export function Messages() {
       <Specimen
         name="Demo line"
         code="DemoBanner"
-        use="At the top of every screen of a demo, and never in a real clinic."
+        use="Above the pages that open without a login, and never in a real clinic. Signed in, the menu says it below the name."
       >
-        <div className="overflow-hidden rounded-lg border border-line">
-          <DemoStrip />
-          <div className="h-16" />
-        </div>
+        <States columns={2}>
+          <State label="A demo of one clinic">
+            <DemoStrip />
+          </State>
+          <State label="The public demo">
+            <DemoStrip isPublic />
+          </State>
+        </States>
       </Specimen>
     </>
   );
@@ -151,15 +225,46 @@ export function Cards() {
       code="Panel"
       use="For one part of a form or of a record. With a title when there is more than one."
     >
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <Panel title="Next of kin">
-          <p>Mahesh Specimen</p>
-          <p className="text-quiet">Brother, 90000 00031</p>
-        </Panel>
-        <Panel>
-          <p>A card without a title, when the page title already says what it is.</p>
-        </Panel>
-      </div>
+      <States columns={2} onGround>
+        <State label="With a title">
+          <Panel title="Next of kin">
+            <p>Mahesh Specimen</p>
+            <p className="text-quiet">Brother, 90000 00031</p>
+          </Panel>
+        </State>
+        <State label="Without one, where the page says it already">
+          <Panel>
+            <p>Nobody can book a removed doctor. Old bills and reports keep the name.</p>
+          </Panel>
+        </State>
+        <State label="With a few quiet words">
+          <Panel title="Where today’s money came from" note="So far">
+            <p className="mb-2 flex justify-between gap-4">
+              OPD fees <span className="font-semibold tabular-nums">₹15,200</span>
+            </p>
+            <Meter part={0.36} />
+          </Panel>
+        </State>
+        <State label="With a button, and rows from edge to edge">
+          <Panel
+            isFlush
+            title="Weekly sittings"
+            actions={<Button icon="add">Add</Button>}
+          >
+            <ul>
+              {['Monday', 'Wednesday'].map((day) => (
+                <li
+                  key={day}
+                  className="flex h-row items-center justify-between gap-4 border-t border-line px-gutter"
+                >
+                  <span className="font-medium">{day}</span>
+                  <span className="tabular-nums">10:00 am to 1:00 pm</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </State>
+      </States>
     </Specimen>
   );
 }
@@ -198,7 +303,10 @@ const VISITS: Visit[] = [
   },
 ];
 const COLUMNS: Column<Visit>[] = [
-  { header: 'Patient', cell: ({ patient }) => patient },
+  {
+    header: 'Patient',
+    cell: ({ token, patient }) => <PersonCell id={token} name={patient} />,
+  },
   { header: 'Token', cell: ({ token }) => token, isNumber: true },
   { header: 'Visit', cell: ({ visit }) => visit },
   { header: 'Fee', cell: ({ feePaise }) => formatINR(feePaise), isNumber: true },
@@ -228,53 +336,66 @@ export function Tables() {
       <Specimen
         name="List that opens a record"
         code="DataTable"
-        use="The whole row can be pressed. The open one is blue, and a cancelled one is crossed out."
+        use="The whole row can be pressed. The open one is tinted, and a cancelled one is crossed out."
       >
-        <PageFrame>
-          <div className="-my-px">
-            <DataTable
-              caption="Visits of the day"
-              columns={COLUMNS}
-              rows={VISITS}
-              rowKey={({ token }) => token}
-              rowHref={() => '#tables'}
-              isCurrent={({ token }) => token === 2}
-              isStruck={({ isCancelled = false }) => isCancelled}
-              empty={null}
-            />
-          </div>
-        </PageFrame>
+        <DataTable
+          caption="Visits of the day"
+          columns={COLUMNS}
+          rows={VISITS}
+          rowKey={({ token }) => token}
+          rowHref={() => '#tables'}
+          isCurrent={({ token }) => token === 2}
+          isStruck={({ isCancelled = false }) => isCancelled}
+          empty={null}
+        />
+      </Specimen>
+      <Specimen
+        name="List with a name"
+        code="DataTable, title, note, actions, more"
+        use="Where a screen has more than one card, each says what it holds. The way to the rest stands below the rows."
+      >
+        <DataTable
+          caption="Latest bills"
+          title="Latest bills"
+          note="From earlier days"
+          actions={<Button icon="print">Print list</Button>}
+          more={
+            <a href="#tables" className={linkButtonClass}>
+              See all
+            </a>
+          }
+          columns={COLUMNS.filter(({ header }) => header !== 'Token')}
+          rows={VISITS.slice(0, 2)}
+          rowKey={({ token }) => token}
+          empty={null}
+        />
       </Specimen>
       <Specimen
         name="List with a total"
         code="DataTable, total"
         use="For reports. The total is the last row, below a stronger line."
       >
-        <PageFrame>
-          <div className="-my-px">
-            <DataTable
-              caption="Money taken today"
-              columns={[
-                { header: 'Mode', cell: ({ mode }) => mode, total: 'Total' },
-                {
-                  header: 'Payments',
-                  cell: ({ count }) => count,
-                  isNumber: true,
-                  total: 23,
-                },
-                {
-                  header: 'Amount',
-                  cell: ({ paise }) => formatINR(paise),
-                  isNumber: true,
-                  total: formatINR(TAKEN.reduce((sum, { paise }) => sum + paise, 0)),
-                },
-              ]}
-              rows={TAKEN}
-              rowKey={({ mode }) => mode}
-              empty={null}
-            />
-          </div>
-        </PageFrame>
+        <DataTable
+          caption="Money taken today"
+          columns={[
+            { header: 'Mode', cell: ({ mode }) => mode, total: 'Total' },
+            {
+              header: 'Payments',
+              cell: ({ count }) => count,
+              isNumber: true,
+              total: 23,
+            },
+            {
+              header: 'Amount',
+              cell: ({ paise }) => formatINR(paise),
+              isNumber: true,
+              total: formatINR(TAKEN.reduce((sum, { paise }) => sum + paise, 0)),
+            },
+          ]}
+          rows={TAKEN}
+          rowKey={({ mode }) => mode}
+          empty={null}
+        />
       </Specimen>
       {/* On a phone the two lists above already look like this. */}
       <div className="max-md:hidden">
@@ -314,12 +435,7 @@ function PhoneList() {
     { name: 'Kiran Sample', fee: '₹0', status: 'Paid' },
   ];
   return (
-    <svg
-      aria-hidden="true"
-      width={300}
-      height={224}
-      className="block rounded-lg border border-line text-body"
-    >
+    <svg aria-hidden="true" width={300} height={224} className="block card text-body">
       {blocks.map(({ name, fee, status }, i) => (
         <g key={name} transform={`translate(0 ${i * 112})`}>
           <text x={16} y={29} className="fill-ink font-semibold">
@@ -334,16 +450,23 @@ function PhoneList() {
           <text x={16} y={88} className="fill-quiet text-small">
             Status
           </text>
-          <rect x={241} y={71} width={43} height={24} rx={6} className="fill-good-tint" />
+          <rect
+            x={238}
+            y={71}
+            width={46}
+            height={24}
+            rx={12}
+            className="fill-good-tint"
+          />
           <text
-            x={262.5}
+            x={261}
             y={88}
             textAnchor="middle"
             className="fill-good text-small font-medium"
           >
             {status}
           </text>
-          {i > 0 && <rect width={300} height={1} className="fill-line-soft" />}
+          {i > 0 && <rect width={300} height={1} className="fill-line" />}
         </g>
       ))}
     </svg>
@@ -405,12 +528,12 @@ export function Photos() {
 
 export function SectionTabs() {
   return (
-    <Specimen
-      name="Tabs"
-      code="Tabs"
-      use="Below the page title. On a phone they go on in a second line, so none is hidden."
-    >
-      <PageFrame>
+    <>
+      <Specimen
+        name="Tabs"
+        code="Tabs"
+        use="Between the screens of one part of the app, below the page title. On a phone they go on in a second line, so none is hidden."
+      >
         <div inert>
           <Tabs
             label="Pharmacy"
@@ -423,10 +546,36 @@ export function SectionTabs() {
               { href: '#register', label: 'H1 register' },
             ]}
           />
-          <p className="py-5 text-quiet">The screen of the chosen tab.</p>
         </div>
-      </PageFrame>
-    </Specimen>
+      </Specimen>
+      <Specimen
+        name="Links with a count"
+        code="Segments"
+        use="For the doctors of a day. The words after the name say how full the day is. On a phone it is a list to choose from."
+      >
+        <div inert>
+          <Segments
+            label="Doctors"
+            current="true"
+            selectOnPhone
+            links={[
+              { href: '#one', label: 'Dr Demo One', end: '3 of 20', isCurrent: true },
+              { href: '#two', label: 'Dr Demo Two', end: 'Full', isCurrent: false },
+              { href: '#three', label: 'Dr Demo Three', end: 'Away', isCurrent: false },
+            ].map((link) => ({ ...link, endText: link.end }))}
+          />
+        </div>
+      </Specimen>
+      <Specimen
+        name="Filter"
+        code="SegmentChoice"
+        use="For what is on the screen already, so nothing loads. Inside a card the track is paler. Try it."
+      >
+        <Panel title="Today’s tokens">
+          <QueueChoice />
+        </Panel>
+      </Specimen>
+    </>
   );
 }
 
@@ -446,59 +595,74 @@ export function Numbers() {
       <Specimen
         name="Numbers of the day"
         code="StatCards"
-        use="At the top of Home. Each opens the list that it counts."
+        use="At the top of Home. Each opens the list that it counts. The first is filled, and what is still to come has an amber icon."
       >
-        <div className="rounded-card bg-ground p-gutter">
-          <StatCards
-            label="Today"
-            stats={[
-              {
-                href: '#numbers',
-                label: 'OPD visits today',
-                icon: 'opd',
-                look: 'filled',
-                value: 41,
-                meter: 41 / 59,
-                note: '41 of 59 tokens given',
-              },
-              {
-                href: '#numbers',
-                label: 'Fees not collected',
-                icon: 'dues',
-                look: 'waiting',
-                value: '₹4,700',
-                note: 'From 9 patients',
-              },
-              {
-                href: '#numbers',
-                label: 'You collected today',
-                icon: 'money',
-                value: '₹15,200',
-                note: '₹9,300 in cash, ₹5,900 other',
-              },
-              {
-                href: '#numbers',
-                label: 'Admitted now',
-                icon: 'ipd',
-                value: 5,
-                note: 'One came in today',
-              },
-            ]}
-          />
-        </div>
+        <StatCards
+          label="Today"
+          stats={[
+            {
+              href: '#numbers',
+              label: 'OPD visits today',
+              icon: 'opd',
+              look: 'filled',
+              value: 41,
+              meter: 41 / 59,
+              note: '41 of 59 tokens given',
+            },
+            {
+              href: '#numbers',
+              label: 'Fees not collected',
+              icon: 'dues',
+              look: 'waiting',
+              value: '₹4,700',
+              note: 'From 9 patients',
+            },
+            {
+              href: '#numbers',
+              label: 'You collected today',
+              icon: 'money',
+              value: '₹15,200',
+              note: '₹9,300 in cash, ₹5,900 other',
+            },
+            {
+              href: '#numbers',
+              label: 'Admitted now',
+              icon: 'ipd',
+              value: 5,
+              note: 'One came in today',
+            },
+          ]}
+        />
+      </Specimen>
+      <Specimen
+        name="Part of a whole"
+        code="Meter"
+        use="Below words that say the same, such as the tokens a doctor has given."
+      >
+        <States>
+          {[
+            { words: '0 of 12', part: 0 },
+            { words: '16 of 20', part: 16 / 20 },
+            { words: 'Full, 15 of 15', part: 1 },
+          ].map(({ words, part }) => (
+            <State key={words} label={words}>
+              <Meter part={part} />
+            </State>
+          ))}
+        </States>
       </Specimen>
       <Specimen
         name="Day by day"
         code="BarChart"
         use="Today is the strong bar. Each opens its day and is named with its amount."
       >
-        <div className="rounded-lg border border-line p-4 md:p-5">
+        <Panel title="Money collected" note="Last 7 days">
           <BarChart
             caption="Collection, last 7 days"
             bars={DAYS}
-            axisLabel={(value) => `₹${value / 1000}k`}
+            axisLabel={(value) => (value ? `₹${value / 1000}k` : '₹0')}
           />
-        </div>
+        </Panel>
       </Specimen>
     </>
   );
@@ -520,8 +684,8 @@ export function Dialogs() {
         use="Before anything that cannot be undone. It says what will happen, and the button repeats it."
       >
         <ConfirmButton />
-        <div className="mt-5 rounded-lg bg-ink/50 px-3 py-10">
-          <div inert className={dialogClass}>
+        <div className="mt-5 rounded-card bg-ink/45 px-3 py-10">
+          <div inert className={`mx-auto max-w-dialog ${dialogClass}`}>
             <p className="mb-4 text-title font-semibold">Cancel bill OPD/26-27/000214?</p>
             <div className="space-y-5">
               <p>

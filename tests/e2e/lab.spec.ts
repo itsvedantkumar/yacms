@@ -84,7 +84,7 @@ test('a bill for two tests goes through the worklist', async ({ page, unique }) 
   await expect(page.getByRole('heading', { name: /^Bill LAB\// })).toBeVisible();
 });
 
-test('"New lab bill" in the header leaves nothing of the patient before', async ({
+test('starting a lab bill again leaves nothing of the patient before', async ({
   page,
   unique,
 }) => {
@@ -131,8 +131,7 @@ test('the lab moves between its two lists', async ({ page, openAs }) => {
     'aria-current',
     'page'
   );
-  // The header has the button already; the owner's header has another one.
-  await expect(main(page).getByRole('link', { name: 'New lab bill' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'New lab bill' })).toHaveCount(1);
   const owner = await openAs('owner');
   await owner.goto('/lab/bills');
   await main(owner).getByRole('link', { name: 'New lab bill' }).click();
@@ -148,17 +147,22 @@ test('the lab moves between its two lists', async ({ page, openAs }) => {
   await expect(desk.getByRole('link', { name: 'New lab bill' })).toHaveCount(0);
 });
 
-test('what the last click did stays in view below the header', async ({ page }) => {
+test('what the last click did stays in view at the top', async ({ page }) => {
   await page.goto('/lab');
   // Low enough that the list is longer than the screen, however few bills it has.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 200 });
   const line = page.getByText('The oldest is first.');
   await expect(line).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 150));
+  // What stays there: the search on a laptop, the bar with the menu on a phone.
+  const isPhone = page.viewportSize()!.width < 1024;
+  const bar = page.locator(`[data-shell="${isPhone ? 'menu-button' : 'header'}"]`);
+  const { height } = (await bar.boundingBox())!;
+  const { y: before } = (await line.boundingBox())!;
+  // A little further than to where it stops.
+  await page.evaluate((top) => window.scrollTo(0, top), before - height + 30);
   await expect(line).toBeInViewport({ ratio: 1 });
-  const header = (await page.getByRole('banner').boundingBox())!;
-  const { y } = (await line.boundingBox())!;
-  expect(Math.round(y)).toBe(Math.round(header.y + header.height));
+  expect((await bar.boundingBox())!.y).toBe(0);
+  expect(Math.round((await line.boundingBox())!.y)).toBe(Math.round(height));
 });
 
 test('nothing is saved without a patient and a test', async ({ page }) => {

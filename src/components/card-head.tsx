@@ -14,7 +14,13 @@ export function CardHead({ title, note, actions }: CardHeadProps) {
   return (
     <div className="card-head">
       <h2 className="min-w-0 wrap-break-word">{title}</h2>
-      {note && <span className="text-small text-quiet tabular-nums">{note}</span>}
+      {note && (
+        <span
+          className={`text-small text-quiet tabular-nums ${actions ? 'ml-auto' : ''}`}
+        >
+          {note}
+        </span>
+      )}
       {actions && (
         <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>
       )}

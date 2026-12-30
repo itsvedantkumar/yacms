@@ -53,40 +53,40 @@ export default async function OpdPage({ searchParams }: Props) {
       </>
     ),
   };
-  // In the column of the list, so that the pane beside it starts at the very top and its
-  // main button is in view on a small laptop.
-  const controls = (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="max-md:w-full">
-        <DateFilter action="/opd" date={date}>
-          {date !== today && (
-            <LinkButton href={doctor ? opdHref({ doctor: doctor.id }) : '/opd'}>
-              Back to today
-            </LinkButton>
-          )}
-          {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
-        </DateFilter>
-      </div>
-    </div>
+  const dayFilter = (
+    <DateFilter action="/opd" date={date}>
+      {date !== today && (
+        <LinkButton href={doctor ? opdHref({ doctor: doctor.id }) : '/opd'}>
+          Back to today
+        </LinkButton>
+      )}
+      {doctor && <input type="hidden" name="doctor" value={doctor.id} />}
+    </DateFilter>
   );
   if (!doctor) {
     return (
-      <Page {...page}>
-        <div className="page-blocks">
-          {controls}
-          <EmptyState title="No doctor sits on this day">
-            Choose another date above. The owner sets the sittings in Settings.
-          </EmptyState>
-        </div>
+      <Page {...page} filters={dayFilter}>
+        <EmptyState title="No doctor sits on this day">
+          Choose another date above. The owner sets the sittings in Settings.
+        </EmptyState>
       </Page>
     );
   }
   const visit = findVisit(doctor, params.visit);
-  const services =
-    visit && mayBill ? await listServices(db, actor, 'opd', { activeOnly: true }) : [];
-  const bill = visit?.bill ? await getBill(db, actor, visit.bill.id) : null;
+  const [services, bill] = await Promise.all([
+    mayBill ? listServices(db, actor, 'opd', { activeOnly: true }) : null,
+    visit?.bill ? getBill(db, actor, visit.bill.id) : null,
+  ]);
+  const isPast = date < today;
   return (
-    <Page {...page}>
+    <Page
+      {...page}
+      filters={
+        <DoctorStrip doctors={doctors} chosen={doctor} date={date} isPast={isPast}>
+          {dayFilter}
+        </DoctorStrip>
+      }
+    >
       <Split
         mode="sheet"
         listHref={opdHref({ date, doctor: doctor.id })}
@@ -98,25 +98,20 @@ export default async function OpdPage({ searchParams }: Props) {
               actor={actor}
               visit={visit}
               bill={bill}
-              services={services}
+              services={services ?? []}
               today={today}
               isAway={doctor.isAway}
             />
           )
         }
       >
-        {controls}
-        <DoctorStrip
-          doctors={doctors}
-          chosen={doctor}
-          date={date}
-          isPast={date < today}
-        />
         <DoctorDay
           doctor={doctor}
           date={date}
-          isPast={date < today}
+          isPast={isPast}
           visitId={visit?.id}
+          services={services}
+          mayTake={can(actor, 'payment.take.opd')}
         />
       </Split>
     </Page>

@@ -31,23 +31,29 @@ export function SittingsPanel({
   );
   const close = () => setOpen(null);
   return (
-    <Panel className="space-y-3">
-      <div className="flex min-h-control items-center justify-between gap-4">
-        <h2>Weekly sittings</h2>
-        {open !== 'new' && (
+    <Panel
+      isFlush
+      title="Weekly sittings"
+      actions={
+        open !== 'new' && (
           <Button icon="add" onClick={() => setOpen('new')}>
             Add sitting
           </Button>
-        )}
-      </div>
-      {open === 'new' && <AddSittings doctorId={doctorId} onClose={close} />}
+        )
+      }
+    >
+      {open === 'new' && (
+        <div className="px-gutter pb-gutter">
+          <AddSittings doctorId={doctorId} onClose={close} />
+        </div>
+      )}
       {sittings.length === 0 && open !== 'new' && (
         <EmptyState title="No sittings yet">Nobody can book this doctor.</EmptyState>
       )}
       {sittings.length > 0 && (
-        <ul className="divide-y divide-line-soft border-t border-line">
+        <ul>
           {sittings.map((sitting) => (
-            <li key={sitting.id} className="py-3 last:pb-0">
+            <li key={sitting.id} className="border-t border-line px-gutter py-1">
               {open === sitting.id ? (
                 <EditSitting sitting={sitting} onClose={close} />
               ) : (
@@ -68,18 +74,19 @@ function dayOf({ weekday }: Sitting): string {
 function SittingLine({ sitting, onEdit }: { sitting: Row; onEdit: () => void }) {
   const day = dayOf(sitting);
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex min-h-11.5 items-center justify-between gap-4">
       <div className="grid min-w-0 flex-1 gap-x-4 md:grid-cols-3">
-        <p className="font-semibold">{day}</p>
-        <p>
+        <p className="font-medium">{day}</p>
+        <p className="tabular-nums">
           {formatTime(sitting.startTime)} to {formatTime(sitting.endTime)}
         </p>
-        <p className="text-quiet">Up to {sitting.maxPatients} patients</p>
+        <p className="text-quiet tabular-nums">Up to {sitting.maxPatients} patients</p>
       </div>
       <Button
         variant="quiet"
         onClick={onEdit}
         aria-label={`Change ${day}, ${formatTime(sitting.startTime)}`}
+        className="-mr-4"
       >
         Change
       </Button>
@@ -124,8 +131,8 @@ function EditSitting({ sitting, onClose }: { sitting: Row; onClose: () => void }
   const day = dayOf(sitting);
   const { upcomingVisits } = sitting;
   return (
-    <form onSubmit={form.onSubmit} className="space-y-4">
-      <p className="font-semibold">{day}</p>
+    <form onSubmit={form.onSubmit} className="space-y-4 py-3">
+      <p className="font-medium">{day}</p>
       <HourFields
         startTime={sitting.startTime.slice(0, 5)}
         endTime={sitting.endTime.slice(0, 5)}

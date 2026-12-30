@@ -43,7 +43,7 @@ export function ChangePasswordForm({ isPage = false }: { isPage?: boolean }) {
     </>
   );
   return (
-    <form action={submit} className="space-y-5">
+    <form action={submit} className={isPage ? 'page-blocks' : 'space-y-5'}>
       {isPage ? <Panel className="space-y-5">{fields}</Panel> : fields}
       <FormError state={state} />
       <SubmitButton sticky={isPage}>Save new password</SubmitButton>

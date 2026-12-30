@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Button, LinkButton } from '@/components/button';
 import { DataTable } from '@/components/data-table';
-import { Panel } from '@/components/panel';
 import { countUnits } from '@/domain/stock';
 import type { AddedStock, DeliveryMedicine } from '@/services/stock';
 import { DeliveryForm } from './delivery-form';
@@ -25,11 +24,9 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
   }
   return (
     <>
-      <Panel>
-        <div role="status" className="mb-3">
-          <h2>Stock added</h2>
-        </div>
+      <div role="status">
         <DataTable
+          title="Stock added"
           caption="Added to stock"
           rows={added.map((row, index) => ({ ...row, index }))}
           rowKey={(row) => row.index}
@@ -45,7 +42,7 @@ export function StockIn({ firstMedicine, suppliers }: Props) {
             },
           ]}
         />
-      </Panel>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"

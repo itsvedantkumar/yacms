@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { formatDay } from '../../src/components/format';
 import { istDate } from '../../src/domain/dates';
 import { expectAccessible } from './checks';
-import { expect, main, test, USERS } from './fixtures';
+import { cardOf, expect, main, test, USERS } from './fixtures';
 import { expectGoodScreen } from './shoot';
 
 const PASSWORD = USERS.doctor.password;
@@ -95,10 +95,7 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
   // From here on without a mouse.
   const doctor = await openAs('doctor');
   await doctor.goto('/');
-  await main(doctor)
-    .getByRole('table', { name: 'To sign' })
-    .getByRole('link', { name })
-    .press('Enter');
+  await cardOf(doctor, 'To sign').getByRole('link', { name }).press('Enter');
   await doctor.getByLabel('For how long').focus();
   await doctor.keyboard.type('5 days');
   await doctor.keyboard.press('Tab');

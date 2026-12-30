@@ -76,7 +76,7 @@ test.describe('the owner', () => {
     await desk.getByRole('button', { name: 'Take deposit' }).click();
     const deposit = desk.getByRole('dialog', { name: 'Take deposit' });
     await deposit.getByLabel('Amount received').fill('731');
-    await deposit.getByRole('button', { name: 'Save payment' }).click();
+    await deposit.getByRole('button', { name: 'Take deposit' }).click();
     await expect(deposit).toBeHidden();
 
     await page.goto('/reports/day-end');
@@ -128,7 +128,15 @@ test.describe('the owner', () => {
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByRole('heading', { name: 'Day-end collection' })).toBeVisible();
     await expect(page.getByText('Total collected')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'By staff member' })).toBeVisible();
     await expect(page.getByRole('table', { name: /^All payments/ })).toBeVisible();
+    // No cards, whose colours would only cost ink.
+    const cards = page.getByRole('main').locator('.card');
+    for (const card of await cards.all()) {
+      await expect(card).toHaveCSS('box-shadow', 'none');
+      await expect(card).toHaveCSS('background-image', 'none');
+      await expect(card).toHaveCSS('border-top-width', '0px');
+    }
     await expect(page.getByLabel('Date', { exact: true })).toBeHidden();
     await expect(page.getByRole('link', { name: 'Download CSV' })).toBeHidden();
     await expect(page.getByRole('button')).toHaveCount(0);

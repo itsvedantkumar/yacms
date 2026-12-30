@@ -120,7 +120,7 @@ export function DoctorForm({ doctor, onCancel }: Props) {
     <form
       onSubmit={form.onSubmit}
       onChange={() => setIsSaved(false)}
-      className="space-y-5"
+      className={doctor ? 'page-blocks' : 'space-y-5'}
     >
       {doctor ? (
         <Panel title="Details and fees" className="space-y-5">

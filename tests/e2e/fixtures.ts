@@ -110,8 +110,15 @@ export async function signIn(page: Page, role: Role): Promise<void> {
 }
 
 /** "Good morning, Meera": what the home screen starts with. */
+export const HOME_TITLE = /^Good (morning|afternoon|evening), /;
 export const homeTitle = (page: Page): Locator =>
-  page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /, level: 1 });
+  page.getByRole('heading', { name: HOME_TITLE, level: 1 });
+
+/** The card with this heading. */
+export const cardOf = (page: Page, name: string): Locator =>
+  main(page)
+    .locator('[data-card]')
+    .filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) });
 
 /** In the window with a new login, or with a new password for one. */
 export function temporaryPassword(dialog: Locator): Promise<string> {

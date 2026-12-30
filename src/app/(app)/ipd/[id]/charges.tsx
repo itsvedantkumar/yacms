@@ -1,6 +1,7 @@
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
+import { Panel } from '@/components/panel';
 import { formatINR } from '@/domain/money';
 import type { AdmissionView } from '@/services/admissions';
 import { removeThisCharge } from './actions';
@@ -15,30 +16,27 @@ export function Charges({ view: { admission, charges } }: { view: AdmissionView 
   const isOpen = admission.status === 'admitted';
   const days = Map.groupBy(charges.toReversed(), (charge) => charge.chargedOn);
   return (
-    <section>
-      <h2 className="mb-3">Charges</h2>
+    <Panel title="Charges" isFlush>
       {days.size === 0 ? (
         <EmptyState title={isOpen ? 'No charges yet' : 'No charges'}>
           {isOpen && 'Choose a service above to add the first one.'}
         </EmptyState>
       ) : (
-        <div className="-mx-gutter">
-          <table className="w-full border-collapse">
-            <caption className="sr-only">Charges</caption>
-            <thead className="sr-only">
-              <tr>
-                <th scope="col">Charge</th>
-                <th scope="col">Amount</th>
-                {isOpen && <th scope="col">Remove</th>}
-              </tr>
-            </thead>
-            {[...days].map(([day, ofDay]) => (
-              <Day key={day} day={day} charges={ofDay} isOpen={isOpen} />
-            ))}
-          </table>
-        </div>
+        <table className="w-full border-collapse">
+          <caption className="sr-only">Charges</caption>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">Charge</th>
+              <th scope="col">Amount</th>
+              {isOpen && <th scope="col">Remove</th>}
+            </tr>
+          </thead>
+          {[...days].map(([day, ofDay]) => (
+            <Day key={day} day={day} charges={ofDay} isOpen={isOpen} />
+          ))}
+        </table>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -58,8 +56,8 @@ function Day({
     .reduce((sum, charge) => sum + charge.amountPaise, 0);
   return (
     <tbody>
-      <tr className="border-y border-line bg-page font-semibold">
-        <th scope="rowgroup" className="h-9 pl-gutter text-left font-semibold">
+      <tr className="border-t border-line bg-page font-semibold">
+        <th scope="rowgroup" className="h-9.5 pl-gutter text-left font-semibold">
           {formatDay(day)}
         </th>
         <td className={AMOUNT}>{formatINR(totalPaise)}</td>
@@ -76,7 +74,7 @@ function ChargeRow({ charge, isOpen }: { charge: Charge; isOpen: boolean }) {
   const isRemoved = charge.removedAt !== null;
   const struck = isRemoved ? 'line-through' : '';
   return (
-    <tr className={`border-b border-line-soft ${isRemoved ? 'text-quiet' : ''}`}>
+    <tr className={`border-t border-line ${isRemoved ? 'text-quiet' : ''}`}>
       <td className="h-11 py-1.5 pl-gutter wrap-anywhere">
         <span className={struck}>{charge.description}</span>{' '}
         {charge.qty > 1 && (
@@ -96,8 +94,8 @@ function ChargeRow({ charge, isOpen }: { charge: Charge; isOpen: boolean }) {
         <span className={struck}>{formatINR(charge.amountPaise)}</span>
       </td>
       {isOpen && (
-        // As wide as the button, whose words end where the page ends.
-        <td className="w-px px-1 text-right lg:pr-3">
+        // As wide as the button, whose words end where the card's other text ends.
+        <td className="w-px pr-0 pl-1 text-right md:pr-1">
           {!isRemoved && <RemoveButton charge={charge} />}
         </td>
       )}

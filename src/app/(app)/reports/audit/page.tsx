@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requirePermission } from '@/auth/page-access';
-import { LinkButton, linkClass } from '@/components/button';
-import { DataTable } from '@/components/data-table';
+import { LinkButton } from '@/components/button';
+import { DataTable, rowLinkClass } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDateTime } from '@/components/format';
 import { Page } from '@/components/page';
@@ -28,6 +28,8 @@ export default async function AuditPage({ searchParams }: Props) {
         caption="Audit log"
         rows={entries}
         rowKey={(entry) => entry.id}
+        // The record it is about, where that has a page.
+        opensDialog={(entry) => auditHref(entry) !== null}
         empty={
           <EmptyState title="Nothing here">
             Sign-ins, cancelled bills, refunds, deliveries and changes show here.
@@ -39,7 +41,7 @@ export default async function AuditPage({ searchParams }: Props) {
           {
             header: 'When',
             cell: (entry) => (
-              <span className="md:whitespace-nowrap">{formatDateTime(entry.at)}</span>
+              <span className="wide:whitespace-nowrap">{formatDateTime(entry.at)}</span>
             ),
           },
         ]}
@@ -79,7 +81,7 @@ function WhatHappened({ entry }: { entry: AuditEntry }) {
   return (
     <>
       {record ? (
-        <Link href={record} className={linkClass}>
+        <Link href={record} className={rowLinkClass}>
           {sentence}
         </Link>
       ) : (

@@ -54,7 +54,7 @@ function SectionList({ current }: { current: Section['id'] | null }) {
                   <a
                     href={`#${id}`}
                     aria-current={id === current ? 'true' : undefined}
-                    className="-mx-2 flex items-center rounded-sm px-2 py-0.5 hover:text-accent aria-[current]:bg-tint aria-[current]:font-medium aria-[current]:text-accent max-lg:min-h-control"
+                    className="-mx-2 flex items-center rounded-sm px-2 py-0.5 text-text hover:text-ink aria-[current]:bg-tint aria-[current]:font-medium aria-[current]:text-accent-dark max-lg:min-h-control"
                   >
                     {title}
                   </a>

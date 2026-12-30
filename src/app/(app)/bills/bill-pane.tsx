@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { type Actor, can, OWNER_ONLY_MESSAGE } from '@/auth/permissions';
 import { AmountLine } from '@/components/amount-line';
+import { Avatar } from '@/components/avatar';
 import { LinkButton, linkClass } from '@/components/button';
 import { ageAndSex } from '@/components/format';
 import { Notice } from '@/components/notice';
@@ -28,18 +29,21 @@ export function PaneHead({
   children?: ReactNode;
 }) {
   return (
-    <div className="text-quiet tabular-nums">
-      <h2 className="text-title wrap-break-word">
-        <Link href={`/patients/${patient.id}`} className={linkClass}>
-          {patient.name}
-        </Link>
-      </h2>
-      <p>
-        {[patient.uhid, ageAndSex(patient), !mustCall && patient.phone]
-          .filter(Boolean)
-          .join(', ')}
-      </p>
-      {children}
+    <div className="flex gap-3">
+      <Avatar id={patient.id} name={patient.name} size="lg" className="mt-0.5" />
+      <div className="min-w-0 text-quiet tabular-nums">
+        <h2 className="text-title wrap-break-word">
+          <Link href={`/patients/${patient.id}`} className={linkClass}>
+            {patient.name}
+          </Link>
+        </h2>
+        <p>
+          {[patient.uhid, ageAndSex(patient), !mustCall && patient.phone]
+            .filter(Boolean)
+            .join(', ')}
+        </p>
+        {children}
+      </div>
     </div>
   );
 }

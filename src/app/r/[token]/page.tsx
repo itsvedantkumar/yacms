@@ -30,7 +30,7 @@ export default async function SharedReceiptPage({ params }: Props) {
   }
   const width = view.bill.type === 'ipd' ? 'max-w-sheet-quarter' : 'max-w-paper';
   return (
-    <div className="min-h-dvh bg-page print:min-h-0">
+    <div className="min-h-dvh print:min-h-0">
       <DemoBanner />
       <main className="px-gutter py-5 print:p-0">
         <div className={`mx-auto mb-5 flex items-center gap-3 print:hidden ${width}`}>

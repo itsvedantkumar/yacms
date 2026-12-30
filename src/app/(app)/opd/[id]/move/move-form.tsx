@@ -30,7 +30,7 @@ export function MoveForm({ appointmentId, today, from, doctor }: Props) {
   useRefreshAfterRefusal(form.state);
 
   return (
-    <form onSubmit={form.onSubmit} className="space-y-5">
+    <form onSubmit={form.onSubmit}>
       <Panel className="space-y-5">
         <DayAndSitting
           today={today}
@@ -48,11 +48,11 @@ export function MoveForm({ appointmentId, today, from, doctor }: Props) {
         {sitting && (
           <p className="font-semibold tabular-nums">New token: {sitting.nextToken}</p>
         )}
+        <FormError state={form.state} />
+        <SubmitButton isPending={form.isPending} sticky>
+          Move visit
+        </SubmitButton>
       </Panel>
-      <FormError state={form.state} />
-      <SubmitButton isPending={form.isPending} sticky>
-        Move visit
-      </SubmitButton>
     </form>
   );
 }

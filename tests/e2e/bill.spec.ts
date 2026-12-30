@@ -8,18 +8,22 @@ test.use({ role: 'front_desk' });
 /** The amount next to a label in the money box, such as "Balance due". */
 const amountOf = (page: Page, label: string) =>
   page.locator(`main p:has(> span:text-is("${label}"))`).locator('span').last();
+/** The window that takes the money of a seeded bill. */
+const collectWindow = (page: Page) =>
+  page.getByRole('dialog', { name: /^Collect from Billing Sample/ });
 
 test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
   await page.goto(`/bills/${seeded.unpaid}`);
   await expect(page.getByText('Unpaid', { exact: true })).toBeVisible();
   await expect(amountOf(page, 'Balance due')).toHaveText('₹1,000');
 
-  await page.getByRole('button', { name: 'Take payment' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Take payment' });
+  await page.getByRole('button', { name: 'Collect ₹1,000' }).click();
+  const dialog = collectWindow(page);
+  await dialog.getByRole('button', { name: 'Part payment or change' }).click();
   const amount = dialog.getByLabel('Amount received');
   await expect(amount).toHaveValue('1000');
   await amount.fill('1001');
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await dialog.getByRole('button', { name: 'Collect ₹1,001' }).click();
   await expect(amount).toHaveAccessibleDescription(
     'Amount is more than the balance due (₹1,000).'
   );
@@ -34,20 +38,22 @@ test('a bill takes a part payment, then the rest', async ({ page, seeded }) => {
   await given.fill('500');
   await expect(dialog.getByText('Give back ₹100')).toBeVisible();
   await expect(dialog.getByText('Balance after this: ₹600')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await dialog.getByRole('button', { name: 'Collect ₹400' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Part paid', { exact: true })).toBeVisible();
   await expect(amountOf(page, 'Balance due')).toHaveText('₹600');
 
-  await page.getByRole('button', { name: 'Take payment' }).click();
+  await page.getByRole('button', { name: 'Collect ₹600' }).click();
+  await dialog.getByRole('button', { name: 'Part payment or change' }).click();
+  await expect(given).toBeVisible();
   await dialog.getByText('UPI', { exact: true }).click();
   await expect(given).toBeHidden();
   await dialog.getByLabel('Reference number').fill('UPI 7781');
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await dialog.getByRole('button', { name: 'Collect ₹600' }).click();
   await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
-  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Collect/ })).toBeHidden();
 
-  await page.getByRole('link', { name: 'Print' }).click();
+  await main(page).getByRole('link', { name: 'Print' }).click();
   const paper = page.getByRole('article');
   await expect(paper).toContainText('Bill cum Receipt');
   await expect(paper).toContainText('One Thousand Rupees Only');
@@ -63,7 +69,7 @@ test('the first button is the next step of this bill', async ({
 }) => {
   const first = (window: Page) => main(window).locator('[data-button]').first();
   await page.goto(`/bills/${seeded.partPaid}`);
-  await expect(first(page)).toHaveText('Take payment');
+  await expect(first(page)).toHaveText('Collect ₹600');
   await page.goto(`/bills/${seeded.paid}`);
   await expect(first(page)).toHaveText('Print');
 
@@ -98,6 +104,7 @@ test('a bill looks the same on its page and beside the pending payments', async 
   await page.goto(`/bills/${seeded.partPaid}`);
   const own = await read();
   expect(own).toEqual([
+    'BS',
     expect.stringMatching(/^Billing Sample/),
     expect.stringMatching(/^[A-Z]+-\d{6}, 52 y, Male, 9811111111$/),
     expect.stringMatching(/^OPD\//),
@@ -108,25 +115,60 @@ test('a bill looks the same on its page and beside the pending payments', async 
     '₹400',
     'Balance due',
     '₹600',
-    'Take payment',
+    'Collect ₹600',
     'Print',
     'Send bill on WhatsApp',
     'Copy link',
   ]);
 
   await page.goto(`/dues?bill=${seeded.partPaid}`);
-  const [name, id, day, ...rest] = await read();
+  const [initials, name, id, day, ...rest] = await read();
   expect(day).toMatch(/^Billed on /);
-  expect([name, id, ...rest]).toEqual(own);
-  await main(page).getByRole('link', { name: own[2], exact: true }).click();
+  expect([initials, name, id, ...rest]).toEqual(own);
+  await main(page).getByRole('link', { name: own[3], exact: true }).click();
   await expect(page).toHaveURL(`/bills/${seeded.partPaid}`);
+});
+
+test('a pending payment is collected from its row', async ({ page, unique }) => {
+  const name = unique('Pending');
+  await page.goto('/opd/bill/new');
+  await page.getByRole('button', { name: 'Register new patient' }).click();
+  const person = page.getByRole('dialog', { name: 'Register new patient' });
+  await person.getByLabel('Name').fill(name);
+  await person.getByText('Female', { exact: true }).click();
+  await person.getByLabel('Age in years').fill('34');
+  await person.getByRole('button', { name: 'Register patient' }).click();
+  await expect(person).toBeHidden();
+  await page.getByRole('checkbox', { name: 'Dressing' }).check();
+  await page.getByLabel('Amount received').fill('100');
+  await page.getByRole('button', { name: 'Make bill for ₹500' }).click();
+  await expect(page.getByRole('heading', { name: /^Bill OPD\// })).toBeVisible();
+
+  await page.goto('/dues');
+  const row = page.getByRole('row').filter({ hasText: name });
+  await expect(row).toContainText('of ₹500');
+  await expect(row.getByRole('link', { name })).toHaveAttribute(
+    'href',
+    /^\/dues\?bill=\d+$/
+  );
+  await row.getByRole('button', { name: `Collect ₹400 from ${name}` }).click();
+  // The button of the row does not open its bill as well.
+  await expect(page).toHaveURL('/dues');
+  const dialog = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await dialog.getByRole('button', { name: 'Collect ₹400' }).click();
+  await expect(page.locator('[data-toast]')).toContainText(
+    `₹400 collected from ${name}, Cash.`
+  );
+  await expect(row).toHaveCount(0);
+  // Its row is gone, and the keyboard goes on from the top of the page.
+  await expect(main(page)).toBeFocused();
 });
 
 test('a link to pay opens the payment at once', async ({ page, seeded }) => {
   await page.goto(`/bills/${seeded.partPaid}?pay=1`);
-  const dialog = page.getByRole('dialog', { name: 'Take payment' });
-  await expect(dialog.getByLabel('Amount received')).toHaveValue('600');
-  await dialog.getByRole('button', { name: 'Go back' }).click();
+  const dialog = collectWindow(page);
+  await expect(dialog.getByRole('button', { name: 'Collect ₹600' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close this window' }).click();
   await expect(dialog).toBeHidden();
   // Nothing to pay, nothing to open.
   await page.goto(`/bills/${seeded.paid}?pay=1`);
@@ -302,7 +344,7 @@ test('an old link has expired and a made-up one does not exist', async ({ openAs
 test('a bill on an IPD account takes no payment', async ({ page, seeded }) => {
   await page.goto(`/bills/${seeded.onIpdAccount}`);
   await expect(page.getByText('It is paid at discharge.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Take payment' })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Collect/ })).toBeHidden();
 });
 
 test('only the owner can refund and cancel, with a reason', async ({
@@ -344,13 +386,13 @@ test('only the owner can refund and cancel, with a reason', async ({
 test('a form sent from another website changes nothing', async ({ page, seeded }) => {
   const address = `/bills/${seeded.forged}`;
   await page.goto(address);
-  await page.getByRole('button', { name: 'Take payment' }).click();
+  await page.getByRole('button', { name: 'Collect ₹1,000' }).click();
   // Stops the real request on its way, to send it again as another site would.
   await page.route(`**${address}`, (route) =>
     route.request().method() === 'POST' ? route.abort() : route.continue()
   );
   const caught = page.waitForRequest((request) => request.method() === 'POST');
-  await page.getByRole('button', { name: 'Save payment' }).click();
+  await collectWindow(page).getByRole('button', { name: 'Collect ₹1,000' }).click();
   const request = await caught;
   await expect(page.getByText('The server did not answer.')).toBeVisible();
   await page.unroute(`**${address}`);

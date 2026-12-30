@@ -48,7 +48,7 @@ async function takeDeposit(page: Page, rupees: string) {
   await page.getByRole('button', { name: 'Take deposit' }).click();
   const dialog = page.getByRole('dialog', { name: 'Take deposit' });
   await dialog.getByLabel('Amount received').fill(rupees);
-  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await dialog.getByRole('button', { name: 'Take deposit' }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -146,6 +146,19 @@ test('a stay from admission to the final bill', async ({ page, unique }) => {
   await expect(page.getByText('Discharged', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeHidden();
   await expect(page.getByRole('link', { name: 'Open final bill' })).toBeVisible();
+
+  // What is left is collected on the stay, without opening the bill.
+  const collect = page.getByRole('button', { name: 'Collect ₹1,000' });
+  await collect.click();
+  const collecting = page.getByRole('dialog', { name: `Collect from ${name}` });
+  await collecting.getByRole('button', { name: 'Collect ₹1,000' }).click();
+  await expect(collecting).toBeHidden();
+  await expect(page.locator('[data-toast]')).toContainText(
+    `₹1,000 collected from ${name}, Cash.`
+  );
+  await expect(amountOf(page, 'Paid')).toHaveText('₹3,500');
+  await expect(amountOf(page, 'Balance due')).toHaveText('₹0');
+  await expect(collect).toHaveCount(0);
 });
 
 test('the charges of yesterday are added again, less what is unticked', async ({
@@ -189,6 +202,10 @@ test('the room, doctor and attendant can be corrected until discharge', async ({
 }) => {
   await admit(page, unique('Padma'));
   const stay = page.url();
+  // The ID below the name leads to the patient.
+  await expect(
+    page.locator('[data-shell=title]').getByRole('link', { name: /^[A-Z]+-\d+$/ })
+  ).toHaveAttribute('href', /^\/patients\/\d+$/);
   await page.getByRole('button', { name: 'Edit stay' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit stay' });
   await expect(dialog.getByLabel('Room or bed')).toHaveValue('Room 5');

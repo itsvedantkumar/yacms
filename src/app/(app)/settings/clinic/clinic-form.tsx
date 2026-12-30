@@ -30,7 +30,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
     <form
       onSubmit={form.onSubmit}
       onChange={() => setIsSaved(false)}
-      className="space-y-5"
+      className="page-blocks"
     >
       <Panel title="Clinic" className="space-y-5">
         <TextField

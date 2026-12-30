@@ -120,7 +120,7 @@ test('the bill of a delivery is kept with it, for the owner and the pharmacy onl
   // Nor inside the table, whose last column is the MRP.
   expect(
     await main(page)
-      .locator('[data-table]')
+      .locator('[data-table] div:has(> table)')
       .evaluate((table) => table.scrollWidth - table.clientWidth)
   ).toBe(0);
   await expectAccessible(page);
@@ -528,7 +528,7 @@ test('the window stays while it saves, and says what was saved', async ({
   await desk.keyboard.press('Escape');
   await expect(dialog.getByRole('button', { name: 'Go back' })).toBeDisabled();
   await expect(dialog).toBeHidden();
-  await expect(main(desk).getByRole('status')).toHaveText(
+  await expect(desk.locator('[data-toast]')).toHaveText(
     'Prescription of 1 Dec 2026 saved.'
   );
 });
@@ -642,7 +642,7 @@ test('the code on the laptop opens the patient on a phone, and the photo then sh
 
   await expect(addDialog(laptop)).toBeHidden();
   await expect(main(laptop).getByRole('img')).toHaveCount(1);
-  await expect(main(laptop).getByRole('status')).toHaveText(
+  await expect(laptop.locator('[data-toast]')).toHaveText(
     'The photo from the phone is saved.'
   );
 

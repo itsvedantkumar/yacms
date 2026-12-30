@@ -16,12 +16,18 @@ import { inputClass } from '@/components/input-class';
 import { PasswordField } from '@/components/password-field';
 import { SubmitButton } from '@/components/submit-button';
 import { TickBox } from '@/components/tick-box';
-import { DoctorChoice, MoneyStates, PaymentDemo, SearchStates } from './live';
+import {
+  CollectDemo,
+  DoctorChoice,
+  MoneyStates,
+  PaymentDemo,
+  SearchStates,
+} from './live';
 import { BILL } from './samples';
 import { Specimen, State, States } from './specimen';
 
 const BUTTONS: {
-  variant: 'primary' | 'secondary' | 'danger' | 'quiet';
+  variant: 'primary' | 'secondary' | 'soft' | 'danger' | 'quiet';
   name: string;
   use: string;
   words: string;
@@ -45,6 +51,14 @@ const BUTTONS: {
     icon: 'print',
   },
   {
+    variant: 'soft',
+    name: 'Soft button',
+    use: 'For the one next step in a row of a list, such as "Collect", and nowhere else.',
+    words: 'Collect',
+    working: 'Saving…',
+    icon: 'dues',
+  },
+  {
     variant: 'danger',
     name: 'Careful button',
     use: 'For what takes something away: cancelling, refunding, removing. It always asks first.',
@@ -55,7 +69,7 @@ const BUTTONS: {
   {
     variant: 'quiet',
     name: 'Quiet button',
-    use: 'For the same action on every row of a list, where borders would be too much.',
+    use: 'For what can be changed in every row of a list, where borders would be too much.',
     words: 'Edit',
     working: 'Saving…',
     icon: 'edit',
@@ -99,6 +113,27 @@ export function Buttons() {
           </States>
         </Specimen>
       ))}
+      <Specimen
+        name="Button in a row"
+        code="Button, little"
+        use="Lower than the others, so that the row keeps its height. On a phone or tablet it is as tall as any other."
+      >
+        <States columns="small">
+          <State label="Soft">
+            <Button size="little" variant="soft">
+              Collect
+            </Button>
+          </State>
+          <State label="Other">
+            <Button size="little">Print</Button>
+          </State>
+          <State label="Off">
+            <Button size="little" variant="soft" disabled>
+              Collect
+            </Button>
+          </State>
+        </States>
+      </Specimen>
       <Specimen
         name="Button of a form"
         code="SubmitButton"
@@ -369,10 +404,10 @@ export function Choices() {
           <State label="One below the other, or a list on a phone">
             <DoctorChoice />
           </State>
-          <State label="Two side by side">
+          <State label="Short words in one row">
             <ChoiceCards
               legend="Payment mode"
-              columns={2}
+              look="tiles"
               choices={MODE_CHOICES}
               defaultValue="cash"
             />
@@ -483,9 +518,16 @@ export function Payment() {
   return (
     <>
       <Specimen
-        name="Collect a fee"
+        name="Collect"
+        code="CollectButton"
+        use="The one way to take a fee or a balance, from every list and every bill. Try it: nothing is saved here."
+      >
+        <CollectDemo />
+      </Specimen>
+      <Specimen
+        name="Discount, part payment and change"
         code="BillSummary, DiscountFields, PaymentFields, CashCheck"
-        use="Try it: remove the discount, split the payment, or type the cash the patient gives."
+        use="The rest of that window, and of the form for a new visit or sale. Try it: remove the discount, split the payment, or type the cash the patient gives."
       >
         <PaymentDemo />
       </Specimen>
@@ -494,10 +536,12 @@ export function Payment() {
         code="BillPane"
         use="Beside the OPD list, beside pending payments and on the bill itself, always in this order. The next step is blue; what is rarely needed comes last."
       >
-        <div inert className="max-w-auth bg-page p-gutter">
-          <BillPane actor={{ id: 1, role: 'owner', name: 'Omkar Example' }} view={BILL}>
-            <Button variant="danger">Cancel bill</Button>
-          </BillPane>
+        <div inert data-card className="card max-w-auth">
+          <div className="card-body page-blocks">
+            <BillPane actor={{ id: 1, role: 'owner', name: 'Omkar Example' }} view={BILL}>
+              <Button variant="danger">Cancel bill</Button>
+            </BillPane>
+          </div>
         </div>
       </Specimen>
     </>

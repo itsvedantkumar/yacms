@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { type Actor, can } from '@/auth/permissions';
+import { Avatar } from '@/components/avatar';
 import { linkButtonClass, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay, formatTime } from '@/components/format';
+import { Panel } from '@/components/panel';
 import { PhotoStrip } from '@/components/photo-strip';
 import { BillStatusBadge, StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
@@ -12,29 +14,29 @@ import { formatINR } from '@/domain/money';
 import type { BillRow } from '@/services/bills';
 import type { AdmissionRow, VisitRow } from '@/services/patient-history';
 import type { PhotoFacts } from '@/services/photos';
-import { FeeBadge } from '../../opd/visit-facts';
+import { FeeBadge, VISIT_TYPE_LABELS } from '../../opd/visit-facts';
 
 type Props = {
   actor: Actor;
   patientId: number;
-  visits: VisitRow[];
   /** All of them, a photo for each page, the newest first. */
   prescriptions: PhotoFacts[];
   /** The button beside their heading. */
   addPrescription: ReactNode;
+  visits: VisitRow[];
   bills: BillRow[];
   admissions: AdmissionRow[];
-  /** How many of each to show; the visits and bills hold one more when there are older ones. */
+  /** How many of each to show. */
   shown: number;
 };
 
-/** Prescriptions, which can always be added; visits, bills and admissions if there are any. */
+/** Prescriptions, which can always be added; bills and admissions if there are any. */
 export function History({
   actor,
   patientId,
-  visits,
   prescriptions: photos,
   addPrescription,
+  visits,
   bills,
   admissions,
   shown,
@@ -46,32 +48,53 @@ export function History({
       ({ groupId, writtenOn }) => `${groupId} ${writtenOn}`
     ).values(),
   ];
-  const showAll = (rows: unknown[], label: string) =>
-    rows.length > shown && (
-      <Link
-        href={`/patients/${patientId}?all=1`}
-        scroll={false}
-        className={linkButtonClass}
-      >
-        {label}
-      </Link>
-    );
   return (
     <>
-      <Section
+      <DataTable
         title="Prescriptions"
-        action={addPrescription}
-        more={showAll(prescriptions, 'Show all prescriptions')}
-      >
-        {prescriptions.length > 0 ? (
-          <Prescriptions
-            prescriptions={prescriptions.slice(0, shown)}
-            canRemove={can(actor, 'photo.remove')}
-          />
-        ) : (
-          <p className="text-quiet">None yet.</p>
-        )}
-      </Section>
+        caption="Prescriptions"
+        actions={addPrescription}
+        rows={prescriptions.slice(0, shown)}
+        rowKey={([first]) => first!.id}
+        empty={<p className="text-quiet">None yet.</p>}
+        columns={[
+          {
+            header: 'Written on',
+            // Level with the top of the photos; the heading stays in the middle of its row.
+            className: 'wide:w-54 wide:in-[tbody]:align-top',
+            cell: ([first]) => (
+              <div className="wide:py-1.5">
+                {formatDay(first!.writtenOn!)}
+                <div className="text-small font-normal text-quiet">
+                  Added by {first!.sentBy}
+                  {first!.linkLabel && ` through ${first!.linkLabel}`}
+                </div>
+              </div>
+            ),
+          },
+          {
+            header: 'Photos',
+            isLong: true,
+            // On a phone they stand right below the date and need no label.
+            className: 'phone:before:hidden',
+            cell: (pages) => (
+              <div className="py-1.5">
+                <PhotoStrip
+                  photos={pages}
+                  label={`Prescription of ${formatDay(pages[0]!.writtenOn!)}`}
+                  size="thumb"
+                  canRemove={can(actor, 'photo.remove')}
+                />
+              </div>
+            ),
+          },
+        ]}
+        more={
+          prescriptions.length > shown && (
+            <ShowAll patientId={patientId} what="prescriptions" />
+          )
+        }
+      />
       {visits.length + bills.length + admissions.length === 0 && (
         <EmptyState title={seesAll ? 'No visits or bills yet' : 'No bills yet'}>
           {seesAll
@@ -79,76 +102,71 @@ export function History({
             : 'Your bills for this patient will be listed here.'}
         </EmptyState>
       )}
-      {visits.length > 0 && (
-        <Section title="Visits" more={showAll(visits, 'Show all visits')}>
-          <Visits visits={visits.slice(0, shown)} />
-        </Section>
-      )}
       {bills.length > 0 && (
-        <Section title="Bills" more={showAll(bills, 'Show all bills')}>
-          <Bills bills={bills.slice(0, shown)} />
-        </Section>
+        <Bills
+          bills={bills.slice(0, shown)}
+          more={bills.length > shown && <ShowAll patientId={patientId} what="bills" />}
+        />
       )}
       {admissions.length > 0 && (
-        <Section title="Admissions">
-          <Admissions admissions={admissions} canOpen={can(actor, 'admission.manage')} />
-        </Section>
+        <Admissions admissions={admissions} canOpen={can(actor, 'admission.manage')} />
       )}
     </>
   );
 }
 
-function Section({
-  title,
-  action,
-  more,
-  children,
-}: {
-  title: string;
-  /** At the right of the heading. */
-  action?: ReactNode;
-  more?: ReactNode;
-  children: ReactNode;
-}) {
+function ShowAll({ patientId, what }: { patientId: number; what: string }) {
   return (
-    <section className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
-        <h2>{title}</h2>
-        {action}
-      </div>
-      {children}
-      {more}
-    </section>
+    <Link
+      href={`/patients/${patientId}?all=1`}
+      scroll={false}
+      className={linkButtonClass}
+    >
+      Show all {what}
+    </Link>
   );
 }
 
-function Visits({ visits }: { visits: VisitRow[] }) {
+/** In the side column: at which doctor, when, and the bill of each. */
+export function Visits({
+  patientId,
+  visits,
+  shown,
+}: Pick<Props, 'patientId' | 'visits' | 'shown'>) {
+  if (visits.length === 0) return null;
   return (
-    <DataTable
-      caption="OPD visits"
-      rows={visits}
-      rowKey={(visit) => visit.id}
-      empty={null}
-      columns={[
-        {
-          header: 'Date',
-          cell: (visit) => (
-            <>
-              {formatDay(visit.date)}
-              <div className="text-small font-normal text-quiet">
-                {formatTime(visit.startTime)}, token {visit.tokenNo}
+    <Panel title="Visits">
+      <ul className="-my-2" aria-label="OPD visits">
+        {visits.slice(0, shown).map((visit) => (
+          <li
+            key={visit.id}
+            className="flex gap-3 border-line py-3 not-first:border-t first:pt-1"
+          >
+            <Avatar id={visit.doctorId} name={visit.doctorName} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="min-w-0 font-medium wrap-anywhere">{visit.doctorName}</p>
+                <span className="text-small whitespace-nowrap text-quiet tabular-nums">
+                  Token {visit.tokenNo}
+                </span>
               </div>
-            </>
-          ),
-        },
-        { header: 'Doctor', cell: (visit) => visit.doctorName },
-        {
-          header: 'Visit',
-          cell: (visit) => (visit.visitType === 'new' ? 'New' : 'Follow-up'),
-        },
-        { header: 'Bill', cell: (visit) => <VisitBill visit={visit} /> },
-      ]}
-    />
+              <p className="text-small text-quiet tabular-nums">
+                {formatDay(visit.date)}, {formatTime(visit.startTime)}
+              </p>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-small text-quiet">
+                {VISIT_TYPE_LABELS[visit.visitType]}
+                <VisitBill visit={visit} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {visits.length > shown && (
+        <div className="mt-1 -mb-3">
+          <ShowAll patientId={patientId} what="visits" />
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -166,83 +184,57 @@ function VisitBill({ visit }: { visit: VisitRow }) {
   );
 }
 
-function Prescriptions({
-  prescriptions,
-  canRemove,
-}: {
-  /** The pages of each. */
-  prescriptions: PhotoFacts[][];
-  canRemove: boolean;
-}) {
+function Bills({ bills, more }: { bills: BillRow[]; more: ReactNode }) {
   return (
     <DataTable
-      caption="Prescriptions"
-      rows={prescriptions}
-      rowKey={([first]) => first!.id}
-      empty={null}
-      columns={[
-        {
-          header: 'Written on',
-          // Level with the top of the photos; the heading stays in the middle of its row.
-          className: 'wide:w-54 wide:in-[tbody]:align-top',
-          cell: ([first]) => (
-            <div className="wide:py-1.5">
-              {formatDay(first!.writtenOn!)}
-              <div className="text-small font-normal text-quiet">
-                Added by {first!.sentBy}
-                {first!.linkLabel && ` through ${first!.linkLabel}`}
-              </div>
-            </div>
-          ),
-        },
-        {
-          header: 'Photos',
-          isLong: true,
-          // On a phone they stand right below the date and need no label.
-          className: 'phone:before:hidden',
-          cell: (pages) => (
-            <div className="py-1.5">
-              <PhotoStrip
-                photos={pages}
-                label={`Prescription of ${formatDay(pages[0]!.writtenOn!)}`}
-                size="thumb"
-                canRemove={canRemove}
-              />
-            </div>
-          ),
-        },
-      ]}
-    />
-  );
-}
-
-function Bills({ bills }: { bills: BillRow[] }) {
-  return (
-    <DataTable
+      title="Bills"
       caption="Bills"
       rows={bills}
       rowKey={(bill) => bill.id}
       rowHref={(bill) => `/bills/${bill.id}`}
       empty={null}
+      more={more}
       columns={[
         {
           header: 'Bill',
           cell: (bill) => (
             <>
               <span className="whitespace-nowrap">{bill.billNo}</span>
-              <div className="text-small font-normal text-quiet">
-                {formatDay(istDate(bill.createdAt))}
+              {/* On a phone in place of two columns. */}
+              <div className="text-small font-normal text-quiet wide:hidden">
+                {BILL_TYPE_LABELS[bill.type]}, {formatDay(istDate(bill.createdAt))}
               </div>
             </>
           ),
         },
-        { header: 'For', cell: (bill) => BILL_TYPE_LABELS[bill.type] },
-        { header: 'Status', cell: (bill) => <BillStatusBadge bill={bill} /> },
+        {
+          header: 'Date',
+          className: 'phone:hidden',
+          cell: (bill) => (
+            <span className="whitespace-nowrap tabular-nums">
+              {formatDay(istDate(bill.createdAt))}
+            </span>
+          ),
+        },
+        {
+          header: 'For',
+          className: 'phone:hidden',
+          cell: (bill) => BILL_TYPE_LABELS[bill.type],
+        },
         { header: 'Total', isNumber: true, cell: (bill) => formatINR(bill.totalPaise) },
         {
           header: 'Balance',
           isNumber: true,
-          cell: (bill) => formatINR(bill.balancePaise),
+          cell: ({ balancePaise }) => (
+            <span className={balancePaise === 0 ? '' : 'font-medium text-warn'}>
+              {formatINR(balancePaise)}
+            </span>
+          ),
+        },
+        {
+          header: 'Status',
+          className: 'wide:text-right',
+          cell: (bill) => <BillStatusBadge bill={bill} />,
         },
       ]}
     />
@@ -258,6 +250,7 @@ function Admissions({
 }) {
   return (
     <DataTable
+      title="Admissions"
       caption="Admissions"
       rows={admissions}
       rowKey={(admission) => admission.id}

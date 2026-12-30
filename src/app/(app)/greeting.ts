@@ -29,6 +29,25 @@ const WORDS = 'No One Two Three Four Five Six Seven Eight Nine'.split(' ');
 /** A number at the start of a sentence: "Four", and from ten on "12". */
 export const countWord = (count: number): string => WORDS[count] ?? String(count);
 
+/** "8% more than last Wednesday, same time", from the money of today and of that day. */
+export function comparedLine(
+  todayPaise: number,
+  lastWeekPaise: number,
+  now: Date = new Date()
+): string {
+  const day = `last ${weekday.format(new Date(istDate(now)))}`;
+  if (lastWeekPaise <= 0) return `Nothing by this time ${day}`;
+  const percent = Math.round((todayPaise / lastWeekPaise - 1) * 100);
+  if (percent === 0) return `Same as ${day}, same time`;
+  return `${Math.abs(percent)}% ${percent > 0 ? 'more' : 'less'} than ${day}, same time`;
+}
+
+/** "With four doctors", below the number of visits. */
+export function withDoctors(count: number): string {
+  if (count === 0) return 'No doctor sits today';
+  return `With ${countWord(count).toLowerCase()} ${count === 1 ? 'doctor' : 'doctors'}`;
+}
+
 /** "Four doctors are sitting today." */
 export function sittingLine(count: number): string {
   if (count === 0) return 'No doctor sits today.';

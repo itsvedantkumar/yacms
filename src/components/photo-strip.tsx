@@ -21,7 +21,7 @@ export function PhotoStrip({ photos, label, size, canRemove }: Props) {
   const isThumb = size === 'thumb';
   const text = isThumb ? 'text-small' : '';
   return (
-    <ul className={isThumb ? 'flex flex-wrap gap-x-6 gap-y-2' : 'space-y-5'}>
+    <ul className={isThumb ? 'flex flex-wrap gap-x-6 gap-y-2' : '-mb-2.5 space-y-5'}>
       {photos.map(({ id, width, height, src = `/photos/${id}` }, i) => (
         // "Remove" stands in the last line of the link and not inside it. A narrow photo
         // leaves room for both.

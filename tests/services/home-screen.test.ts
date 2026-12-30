@@ -10,6 +10,7 @@ import type { Actor } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { bills, dischargeSummaries, doctorLeaves } from '@/db/schema';
 import { istDate } from '@/domain/dates';
+import { collectFee } from '@/services/appointments';
 import { createBill } from '@/services/bills';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
@@ -97,7 +98,7 @@ test('doctors show their tokens, and each unpaid visit can be paid from its row'
   };
   await book('Asha Waiting', free);
   await book('Ravi Cancelled', free, 'cancelled');
-  await book('Meena Waiting', full);
+  const { id: partPaid } = await book('Meena Waiting', full);
   // To be called and moved: the doctor sees nobody today.
   await book('Kiran Moved', away);
   // Nobody has to pay for a visit to this doctor.
@@ -133,6 +134,56 @@ test('doctors show their tokens, and each unpaid visit can be paid from its row'
   const ownerHtml = await htmlOf(OwnerHome, owner);
   expect(ownerHtml).not.toContain('Getting started');
   expect(ownerHtml).toContain('From 2 patients');
+  expect(ownerHtml).toContain('With three doctors');
+
+  await collectFee(db, desk, {
+    ...{ appointmentId: partPaid, requestId: randomUUID(), lines: [], discountPaise: 0 },
+    payments: [{ mode: 'cash', amountPaise: 300_00 }],
+  });
+  const paidHtml = await htmlOf(OwnerHome, owner);
+  /** Patients, fees collected and not collected in the row of a doctor. */
+  const figures = (name: string) =>
+    [...rowWith(paidHtml, name)[0]!.matchAll(/<td.*?<\/td>/g)]
+      .slice(1)
+      .map(([cell]) => cell.replace(/<[^>]*>/g, ''));
+  expect(rowWith(paidHtml, 'Dr Full')[0]).toContain(
+    `href="/opd?doctor=${full!.doctorId}"`
+  );
+  // A cancelled visit counts for nothing.
+  expect(figures('Dr Free')).toEqual(['1', '₹0', '₹500']);
+  expect(figures('Dr Full')).toEqual(['1', '₹300', '₹200']);
+  expect(figures('Dr Away')).toEqual(['Away', '', '']);
+  expect(figures('Dr Charity')).toEqual(['1', '₹0', 'None']);
+  expect(paidHtml).toMatch(/Collected today.*?₹300.*?Nothing by this time last \w+day/);
+});
+
+test('the lab sees the five that have waited longest, with their tests', async () => {
+  const { id: serviceId } = await makeService(db, { dept: 'lab', name: 'Sugar' });
+  const lab = await makeActor(db, 'lab');
+  for (let i = 1; i <= 6; i++) {
+    const patient = await makePatient(db, { name: `Tested ${i}`, createdBy: lab.id });
+    const { billId } = await createBill(db, lab, {
+      ...{ requestId: randomUUID(), type: 'lab', patientId: patient.id },
+      ...{ discountPaise: 0, payments: [{ mode: 'cash', amountPaise: 100_00 }] },
+      lines: [{ kind: 'lab_test', serviceId }],
+    });
+    const createdAt = new Date(Date.now() - i * 60_000);
+    await db.update(bills).set({ createdAt }).where(eq(bills.id, billId));
+  }
+  const html = await htmlOf(LabHome, lab);
+  const rows = rowWith(html, 'Tested ');
+  expect(rows.map((row) => /Tested \d/.exec(row)![0])).toEqual(
+    [6, 5, 4, 3, 2].map((i) => `Tested ${i}`)
+  );
+  expect(rows[0]).toMatch(/href="\/bills\/\d+"/);
+  expect(rows[0]).toContain('Sugar');
+  expect(rows[0]).toContain('Waiting for sample');
+  expect(html).toContain('href="/lab"');
+  expect(html).toMatch(/Samples to take.*?>6<.*?Reports to finish.*?>0<.*?None waiting/);
+
+  const createdAt = new Date('2026-01-05T10:00:00+05:30');
+  await db.update(bills).set({ createdAt }).where(eq(bills.createdBy, lab.id));
+  expect(await htmlOf(LabHome, lab)).toContain('The oldest from 5 Jan 2026');
 });
 
 test('a second sitting of a doctor stands apart, because its tokens start at 1 again', async () => {
