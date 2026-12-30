@@ -63,7 +63,7 @@ export function AddPrescription({ opensAtOnce, ...props }: Props) {
       >
         Add prescription
       </Button>
-      <p role="status" className="w-full text-small text-good">
+      <p role="status" className="w-full text-small text-good empty:hidden">
         {saved}
       </p>
       {isOpen && code && (
@@ -366,7 +366,8 @@ function Code({
         if (isGone || isOutdated) return;
         if (data) {
           welcome(data.photos, before);
-          before ??= data.photos;
+          // Lower once the owner has removed one, or the next would not be noticed.
+          before = Math.min(before ?? data.photos, data.photos);
         }
       }
       if (Date.now() < end) timer = window.setTimeout(ask, ASK_EVERY);
