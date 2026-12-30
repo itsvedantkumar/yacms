@@ -2,7 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useActionState,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { searchInputClass } from '@/components/input-class';
@@ -10,7 +18,9 @@ import type { FoundPatient } from '@/components/patients/patient-hit';
 import { StatusBadge } from '@/components/status-badge';
 import { useFound } from '@/components/use-found';
 import { useEarlyInput } from '@/components/use-early-input';
+import { sendAction } from '@/components/use-form';
 import { formatINR } from '@/domain/money';
+import { openSearch } from './patients/actions';
 
 const MOST = 6;
 
@@ -29,10 +39,15 @@ export function PatientSearch({
 }) {
   const router = useRouter();
   const listId = useId();
-  const [typed, setTyped] = useState(initial);
+  const [changed, setChanged] = useState<string | null>(null);
+  const typed = changed ?? initial;
   // Not at once on the screen that shows the results already.
   const [isOpen, setIsOpen] = useState(false);
   const [marked, setMarked] = useState(-1);
+  const [isLeaving, startLeaving] = useTransition();
+  const [problem, setProblem] = useState<string>();
+  // For Enter before the scripts have loaded.
+  const [, submitEarly] = useActionState(openSearch, { ok: false });
   const box = useRef<HTMLDivElement>(null);
   useEarlyInput(box);
 
@@ -44,24 +59,31 @@ export function PatientSearch({
     ({ length }) => setMarked(length === 1 ? 0 : -1)
   );
   const patients = Array.isArray(found) ? found : [];
-  const isListOpen = isOpen && found !== null;
+  const isListOpen = isOpen && (found !== null || problem !== undefined);
 
+  /** What is typed goes along in the request, never in an address. */
+  function take(to: '/patients' | '/patients/new') {
+    if (isLeaving) return;
+    startLeaving(async () => {
+      const { message } = await sendAction(openSearch, { text, to });
+      setProblem(message);
+      setIsOpen(message !== undefined);
+    });
+  }
   // One entry for each line that Enter can open.
-  const query = encodeURIComponent(text);
-  const lines: string[] = [
-    ...patients.slice(0, MOST).map(({ id }) => `/patients/${id}`),
-    ...(patients.length > MOST ? [`/patients?q=${query}`] : []),
-    ...(canRegister && Array.isArray(found) ? [`/patients/new?q=${query}`] : []),
+  const lines: (() => void)[] = [
+    ...patients.slice(0, MOST).map(({ id }) => () => {
+      setIsOpen(false);
+      router.push(`/patients/${id}`);
+    }),
+    ...(patients.length > MOST ? [() => take('/patients')] : []),
+    ...(canRegister && Array.isArray(found) ? [() => take('/patients/new')] : []),
   ];
 
-  function open(href: string) {
-    setIsOpen(false);
-    router.push(href);
-  }
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (isListOpen && marked >= 0) open(lines[marked]!);
-    else if (text.length >= 2) open(`/patients?q=${query}`);
+    if (isListOpen && marked >= 0) lines[marked]!();
+    else if (text.length >= 2) take('/patients');
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
@@ -85,16 +107,12 @@ export function PatientSearch({
     role: 'option',
     'aria-selected': line === marked,
     tabIndex: -1,
-    href: lines[line]!,
-    // Else what is typed would be asked for in an address, which the hosting writes down.
-    prefetch: false,
-    onClick: () => setIsOpen(false),
     className:
-      'flex min-h-control items-center gap-3 rounded-md px-2.5 py-2 hover:bg-tint aria-selected:bg-tint',
+      'flex min-h-control w-full items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-tint aria-selected:bg-tint',
   });
   return (
     <form
-      action="/patients"
+      action={submitEarly}
       role="search"
       onSubmit={onSubmit}
       className="relative"
@@ -109,7 +127,7 @@ export function PatientSearch({
         <input
           id="find-patient"
           type="search"
-          name="q"
+          name="text"
           role="combobox"
           aria-label="Find a patient"
           aria-expanded={isListOpen}
@@ -125,7 +143,8 @@ export function PatientSearch({
           placeholder="Find a patient"
           value={typed}
           onChange={(event) => {
-            setTyped(event.target.value);
+            setChanged(event.target.value);
+            setProblem(undefined);
             setMarked(-1);
             setIsOpen(true);
           }}
@@ -141,12 +160,20 @@ export function PatientSearch({
         onMouseDown={(event) => event.preventDefault()}
       >
         <p role="status" className="px-2.5 py-2 text-quiet empty:hidden">
-          {found === 'failed' && 'Search failed. Check the internet.'}
-          {found?.length === 0 && 'No patient found.'}
+          {problem ??
+            (found === 'failed'
+              ? 'Search failed. Check the internet.'
+              : found?.length === 0 && 'No patient found.')}
         </p>
         <div id={listId} role="listbox" aria-label="Patients found">
           {patients.slice(0, MOST).map((patient, i) => (
-            <Link key={patient.id} {...lineProps(i)}>
+            <Link
+              key={patient.id}
+              href={`/patients/${patient.id}`}
+              prefetch={false}
+              onClick={() => setIsOpen(false)}
+              {...lineProps(i)}
+            >
               <Avatar id={patient.id} name={patient.name} />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium wrap-anywhere">{patient.name}</span>
@@ -160,19 +187,19 @@ export function PatientSearch({
             </Link>
           ))}
           {patients.length > MOST && (
-            <Link {...lineProps(MOST)}>
+            <button type="button" onClick={lines[MOST]} {...lineProps(MOST)}>
               <span className="font-medium text-accent-dark">See all</span>
-            </Link>
+            </button>
           )}
           {canRegister && Array.isArray(found) && (
-            <Link {...lineProps(lines.length - 1)}>
+            <button type="button" onClick={lines.at(-1)} {...lineProps(lines.length - 1)}>
               <span className="grid size-9 shrink-0 place-items-center text-accent">
                 <Icon name="register" />
               </span>
               <span className="min-w-0 font-medium wrap-anywhere text-accent-dark">
                 Register “{text}”
               </span>
-            </Link>
+            </button>
           )}
         </div>
       </div>

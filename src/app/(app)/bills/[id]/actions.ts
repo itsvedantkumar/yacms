@@ -6,7 +6,12 @@ import { authedAction } from '@/auth/action';
 import { idSchema, paymentModeSchema, reasonSchema } from '@/domain/form-schemas';
 import { whatsAppUrl } from '@/domain/messages';
 import { formatINR } from '@/domain/money';
-import { cancelBill, createShareLink, getBill } from '@/services/bills';
+import {
+  cancelBill,
+  createShareLink,
+  getBill,
+  turnOffShareLinks,
+} from '@/services/bills';
 
 export const cancelThisBill = authedAction(
   'money.reverse',
@@ -32,4 +37,10 @@ export const shareBill = authedAction(
     const whatsappUrl = patient.phone && whatsAppUrl(patient.phone, message);
     return { data: { url, whatsappUrl } };
   }
+);
+
+export const turnOffLinks = authedAction(
+  'patient.read',
+  z.object({ billId: idSchema }),
+  async ({ db, actor, input }) => turnOffShareLinks(db, actor, input.billId)
 );

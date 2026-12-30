@@ -11,7 +11,12 @@ export {
   recordPayment,
   refundPayment,
 } from './bills/payments';
-export { createShareLink, getSharedBill } from './bills/share';
+export {
+  createShareLink,
+  getSharedBill,
+  hasShareLinks,
+  turnOffShareLinks,
+} from './bills/share';
 export { type BillRow, type BillView, getBill, listBills } from './bills/views';
 
 // Building blocks for other services, such as making the IPD final bill. They run

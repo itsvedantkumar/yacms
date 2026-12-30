@@ -8,6 +8,7 @@ import {
   type Page,
 } from '@playwright/test';
 import type { Role } from '../../src/auth/permissions';
+import { searchFor } from './screens';
 import { type Project, SEEDED_BILLS_FILE, type SeededBills, USERS } from './seed-data';
 
 export { expect } from '@playwright/test';
@@ -179,7 +180,7 @@ export async function patientIsChecked(page: Page): Promise<void> {
 /** Opens a patient's page and there this job, such as "Admit". */
 export async function startFor(page: Page, patient: string, job: string): Promise<void> {
   await patientIsChecked(page);
-  await page.goto(`/patients?q=${encodeURIComponent(patient)}`);
+  await searchFor(page, patient);
   await main(page).getByRole('link', { name: patient }).click();
   await expect(page.getByRole('heading', { level: 1, name: patient })).toBeVisible();
   await main(page).getByRole('link', { name: job, exact: true }).click();

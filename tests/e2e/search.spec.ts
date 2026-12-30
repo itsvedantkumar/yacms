@@ -38,7 +38,7 @@ test('Escape closes the list, and Enter without a mark shows all that match', as
   await expect(optionsOf(page)).toHaveCount(0);
   await expect(box).toHaveValue('Example');
   await box.press('Enter');
-  await expect(page).toHaveURL(/\/patients\?q=Example$/);
+  await expect(page).toHaveURL(/\/patients\?s=[\w-]+$/);
   await expect(main(page).getByRole('link', { name: 'Asha Example' })).toBeVisible();
   // Still there, to correct a typo.
   await expect(box).toHaveValue('Example');
@@ -55,8 +55,40 @@ test('someone new is registered with the name that was typed', async ({
   await optionsOf(page)
     .filter({ hasText: `Register “${name}”` })
     .click();
-  await expect(page).toHaveURL(/\/patients\/new\?q=/);
+  await expect(page).toHaveURL(/\/patients\/new\?s=[\w-]+$/);
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
+});
+
+test('Enter before the scripts have loaded searches too, without the text in the address', async ({
+  page,
+  browser,
+}) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+    baseURL: test.info().project.use.baseURL,
+  });
+  const early = await context.newPage();
+  await early.goto('/ipd');
+  await boxOf(early).fill('Asha Example');
+  await boxOf(early).press('Enter');
+  await expect(early).toHaveURL(/\/patients\?s=[\w-]+$/);
+  // A list needs scripts to show up; the same login opens the address with them.
+  await page.goto(early.url());
+  await expect(main(page).getByRole('link', { name: 'Asha Example' })).toBeVisible();
+  await context.close();
+});
+
+test('without a connection Enter says so and keeps what was typed', async ({ page }) => {
+  await page.goto('/opd');
+  const box = boxOf(page);
+  await box.fill('Example');
+  await expect(optionsOf(page).first()).toBeVisible();
+  await box.press('Escape');
+  await page.route('**/opd', (route) => route.abort());
+  await box.press('Enter');
+  await expect(page.getByText(/^The server did not answer\./)).toBeVisible();
+  await expect(box).toHaveValue('Example');
 });
 
 test('without an answer the search says so and keeps what was typed', async ({

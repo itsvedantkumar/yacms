@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { cardOf, expect, expectNoSidewaysScroll, main, test } from './fixtures';
-import { openPath } from './screens';
+import { openPath, searchFor } from './screens';
 
 test.use({ role: 'front_desk' });
 
@@ -32,8 +32,7 @@ async function register(page: Page, typed: Typed): Promise<string> {
 }
 
 /** All that match, as Enter in the search shows them (`search.spec.ts`). */
-const search = (page: Page, text: string) =>
-  page.goto(`/patients?q=${encodeURIComponent(text)}`);
+const search = searchFor;
 
 test('registering by keyboard gives a patient ID and the next jobs', async ({
   page,
@@ -136,6 +135,20 @@ test('what is typed in the search is in no address', async ({ page, unique }) =>
   await page.getByLabel('Find a patient').press('ArrowDown');
   await line.hover();
   await page.waitForTimeout(1000);
+
+  await line.click();
+  const field = page.getByLabel('Name', { exact: true });
+  await expect(field).toHaveValue(name);
+  await search(page, name);
+  await main(page).getByRole('link', { name: 'Register new patient' }).click();
+  await expect(field).toHaveValue(name);
+  await page.goBack();
+  const none = page.getByText(`No patient found for “${name}”`);
+  await expect(none).toBeVisible();
+  await page.reload();
+  await expect(none).toBeVisible();
+  // Still there, to correct a typo.
+  await expect(page.getByLabel('Find a patient')).toHaveValue(name);
   expect(addresses.filter((address) => address.includes('Private'))).toEqual([]);
 });
 
@@ -157,7 +170,8 @@ test('a form for the next person has nothing of the patient before', async ({
 }) => {
   const searched = unique('Searched');
   const name = page.getByLabel('Name', { exact: true });
-  await page.goto(`/patients/new?q=${encodeURIComponent(searched)}`);
+  await search(page, searched);
+  await main(page).getByRole('link', { name: 'Register new patient' }).click();
   await expect(name).toHaveValue(searched);
   await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
   await fill(page, { name: searched, phone: randomPhone() });
@@ -188,9 +202,11 @@ test('a form that starts with someone from the address starts again for another'
     const link = main(page).getByRole('link', { name }).first();
     return (await link.getAttribute('href'))!.split('/').pop()!;
   };
+  const patientId = async (phone: string, name: string) =>
+    idOf(await searchFor(page, phone), name);
   const [asha, ravi] = [
-    { name: 'Asha Example', id: await idOf('/patients?q=9800000001', 'Asha Example') },
-    { name: 'Ravi Sample', id: await idOf('/patients?q=9800000002', 'Ravi Sample') },
+    { name: 'Asha Example', id: await patientId('9800000001', 'Asha Example') },
+    { name: 'Ravi Sample', id: await patientId('9800000002', 'Ravi Sample') },
   ];
   const chosen = page.getByRole('group', { name: 'Patient' });
   for (const path of [

@@ -18,7 +18,7 @@ import { StatCards } from '@/components/stat';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
-import { getPublicClinicName } from '@/services/clinic-name';
+import { getClinicName } from '@/services/clinic-name';
 import { type DayEnd, dayEnd } from '@/services/reports';
 import { daysAgo } from '../days';
 import { backToReports, CsvLink, QuickDays } from '../report-links';
@@ -33,7 +33,8 @@ export default async function DayEndPage({ searchParams }: Props) {
   const actor = await requirePermission('report.own');
   const isOwner = can(actor, 'report.all');
   const date = dayParam((await searchParams).date);
-  const report = await dayEnd(await getDb(), actor, { date });
+  const db = await getDb();
+  const report = await dayEnd(db, actor, { date });
   const { totals } = report;
   const hasPayments = report.payments.length > 0;
   const hasCash = hasPayments && totals.cashPaise >= 0;
@@ -83,7 +84,7 @@ export default async function DayEndPage({ searchParams }: Props) {
       }
     >
       <PrintHead
-        name={await getPublicClinicName()}
+        name={await getClinicName(db)}
         details={[!isOwner && `Taken by ${actor.name}`]}
       />
       {hasPayments ? (

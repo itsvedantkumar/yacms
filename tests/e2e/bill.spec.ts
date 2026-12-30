@@ -260,6 +260,55 @@ test('a copied link shows the receipt to anyone', async ({ page, openAs, seeded 
   await expectNoSidewaysScroll(patient);
 });
 
+test('links that went to the wrong person are turned off at once', async ({
+  openAs,
+  unique,
+}) => {
+  const desk = await openAs('front_desk');
+  await desk.goto('/opd/bill/new');
+  await desk.getByRole('button', { name: 'Register new patient' }).click();
+  const person = desk.getByRole('dialog', { name: 'Register new patient' });
+  await person.getByLabel('Name').fill(unique('Shared'));
+  await person.getByText('Female', { exact: true }).click();
+  await person.getByLabel('Age in years').fill('34');
+  await person.getByRole('button', { name: 'Register patient' }).click();
+  await expect(person).toBeHidden();
+  await desk.getByRole('checkbox', { name: 'Dressing' }).check();
+  await desk.getByRole('button', { name: /^Make bill/ }).click();
+  await expect(desk.getByRole('heading', { name: /^Bill OPD\// })).toBeVisible();
+
+  const off = desk.getByRole('button', { name: 'Turn off links' });
+  const box = desk.getByLabel('Link to this receipt');
+  await expect(off).toHaveCount(0);
+  await desk.getByRole('button', { name: 'Copy link' }).click();
+  const url = await box.inputValue();
+  const stranger = await openAs(null);
+  await stranger.goto(url);
+  await expect(stranger.getByRole('article')).toBeVisible();
+
+  // Also later, when the page was opened again.
+  await desk.reload();
+  await off.click();
+  const dialog = desk.getByRole('dialog', { name: 'Turn off the links to this bill?' });
+  await expectNoSidewaysScroll(desk);
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await stranger.reload();
+  await expect(stranger.getByRole('article')).toBeVisible();
+
+  await off.click();
+  await dialog.getByRole('button', { name: 'Turn off links' }).click();
+  await expect(desk.getByText('The links to this bill no longer work.')).toBeVisible();
+  await expect(off).toHaveCount(0);
+  await stranger.reload();
+  await expect(stranger.getByRole('article')).toHaveCount(0);
+  await expect(stranger.getByText('This link has expired.')).toBeVisible();
+
+  await desk.getByRole('button', { name: 'Copy link' }).click();
+  await expect(off).toBeVisible();
+  await stranger.goto(await box.inputValue());
+  await expect(stranger.getByRole('article')).toBeVisible();
+});
+
 test('a refund and a discount keep their minus on a small phone', async ({
   openAs,
   unique,

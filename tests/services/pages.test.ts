@@ -578,6 +578,24 @@ test('the list of admitted patients has no column that is empty for all', async 
   expect(head).toEqual(['Patient', 'Room or bed', 'Doctor', 'Admitted']);
 });
 
+test('printouts bear the new name of the clinic as soon as another server has saved it', async () => {
+  const pages: Page[] = [H1RegisterPage, DayEndPage, DoctorsReportPage];
+  for (const page of pages) {
+    expect(textOf(await htmlOf(page, owner))).toContain('Example Clinic');
+  }
+  // Straight into the database: this server is not told.
+  await updateSettings(db, { clinicName: 'Renamed Clinic' });
+  try {
+    for (const page of pages) {
+      const text = textOf(await htmlOf(page, owner));
+      expect(text).toContain('Renamed Clinic');
+      expect(text).not.toContain('Example Clinic');
+    }
+  } finally {
+    await updateSettings(db, { clinicName: 'Example Clinic' });
+  }
+});
+
 test('the day-end collection says what the value of IPD leaves out', async () => {
   const ipd = async () => {
     const html = await htmlOf(DayEndPage, front);

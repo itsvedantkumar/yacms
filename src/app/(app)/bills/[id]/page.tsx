@@ -18,7 +18,7 @@ import { Split } from '@/components/split';
 import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
-import { type BillView, getBill } from '@/services/bills';
+import { type BillView, getBill, hasShareLinks } from '@/services/bills';
 import { BillPane } from '../bill-pane';
 import { cancelThisBill } from './actions';
 
@@ -43,7 +43,8 @@ function backLink({ type, admissionId }: BillView['bill']) {
 export default async function BillPage({ params, searchParams }: Props) {
   const actor = await requireUser();
   const billId = idParam((await params).id);
-  const view = await orNotFound(getBill(await getDb(), actor, billId));
+  const db = await getDb();
+  const view = await orNotFound(getBill(db, actor, billId));
   const { bill } = view;
   const { pay } = await searchParams;
   const mayReverse = can(actor, 'money.reverse');
@@ -64,6 +65,7 @@ export default async function BillPage({ params, searchParams }: Props) {
             view={view}
             notice={<BillNotice view={view} mayReverse={mayReverse} />}
             isOwnPage
+            wasShared={await hasShareLinks(db, actor, billId)}
             startsPaying={pay === '1'}
             mayRefund={mayReverse}
           >
