@@ -229,7 +229,8 @@ test('a setup through another server ends it here too', async () => {
   await expect(here.setUpClinic(db, INPUT, CLIENT)).rejects.toThrow(CLOSED);
   expect(await here.isSetUp(db)).toBe(true);
   expect(await db.$count(users)).toBe(1);
-  // For a minute without asking the database.
+  // For an hour without asking the database.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 59 * 60_000 });
   expect(await here.isSetUp(undefined as never)).toBe(true);
 });
 
@@ -238,7 +239,7 @@ test('a database emptied while the server runs can be set up again', async () =>
   expect(await loginPage()).toContain('Sign in');
   await db.execute('truncate users, login_attempts cascade');
 
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
   expect(await loginPage()).toBe('/setup');
   await expect(setUp({ username: 'second' })).resolves.toBeTruthy();
 });

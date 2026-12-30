@@ -17,16 +17,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-test('many visitors in one minute are one question to the database', async () => {
+test('many visitors in one hour are one question to the database', async () => {
   nameInSettings('Asha Clinic');
   const names = await Promise.all(Array.from({ length: 20 }, getPublicClinicName));
   expect(new Set(names)).toEqual(new Set(['Asha Clinic']));
 
   nameInSettings('New Name');
-  vi.setSystemTime(Date.now() + 59_000);
+  vi.setSystemTime(Date.now() + 59 * 60_000);
   expect(await getPublicClinicName()).toBe('Asha Clinic');
   expect(getDb).toHaveBeenCalledTimes(1);
-  vi.setSystemTime(Date.now() + 1_000);
+  vi.setSystemTime(Date.now() + 60_000);
   expect(await getPublicClinicName()).toBe('New Name');
 });
 
@@ -38,7 +38,12 @@ test('a change of the name shows at once', async () => {
   expect(await getPublicClinicName()).toBe('New Name');
 });
 
-test('without the database it is the name in clinic.config.ts', async () => {
+test('without the database it is the name in clinic.config.ts, for a minute', async () => {
   vi.mocked(getDb).mockRejectedValue(new Error('unreachable'));
   expect(await getPublicClinicName()).toBe(clinicConfig.clinicName);
+
+  nameInSettings('Asha Clinic');
+  expect(await getPublicClinicName()).toBe(clinicConfig.clinicName);
+  vi.setSystemTime(Date.now() + 60_000);
+  expect(await getPublicClinicName()).toBe('Asha Clinic');
 });

@@ -29,8 +29,10 @@ import {
   createShareLink,
   getBill,
   getSharedBill,
+  hasShareLinks,
   listBills,
   recordPayment,
+  turnOffShareLinks,
 } from '@/services/bills';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
@@ -683,6 +685,40 @@ describe('share links', () => {
 
     vi.setSystemTime(Date.now() + 31 * 24 * 60 * 60 * 1000);
     expect(await getSharedBill(db, token)).toBe('expired');
+  });
+
+  const share = async (billId: number) =>
+    (await createShareLink(db, front, billId)).url.split('/r/')[1]!;
+
+  test('all links of one bill can be turned off, and a new one works again', async () => {
+    const { billId } = await opd();
+    const other = await opd();
+    expect(await hasShareLinks(db, front, billId)).toBe(false);
+    const sent = [await share(billId), await share(billId)];
+    const kept = await share(other.billId);
+    expect(await hasShareLinks(db, front, billId)).toBe(true);
+
+    await turnOffShareLinks(db, front, billId);
+    for (const token of sent) expect(await getSharedBill(db, token)).toBe('expired');
+    expect(await getSharedBill(db, kept)).toMatchObject({ bill: { id: other.billId } });
+    expect(await hasShareLinks(db, front, billId)).toBe(false);
+    const again = await share(billId);
+    expect(await getSharedBill(db, again)).toMatchObject({ bill: { id: billId } });
+  });
+
+  test('only a desk that may read the bill can turn its links off', async () => {
+    const { billId } = await opd();
+    const token = await share(billId);
+    await expect(turnOffShareLinks(db, pharm, billId)).rejects.toThrow(ForbiddenError);
+    await expect(hasShareLinks(db, pharm, billId)).rejects.toThrow(ForbiddenError);
+    await expect(turnOffShareLinks(db, front, 999_999)).rejects.toThrow(NotFoundError);
+    expect(await getSharedBill(db, token)).toMatchObject({ bill: { id: billId } });
+  });
+
+  test('a made-up address that cannot be a link costs no question to the database', async () => {
+    for (const token of ['x', 'a'.repeat(42), 'a'.repeat(44), `${'a'.repeat(42)}!`]) {
+      expect(await getSharedBill(undefined as never, token)).toBeNull();
+    }
   });
 });
 
