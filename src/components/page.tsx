@@ -74,7 +74,16 @@ export function Page({
             </Link>
           )}
           {person && (
-            <Avatar {...person} size="xl" className="phone:size-10 phone:text-tiny" />
+            <Avatar
+              {...person}
+              size="xl"
+              // A very long name needs the room more, or it would break in the middle.
+              className={
+                /\S{17}/.test(person.name)
+                  ? 'phone:hidden'
+                  : 'phone:size-10 phone:text-tiny'
+              }
+            />
           )}
           <div className="min-w-0">
             {/* As high as the buttons, so that the title is at one place on every screen. */}
