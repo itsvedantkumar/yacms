@@ -308,9 +308,9 @@ export class Desk {
   }
 
   /** With one of the buttons beside the title of Home. */
-  async start(label: string, title: string): Promise<void> {
+  async start(label: string, title: string, from = '/'): Promise<void> {
     await this.isQuiet();
-    await this.page.goto('/');
+    await this.page.goto(from);
     await this.main.getByRole('link', { name: label, exact: true }).click();
     await this.arrive(title);
   }

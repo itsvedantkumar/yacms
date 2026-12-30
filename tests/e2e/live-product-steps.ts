@@ -52,11 +52,12 @@ export async function readDetails(boss: Desk): Promise<ClinicDetails> {
   };
 }
 
-/** The name of whoever is signed in, as the menu shows it. */
+/** The name of whoever is signed in: at the top on a laptop, in the menu on a phone. */
 export async function nameOf(desk: Desk): Promise<string> {
   await desk.page.goto('/');
-  const menu = await openMenu(desk.page);
-  const name = await menu.locator('p[title]').innerText();
+  await openMenu(desk.page);
+  const shown = desk.page.locator('p[title]').filter({ visible: true });
+  const name = await shown.innerText();
   await desk.page.goto('/');
   return name;
 }
@@ -64,9 +65,13 @@ export async function nameOf(desk: Desk): Promise<string> {
 /** Names of the records that these tests make start with this. */
 export const SMOKE = /\bSmoke\b/;
 
-/** Read from the banner. There nobody may change what others need to sign in. */
+/** Read below the clinic's name. There nobody may change what others need to sign in. */
 export const isPublicDemo = (desk: Desk) =>
-  desk.page.getByText(/^Public demo\./).isVisible();
+  desk.page
+    .getByText(/^Public demo[,.]/)
+    .filter({ visible: true })
+    .first()
+    .isVisible();
 
 const DAY_MS = 86_400_000;
 export const inDays = (days: number) => istDate(new Date(Date.now() + days * DAY_MS));
@@ -171,14 +176,9 @@ export async function pickPatient(desk: Desk, { name }: Person): Promise<void> {
   await expect(desk.page.getByRole('group', { name: 'Patient' })).toContainText(name);
 }
 
-/** With the search at the top of every screen. */
+/** All that match, also when there is only one, which Enter would open. */
 export async function search(desk: Desk, text: string): Promise<void> {
-  const box = desk.page.getByRole('combobox', { name: 'Find a patient' });
-  await box.fill(text);
-  // At once, so that no single hit is marked yet and all that match are shown.
-  await box.press('Enter');
-  await expect(desk.page).toHaveURL(/\/patients\?q=/);
-  await desk.arrive('Patients');
+  await desk.open(`/patients?q=${encodeURIComponent(text)}`, 'Patients');
 }
 
 // ---------------------------------------------------------------- visits
@@ -409,8 +409,9 @@ export async function receiptNo(payment: Locator): Promise<string> {
   return /RCP\/\S+/.exec(link)![0];
 }
 
-/** The button that takes a fee or a balance, on a bill or in a pane. */
-export const collectButton = (desk: Desk) => desk.button(/^Collect ₹/);
+/** The button that takes a fee or a balance, on a bill or in a pane, not in a row. */
+export const collectButton = (desk: Desk) =>
+  desk.main.locator('[data-size=normal]').filter({ hasText: /^Collect ₹/ });
 export const collectWindow = (desk: Desk) => desk.dialog(/^Collect from /);
 
 /** On a bill or in a pane "Collect", on a stay "Take deposit". */

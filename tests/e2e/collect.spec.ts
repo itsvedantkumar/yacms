@@ -68,6 +68,38 @@ test('a fee is collected from its row on Home, once, and the row stays', async (
   await expect(main(page).getByRole('button', { name: /^Collect/ })).toHaveCount(0);
 });
 
+test('a second tap where the message appears does not open it', async ({
+  page,
+  unique,
+}) => {
+  const name = unique('Twice');
+  await bookOnly(page, name);
+  await page.goto('/?unpaid=1');
+  await page
+    .getByRole('row')
+    .filter({ hasText: name })
+    .getByRole('button', { name: /^Collect/ })
+    .click();
+  // As early as a finger can be: in the moment in which it appears.
+  await page.evaluate(() => {
+    const toast = document.querySelector('[data-toast]')!;
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      toast.querySelector('a')!.click();
+      document.body.setAttribute('data-tapped', '');
+    }).observe(toast, { childList: true });
+  });
+  await windowFor(page, name).getByRole('button', { name: 'Collect ₹500' }).click();
+  await expect(page.locator('body[data-tapped]')).toHaveCount(1);
+  await expect(page.getByRole('row').filter({ hasText: name })).toContainText('Paid');
+  await expect(said(page)).toContainText(`₹500 collected from ${name}, Cash.`);
+  // After that it is a link like any other.
+  await expect(async () => {
+    await said(page).getByRole('link', { name: 'Print bill' }).click({ timeout: 1000 });
+    await expect(page).toHaveURL(/\/bills\/\d+\/print$/, { timeout: 1000 });
+  }).toPass();
+});
+
 test('a discount, a part payment and the rest: nothing typed is lost on the way', async ({
   page,
   unique,

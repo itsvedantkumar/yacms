@@ -20,6 +20,8 @@ type Toast = {
 type Say = (text: string, link?: Toast['link']) => void;
 
 const SHOWN_MS = 10_000;
+/** On a phone it appears where the button just was: a double tap must not press it. */
+const DEAF_MS = 500;
 const ToastContext = createContext<Say>(() => {});
 
 /** Says that something was done, from anywhere below the `ToastProvider`. */
@@ -49,6 +51,11 @@ function Message({ text, link, onClose }: Toast & { onClose: () => void }) {
   const [isPointedAt, setIsPointedAt] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
   const isHeld = isPointedAt || hasFocus;
+  const [isDeaf, setIsDeaf] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsDeaf(false), DEAF_MS);
+    return () => clearTimeout(timer);
+  }, []);
   // It stays while someone reads or reaches for it.
   useEffect(() => {
     if (isHeld) return;
@@ -59,6 +66,11 @@ function Message({ text, link, onClose }: Toast & { onClose: () => void }) {
     <div
       onPointerEnter={() => setIsPointedAt(true)}
       onPointerLeave={() => setIsPointedAt(false)}
+      onClickCapture={(event) => {
+        if (!isDeaf) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onFocus={() => setHasFocus(true)}
       onBlur={() => setHasFocus(false)}
       className="flex min-w-0 items-center gap-3 rounded-lg bg-ink py-1 pr-1 pl-4 font-medium text-white shadow-pop max-sm:flex-1"

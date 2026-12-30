@@ -175,7 +175,7 @@ test('front desk', async ({ clinic }) => {
     await expect(desk.button(WORDS.welcome)).toHaveCount(0);
     // Without a phone number there is nobody to send it to.
     await register(desk, { ...newPerson(clinic, 'Mute'), phone: '' });
-    await expect(desk.main.getByText('Not given')).toBeVisible();
+    await expect(cardOf(page, 'Details')).toContainText('Phone numberNot given');
     await expect(desk.button(WORDS.welcome)).toHaveCount(0);
   });
 
@@ -1973,7 +1973,7 @@ test('doctor', async ({ clinic }) => {
     // After the discharge the summary is still there.
     await desk.menu('Home');
     await expect(listed('Signed', own)).toHaveCount(1);
-    await expect(desk.row(own.name)).toHaveCount(1);
+    await expect(desk.main.getByRole('link', { name: own.name })).toHaveCount(1);
   });
 
   await clinic.job('the audit log has the signatures, not the words', boss, async () => {
@@ -2327,7 +2327,8 @@ async function paidVisit(
   doctor: Doctor,
   addExtras?: () => Promise<void>
 ): Promise<Bill> {
-  await desk.start('New visit', 'New visit');
+  // The owner's Home has no button for it.
+  await desk.start('New visit', 'New visit', '/opd');
   await registerInForm(desk, person);
   await chooseDoctor(desk, doctor.name);
   await addExtras?.();
@@ -2428,8 +2429,9 @@ async function expectShare(
   const texts = await cells.evaluateAll((all) =>
     all.map((cell) => cell.textContent!.trim())
   );
+  // Before the name are the initials.
+  expect(texts.shift()).toContain(doctor.name);
   expect(texts).toEqual([
-    doctor.name,
     String(items),
     inr(billed),
     inr(share),
