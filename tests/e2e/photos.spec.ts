@@ -587,6 +587,59 @@ test('a prescription is saved also when the app was updated while the window was
   await expect(addDialog(desk)).toBeHidden();
 });
 
+test('the laptop notices the next photo also when one was removed while it waited', async ({
+  browser,
+  baseURL,
+  sessionOf,
+  openAs,
+  unique,
+}) => {
+  test.slow();
+  // Wide in both projects: only there the window waits for a phone.
+  const desk = await browser.newContext({
+    ...{ baseURL, viewport: { width: 1280, height: 800 } },
+    ...{ hasTouch: false, isMobile: false },
+    storageState: await sessionOf('front_desk'),
+  });
+  const laptop = await desk.newPage();
+  await register(laptop, unique('Asha'));
+  const address = laptop.url();
+  const colleague = await openAs('front_desk');
+  const add = async (background: string) => {
+    await colleague.goto(address);
+    await openWindow(colleague);
+    await choose(colleague, CHOOSE, await slip(background));
+    await save(colleague);
+    await expect(addDialog(colleague)).toBeHidden();
+  };
+  const nextCount = () =>
+    laptop.waitForResponse((answer) => answer.request().method() === 'POST');
+  await add('#a00');
+
+  await laptop.reload();
+  const firstCount = nextCount();
+  await openWindow(laptop);
+  await firstCount;
+  const owner = await openAs('owner');
+  await owner.goto(address);
+  await main(owner).getByRole('button', { name: 'Remove' }).click();
+  const question = owner.getByRole('dialog', { name: 'Remove this photo?' });
+  await question.getByRole('button', { name: 'Remove' }).click();
+  await expect(main(owner).getByText('None yet.')).toBeVisible();
+  // The first of the two may have been counted before the photo was gone.
+  await nextCount();
+  await nextCount();
+  await expect(addDialog(laptop)).toBeVisible();
+
+  await add('#0a0');
+  await expect(addDialog(laptop)).toBeHidden();
+  await expect(main(laptop).getByRole('status')).toHaveText(
+    'The photo from the phone is saved.'
+  );
+  await expect(main(laptop).getByRole('img')).toHaveCount(1);
+  await desk.close();
+});
+
 test('the code on the laptop opens the patient on a phone, and the photo then shows on the laptop by itself', async ({
   browser,
   baseURL,
