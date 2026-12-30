@@ -27,11 +27,13 @@ import {
   correctPaymentMode,
   createBill,
   type CreateBillInput,
+  createShareLink,
   getBill,
   insertBill,
   type PreparedLine,
   recordPayment,
   refundPayment,
+  turnOffShareLinks,
 } from '@/services/bills';
 import { getPatient, updatePatient } from '@/services/patients';
 import { auditTrail, dayEnd, doctorWise, statement } from '@/services/reports';
@@ -821,6 +823,18 @@ test('the log says which messages to patients were opened', async () => {
   ];
   const href = `/patients/${patientId}`;
   expect(await lastSaid(2)).toEqual(sentences.map((said) => [said, href, null]));
+});
+
+test('the log says who shared a bill and who turned its links off', async () => {
+  const { billId, billNo } = await visit();
+  await createShareLink(db, front, billId);
+  await turnOffShareLinks(db, front, billId);
+  await cancelBill(db, owner, { billId, reason: 'Entered twice' });
+  // Why it was cancelled later belongs to that entry only.
+  expect((await lastSaid(3)).slice(0, 2)).toEqual([
+    [`Made a link to share bill ${billNo}`, `/bills/${billId}`, null],
+    [`Turned off the links to bill ${billNo}`, `/bills/${billId}`, null],
+  ]);
 });
 
 test('the log says who made a bill and who took money', async () => {

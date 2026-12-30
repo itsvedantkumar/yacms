@@ -29,12 +29,12 @@ const detailsSchema = z.object({
 });
 type SetupInput = { setupCode: string } & z.input<typeof detailsSchema>;
 
-const REMEMBER_MS = 60_000;
+const REMEMBER_MS = 60 * 60_000;
 let knownSetUpUntil = 0;
 
 /**
- * Whether anyone has a login, active or not. A yes is remembered for a minute, so that a
- * stranger who keeps loading the sign-in page does not keep the database busy. A no can end
+ * Whether anyone has a login, active or not. A yes is remembered for an hour, so that a
+ * stranger who keeps loading the sign-in page does not keep the database awake. A no can end
  * at any moment, also through another server.
  */
 export async function isSetUp(db: Db): Promise<boolean> {

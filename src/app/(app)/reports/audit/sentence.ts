@@ -83,6 +83,7 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
   'payment.correct_mode': ({ subject, detail }) =>
     `Corrected ${amount(detail.amountPaise)} on receipt ${subject} from ${modeOf(detail.fromMode)} to ${modeOf(detail.mode)}`,
   'share_link.create': ({ subject }) => `Made a link to share bill ${subject}`,
+  'share_link.revoke': ({ subject }) => `Turned off the links to bill ${subject}`,
   'admission.create': ({ ipNo }) => `Admitted a patient, admission ${ipNo}`,
   'admission.update': ({ ipNo }) => `Changed the stay details of admission ${ipNo}`,
   'admission.discharge': ({ ipNo }) => `Discharged the patient of admission ${ipNo}`,
@@ -202,6 +203,7 @@ export function auditHref(entry: AuditEntry): string | null {
 const WITHOUT_REASON = [
   'bill.create',
   'share_link.create',
+  'share_link.revoke',
   'charge.add',
   'appointment.follow_up_override',
   'appointment.review_ask',
