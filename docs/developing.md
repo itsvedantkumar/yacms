@@ -2,6 +2,8 @@
 
 How to run, test, deploy and change the app. The rules of the code are in [AGENTS.md](../AGENTS.md), and the order to work in is in [how to add to it](build-order.md).
 
+It is made with Next.js, React, TypeScript, Tailwind CSS, Drizzle and Postgres (Neon on Vercel, PGlite on your computer), and tested with Vitest and Playwright.
+
 ## Run it on your computer
 
 You need Node 24.
@@ -14,6 +16,16 @@ npm run dev
 Open http://localhost:3000. A new database opens the setup page, which needs a setup code: copy `.env.example` to `.env.local` and fill in `SETUP_CODE`. Only Next.js reads that file, not the scripts.
 
 Without `DATABASE_URL` the app keeps its data in `.data/pglite` (PGlite, Postgres inside the app, no server to install). Only one process should open that folder, so stop `npm run dev` before you run a script.
+
+## Work with a coding agent
+
+[AGENTS.md](../AGENTS.md) tells Claude Code, Codex, Cursor and others how this project works, so you can ask in plain words:
+
+> Set up a clinic for me on this computer. It is called Sunrise Clinic.
+
+> Add a field to the patient form: blood group.
+
+We tried both on 28 December 2026, without helping. Claude Code and Codex each set up the clinic and added the field with its tests. Still, check what an agent hands you with `npm run check`.
 
 ## Test it
 
