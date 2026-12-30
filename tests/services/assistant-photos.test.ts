@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import * as uploadRoute from '@/app/api/assistant/[token]/photos/route';
 import * as pathRoute from '@/app/api/assistant/[token]/route';
 import * as headerRoute from '@/app/api/assistant/route';
-import { connectMessage } from '@/assistant/instructions';
+import { connectMessage, linkInstructions } from '@/assistant/instructions';
 import type { Actor } from '@/auth/permissions';
 import { type Db, getDb } from '@/db/client';
 import {
@@ -294,7 +294,10 @@ test('a save whose photo has gone saves nothing of the draft', async () => {
   for (const gone of [0, 1, 2]) {
     const ids = [await upload(token), await upload(token), await upload(token)] as const;
     const { draft } = await prepare(token, {
-      changes: [STOCK, PRICE, prescription(uhid, [ids[1]]), prescription(uhid, [ids[2]])],
+      changes: [
+        ...[STOCK, PRICE, prescription(uhid, [ids[1]])],
+        prescription(uhid, [ids[2]], '2026-02-28'),
+      ],
       billPhotos: [ids[0]],
     });
     await db.delete(photos).where(eq(photos.id, ids[gone]!));
@@ -396,6 +399,27 @@ test('an unknown patient number is refused, and no refusal has a name', async ()
   const { draft } = await prepare(token, { changes: [good] });
   await db.delete(photos).where(eq(photos.id, id));
   expect(await refusal(token, 'save', { draft })).toBe(GONE);
+});
+
+test('two prescriptions of one patient and date in one prepare are refused, once both are found', async () => {
+  const token = await tokenFor(front);
+  const { uhid } = await registered();
+  const other = await registered('Someone Else');
+  const [first, second] = [await upload(token), await upload(token)] as const;
+  const digits = uhid.split('-')[1]!;
+  // Two ways to write the number, and today left out or written.
+  const pair = (photo: string, patientNo = digits) => ({
+    changes: [prescription(uhid, [first]), prescription(patientNo, [photo], istDate())],
+  });
+  const same =
+    'Change 2 (prescription): Change 1 has the same patient and date. Put the pages of one prescription together, or prepare and save them one after the other. Nothing was prepared.';
+  expect(await refusal(token, 'prepare', pair(second))).toBe(same);
+  expect(await db.$count(assistantDrafts)).toBe(0);
+  // Without its photos a link does not learn that two numbers are one patient's.
+  expect(await refusal(token, 'prepare', pair(randomUUID()))).toBe(
+    `Change 2 (prescription): ${NOT_THERE}`
+  );
+  await prepare(token, pair(second, other.uhid));
 });
 
 test('a prescription counts as a patient checked: 100 in 24 hours with the new patients', async () => {
@@ -507,6 +531,13 @@ test('the instructions tell about voice notes, video and the photos the app keep
   expect(ofDesk).toContain('Photos the app keeps\n');
   expect(ofDesk).toContain('Prescription photos\n');
   expect(ofDesk).not.toContain('billPhotos');
+
+  const about = { clinicName: 'Test Clinic', personName: 'Asha', via: 'path' } as const;
+  const withoutPatients = linkInstructions({ ...about, areas: ['stock'] });
+  expect(withoutPatients).toContain(
+    'It cannot make or change bills or payments, cannot read patient records, and cannot remove'
+  );
+  expect(withoutPatients).not.toContain('a patient number you give');
 
   const byHeader = await instructions(all, true);
   expect(byHeader).toContain(

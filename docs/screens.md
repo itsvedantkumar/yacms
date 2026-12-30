@@ -81,7 +81,7 @@ A record that does not exist shows "Not found" inside the app, with what is miss
 
 ## Photos
 
-A kept photo is shown small (on a delivery as wide as its column) and opens at full size in a new tab. A supplier's bill is for the owner and pharmacy, on `/pharmacy/deliveries/[id]`, which the batch on the medicine's page links to. Without a photo that screen says "No photo of the bill". Prescriptions are on the patient's page for all but doctor, by the date written on them, with who sent each and "Show all prescriptions" for older ones. Only the owner has "Remove", and is asked first. No screen uploads a photo.
+A kept photo is shown small (on a delivery as wide as its column) and opens at full size in a new tab. Where there are more pages, each says which it is. A supplier's bill is for the owner and pharmacy, on `/pharmacy/deliveries/[id]`, which the batch on the medicine's page links to. Without a photo that screen says "No photo of the bill". Prescriptions are on the patient's page for all but doctor, by the date written on them, with who sent each and "Show all prescriptions" for older ones. Only the owner has "Remove", and is asked first. No screen uploads a photo.
 
 ## Patients
 

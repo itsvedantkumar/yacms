@@ -32,6 +32,10 @@ import { createTestDb, type TestDb } from '../helpers/db';
 import { makeActor, makePatient } from '../helpers/fixtures';
 
 vi.mock('@/db/client', () => ({ getDb: vi.fn() }));
+vi.mock('@/domain/photo-image', async (original) => {
+  const real = await original<{ shrinkPhoto: typeof shrinkPhoto }>();
+  return { ...real, shrinkPhoto: vi.fn(real.shrinkPhoto) };
+});
 vi.mock('@/assistant/areas', async (original) => {
   const real = await original<typeof areas>();
   return { ...real, linkAreas: vi.fn(real.linkAreas) };
@@ -354,11 +358,12 @@ test('a link sends 40 photos an hour and 100 in 24 hours', async () => {
   const { link } = await linkFor(pharm);
   const start = Date.now();
   const at = (ms: number) => storeUpload(db, link, jpeg, new Date(start + ms));
+  for (let i = 0; i < 35; i++) await at(0);
   // Side by side, so that with TEST_DATABASE_URL a lost count shows.
-  const first = await Promise.allSettled(Array.from({ length: 42 }, () => at(0)));
-  const refused = first.flatMap((one) => (one.status === 'rejected' ? [one.reason] : []));
+  const last = await Promise.allSettled(Array.from({ length: 11 }, () => at(0)));
+  const refused = last.flatMap((one) => (one.status === 'rejected' ? [one.reason] : []));
   expect(refused.map(({ message, status }) => [message, status])).toEqual(
-    Array(2).fill([THIS_HOUR, 429])
+    Array(6).fill([THIS_HOUR, 429])
   );
   await expect(at(59 * MINUTE)).rejects.toThrow(THIS_HOUR);
   const { link: other } = await linkFor(pharm);
@@ -372,6 +377,52 @@ test('a link sends 40 photos an hour and 100 in 24 hours', async () => {
   });
   await expect(at(23 * HOUR)).rejects.toThrow(THIS_DAY);
   await expect(at(24 * HOUR + MINUTE)).resolves.toBeTruthy();
+});
+
+test('photos sent at once are opened one at a time, 10 wait, and a broken one holds up none', async () => {
+  const { link } = await linkFor(pharm);
+  const shrink = vi.mocked(shrinkPhoto);
+  const real = shrink.getMockImplementation()!;
+  const gate = Promise.withResolvers<void>();
+  let open = 0;
+  let mostOpen = 0;
+  shrink.mockClear().mockImplementation(async (bytes) => {
+    mostOpen = Math.max(mostOpen, ++open);
+    await gate.promise;
+    try {
+      return await real(bytes);
+    } finally {
+      open--;
+    }
+  });
+  try {
+    const refused: unknown[] = [];
+    const store = (body: Buffer) =>
+      storeUpload(db, link, body).catch((error) => refused.push(error));
+    const sent = [store(jpeg.subarray(0, 40))];
+    await vi.waitFor(() => expect(shrink).toHaveBeenCalledOnce());
+    for (let i = 0; i < 11; i++) sent.push(store(jpeg));
+    // The twelfth, while the first is still open.
+    await vi.waitFor(() =>
+      expect(refused).toMatchObject([
+        ...[{ message: 'Too many photos at once. Send them one after the other.' }],
+      ])
+    );
+    expect(refused).toMatchObject([{ status: 429 }]);
+    gate.resolve();
+    await Promise.all(sent);
+    expect(refused.slice(1)).toMatchObject([
+      { message: 'The app cannot read this photo. Send it again as a JPEG.' },
+    ]);
+    expect(await db.$count(photos)).toBe(10);
+    expect(mostOpen).toBe(1);
+    // There is room again.
+    await store(jpeg);
+    expect(refused).toHaveLength(2);
+  } finally {
+    gate.resolve();
+    shrink.mockImplementation(real);
+  }
 });
 
 test('when the room is full a photo is refused', async () => {

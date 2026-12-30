@@ -131,7 +131,7 @@ export default async function AssistantsPage() {
           <div className="space-y-1 text-small text-quiet">
             <p>
               A link stops working after 30 days without use. It cannot read bills or
-              payments. Of a patient it learns only the name, for a number it is given
+              payments. It learns a patient&apos;s name only when it is given their number
               with a prescription.
             </p>
             <p>

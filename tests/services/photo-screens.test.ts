@@ -165,8 +165,25 @@ test('a delivery shows the bill beside what was entered, in packs as on the bill
   expect(html.indexOf(`/photos/${first.id}`)).toBeLessThan(
     html.indexOf(`/photos/${second.id}`)
   );
+  expect(text).toContain('Page 1 of 2 Open full size');
+  expect(html).toContain('href="#entered"');
+  expect(text).toContain('What was entered (1 line)');
   expect(html).not.toContain('Remove');
-  expect(await htmlOf(DeliveryPage, owner, deliveryId)).toContain('Remove');
+  const forOwner = await htmlOf(DeliveryPage, owner, deliveryId);
+  expect(forOwner.match(/aria-label="Remove[^"]*"/g)).toEqual([
+    'aria-label="Remove page 1 of 2"',
+    'aria-label="Remove page 2 of 2"',
+  ]);
+});
+
+test('a bill of one photo has no page numbers and nothing to jump over', async () => {
+  const { deliveryId } = await deliver();
+  const about = { kind: 'supplier_bill', deliveryId, createdBy: pharm.id } as const;
+  await makePhoto(db, about);
+  const html = await htmlOf(DeliveryPage, owner, deliveryId);
+  expect(textOf(html)).toMatch(/Open full size\s+Remove/);
+  expect(textOf(html)).not.toContain('Page 1');
+  expect(html).not.toContain('href="#entered"');
 });
 
 test('a delivery without a photo or a supplier says so', async () => {
@@ -211,6 +228,9 @@ test('the prescriptions of a patient are listed one by one, the newest first', a
       'Prescription of 12 Nov 2026, page 1 of 2',
       'Prescription of 12 Nov 2026, page 2 of 2',
     ]);
+    // Pages are numbered where there is more than one.
+    expect(text.match(/Page \d of \d/g)).toEqual(['Page 1 of 2', 'Page 2 of 2']);
+    expect(html.match(/>Open</g)).toHaveLength(3);
     expect(html.includes('Remove')).toBe(actor === owner);
   }
 });

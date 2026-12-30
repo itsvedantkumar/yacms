@@ -356,7 +356,7 @@ export function Photos() {
       <Specimen
         name="Small, in a list"
         code="PhotoStrip, thumb"
-        use="The pages of one paper side by side, in their order. Pressing one opens it in a new tab."
+        use="The pages of one paper side by side, in their order, numbered when there is more than one. Pressing one opens it in a new tab."
       >
         <States columns={2}>
           <State label="For the desks">
@@ -373,7 +373,10 @@ export function Photos() {
           <State label="For the owner">
             <div inert>
               <PhotoStrip
-                photos={[{ id: 'page-1', ...prescription }]}
+                photos={[
+                  { id: 'page-1', ...prescription },
+                  { id: 'page-2', ...prescription },
+                ]}
                 label="Prescription"
                 size="thumb"
                 canRemove

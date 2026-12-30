@@ -12,6 +12,8 @@ import { useForm } from './use-form';
 type Props<Input> = {
   /** The button that opens the dialog. */
   trigger: string;
+  /** For screen readers, where the same words stand beside several things. */
+  triggerLabel?: string;
   /**
    * `quiet` where it repeats down a list, `secondary` where nothing is taken away, `text`
    * beside a link.
@@ -33,16 +35,18 @@ type Props<Input> = {
 /** For anything that cannot simply be undone. The button is off while it is sent. */
 export function ConfirmDialog<Input>(props: Props<Input>) {
   const [isOpen, setIsOpen] = useState(false);
-  const { trigger, triggerVariant = 'danger', triggerClassName: className } = props;
-  const open = () => setIsOpen(true);
+  const { trigger, triggerVariant = 'danger' } = props;
+  const button = {
+    'aria-label': props.triggerLabel,
+    className: props.triggerClassName,
+    onClick: () => setIsOpen(true),
+  };
   return (
     <>
       {triggerVariant === 'text' ? (
-        <TextButton className={className} onClick={open}>
-          {trigger}
-        </TextButton>
+        <TextButton {...button}>{trigger}</TextButton>
       ) : (
-        <Button variant={triggerVariant} className={className} onClick={open}>
+        <Button variant={triggerVariant} {...button}>
           {trigger}
         </Button>
       )}

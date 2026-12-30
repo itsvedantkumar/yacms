@@ -172,20 +172,23 @@ function Prescriptions({
       columns={[
         {
           header: 'Written on',
-          className: 'wide:w-54',
+          // Level with the top of the photos; the heading stays in the middle of its row.
+          className: 'wide:w-54 wide:in-[tbody]:align-top',
           cell: ([first]) => (
-            <>
+            <div className="wide:py-1.5">
               {formatDay(first!.writtenOn!)}
               <div className="text-small font-normal text-quiet">
                 Sent by {first!.sentBy}
                 {first!.linkLabel && ` through ${first!.linkLabel}`}
               </div>
-            </>
+            </div>
           ),
         },
         {
           header: 'Photos',
           isLong: true,
+          // On a phone they stand right below the date and need no label.
+          className: 'phone:before:hidden',
           cell: (pages) => (
             <div className="py-1.5">
               <PhotoStrip

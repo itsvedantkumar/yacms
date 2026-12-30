@@ -30,6 +30,7 @@ import { logAudit } from './audit';
 
 export const PHOTO_UPLOAD_BYTES = 4_000_000;
 export const PHOTO_PENDING_MINUTES = 60;
+export const PHOTOS_WAITING = 10;
 export const PHOTOS_PER_HOUR = 40;
 export const PHOTOS_PER_DAY = 100;
 export const BILL_PHOTOS_PER_DELIVERY = 8;
@@ -83,7 +84,7 @@ export async function storeUpload(
   await cleanUploads(db, now);
   // Before the work of opening it, and again with its size when no other can come between.
   await assertRoom(db, link, 0, now);
-  const photo = await shrinkPhoto(body);
+  const photo = await inTurn(() => shrinkPhoto(body));
   const bytes = photo.content.length;
   const id = randomUUID();
   await db.transaction(async (tx) => {
@@ -108,6 +109,31 @@ export async function storeUpload(
     });
   });
   return { id };
+}
+
+/** The photo being opened in this process and those that wait. */
+let inLine = 0;
+let lastInLine: Promise<void> = Promise.resolve();
+
+/**
+ * One photo is opened at a time: a small file can take hundreds of megabytes, and all
+ * uploads share the memory of the process.
+ */
+async function inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
+  if (inLine > PHOTOS_WAITING) {
+    throw new UploadRefused(
+      'Too many photos at once. Send them one after the other.',
+      429
+    );
+  }
+  inLine++;
+  const result = lastInLine.then(work);
+  // Also after a photo that could not be read.
+  const leave = () => {
+    inLine--;
+  };
+  lastInLine = result.then(leave, leave);
+  return result;
 }
 
 async function assertRoom(

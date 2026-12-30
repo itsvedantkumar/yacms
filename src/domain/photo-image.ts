@@ -27,6 +27,8 @@ export async function shrinkPhoto(
     })
       .resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 72 })
+      // The next photo waits for this one.
+      .timeout({ seconds: 20 })
       .toBuffer({ resolveWithObject: true });
     return { content: data, width: info.width, height: info.height };
   } catch {

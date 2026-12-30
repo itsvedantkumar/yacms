@@ -29,7 +29,7 @@ async function expectLoaded(photo: Locator) {
 async function deliverWithBill(
   page: Page,
   assistant: APIRequestContext,
-  { label, medicine }: { label: string; medicine: string }
+  { label, medicine, pages = 1 }: { label: string; medicine: string; pages?: number }
 ) {
   const { ready, url } = await makeLink(page, 'Farah Example (pharmacy)', label);
   await ready.getByRole('button', { name: 'Done' }).click();
@@ -42,9 +42,12 @@ async function deliverWithBill(
   expect(pdf.status()).toBe(415);
   expect(await pdf.text()).toContain('Send a photo as JPEG, PNG or WebP.');
 
+  const billPhotos: string[] = [];
+  while (billPhotos.length < pages) {
+    billPhotos.push(await upload(assistant, url, 'supplier-bill'));
+  }
   const { draft, summary } = await callTool(assistant, url, 'prepare', {
-    supplier: 'Example Distributors',
-    billPhotos: [await upload(assistant, url, 'supplier-bill')],
+    ...{ supplier: 'Example Distributors', billPhotos },
     changes: [
       {
         type: 'stock',
@@ -54,7 +57,9 @@ async function deliverWithBill(
       },
     ],
   });
-  expect(summary).toContain("Photos of the supplier's bill, kept with this delivery: 1");
+  expect(summary).toContain(
+    `Photos of the supplier's bill, kept with this delivery: ${pages}`
+  );
   await callTool(assistant, url, 'save', { draft });
 
   await page.goto('/pharmacy/medicines');
@@ -83,6 +88,7 @@ test('the bill of a delivery is kept with it, for the owner and the pharmacy onl
   await expect(entered).toContainText('30 packs');
   await expect(entered).toContainText('450 tablets');
   await expect(entered).toContainText('₹28 for 15');
+  await expect(main(page).getByText(/^Page \d/)).toHaveCount(0);
   await expect(main(page)).toContainText(
     'From Example Distributors, entered by Farah Example'
   );
@@ -161,6 +167,45 @@ test('a photo opens and is removed with the keyboard, and the log says so', asyn
   await expect(logged.filter({ hasText: 'Kept' })).toHaveText(
     "Kept 1 photo of a supplier's bill with a delivery"
   );
+});
+
+test('of a bill with more pages each says which it is, and a phone jumps to the entries', async ({
+  page,
+  playwright,
+  unique,
+}) => {
+  test.slow();
+  const assistant = await newAssistant({ playwright });
+  const medicine = unique('Pagemol 400');
+  const label = unique('Pages');
+  await deliverWithBill(page, assistant, { label, medicine, pages: 3 });
+  await assistant.dispose();
+
+  const second = main(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('img', { name: "Supplier's bill, page 2 of 3" }) });
+  await expect(second).toContainText('Page 2 of 3');
+  const remove = second.getByRole('button', { name: 'Remove page 2 of 3' });
+  const jump = main(page).getByRole('link', { name: 'What was entered (1 line)' });
+  const isPhone = page.viewportSize()!.width < 768;
+  if (isPhone) {
+    for (const control of [remove, second.getByRole('link'), jump]) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await jump.click();
+    await expect(
+      main(page).getByRole('heading', { name: 'What was entered' })
+    ).toBeInViewport();
+  } else {
+    await expect(jump).toBeHidden();
+  }
+  const removed = (await second.getByRole('img').getAttribute('src'))!;
+  await remove.click();
+  const question = page.getByRole('dialog', { name: 'Remove this photo?' });
+  await question.getByRole('button', { name: 'Remove' }).click();
+  await expect(main(page).getByRole('img')).toHaveCount(2);
+  await expect(main(page).locator(`img[src="${removed}"]`)).toHaveCount(0);
+  await expectAccessible(page);
 });
 
 test('a photo is removed also when the app was updated in the meantime', async ({

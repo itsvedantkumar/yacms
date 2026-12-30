@@ -593,10 +593,21 @@ async function findPrescriptions(
     const { patientNo, photos, writtenOn = istDate() } = change;
     const patient = await forChange(position, 'prescription', async () => {
       const patient = await findPatientByNumber(db, actor, patientNo);
-      if (patient) return patient;
-      throw new NotFoundError(
-        "No patient has this number. Ask the person to read it from the patient's card or a receipt."
+      if (!patient) {
+        throw new NotFoundError(
+          "No patient has this number. Ask the person to read it from the patient's card or a receipt."
+        );
+      }
+      // Kept in one draft, the two would show as one with its pages mixed.
+      const earlier = found.find(
+        (other) => other.patientId === patient.id && other.writtenOn === writtenOn
       );
+      if (earlier) {
+        throw new ValidationError(
+          `Change ${earlier.position} has the same patient and date. Put the pages of one prescription together, or prepare and save them one after the other.`
+        );
+      }
+      return patient;
     });
     found.push({
       ...{ position, writtenOn, photos },

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { orNotFound, requirePermission, uuidParam } from '@/auth/page-access';
 import { can } from '@/auth/permissions';
-import { linkClass } from '@/components/button';
+import { linkButtonClass, linkClass } from '@/components/button';
 import { DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { formatDay } from '@/components/format';
@@ -10,10 +10,10 @@ import { Page } from '@/components/page';
 import { PhotoStrip } from '@/components/photo-strip';
 import { Split } from '@/components/split';
 import { getDb } from '@/db/client';
+import { formatINR } from '@/domain/money';
 import { countUnits, formatExpiry } from '@/domain/stock';
 import { deliveryPhotos } from '@/services/photos';
 import { getDelivery, type SavedDelivery } from '@/services/stock';
-import { MrpCell } from '../../batch-cells';
 import { PharmacyLinks } from '../../pharmacy-links';
 
 export const metadata: Metadata = { title: 'Delivery' };
@@ -42,6 +42,15 @@ export default async function DeliveryPage({ params }: Props) {
         pane={
           <section>
             <h2 className="mb-3">Supplier&apos;s bill</h2>
+            {photos.length > 1 && (
+              // Only where the entries stand below all the photos.
+              <a
+                href="#entered"
+                className={`${linkButtonClass} -mt-3 mb-1 @5xl/main:hidden print:hidden`}
+              >
+                What was entered ({countUnits(lines.length, 'line')})
+              </a>
+            )}
             {photos.length > 0 ? (
               <PhotoStrip
                 photos={photos}
@@ -57,7 +66,7 @@ export default async function DeliveryPage({ params }: Props) {
           </section>
         }
       >
-        <section>
+        <section id="entered">
           <h2>What was entered</h2>
           <p className="mb-3 wrap-anywhere text-quiet">
             {supplier ? `From ${supplier}` : 'Supplier not given'}, entered by {by}
@@ -109,11 +118,14 @@ function Entries({ lines }: Pick<SavedDelivery, 'lines'>) {
         {
           header: 'MRP',
           isNumber: true,
-          // Beside the photo there is no room for a long amount and its pack in one line.
-          cell: (line) => (
-            <span className="whitespace-normal">
-              <MrpCell batch={line} />
-            </span>
+          // In two lines like the quantity, which leaves the width to the medicine.
+          cell: ({ packMrpPaise, packSize }) => (
+            <>
+              {formatINR(packMrpPaise)}{' '}
+              <div className="text-small text-quiet">
+                {packSize === 1 ? 'each' : `for ${packSize}`}
+              </div>
+            </>
           ),
         },
       ]}
