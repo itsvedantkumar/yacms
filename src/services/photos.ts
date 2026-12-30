@@ -167,7 +167,7 @@ const fromPerson = (actor: Actor): Sender => ({
   perDay: OWN_PHOTOS_PER_DAY,
   dayWords: `This login has added ${OWN_PHOTOS_PER_DAY} photos in 24 hours, the most it may.`,
   fullWords:
-    'The room for photos is full. Nothing was saved. The owner can remove old photos.',
+    'There is no space left for photos. Nothing was saved. The owner can remove old ones.',
 });
 
 async function assertRoom(
@@ -405,7 +405,10 @@ export async function deliveryPhotos(
   );
 }
 
-/** All of them, the newest date first, and the pages of one prescription in their order. */
+/**
+ * All of them, the newest date first and of one date what came last, with the pages of one
+ * prescription together in their order.
+ */
 export async function patientPrescriptions(
   db: Db,
   actor: Actor,
@@ -414,6 +417,8 @@ export async function patientPrescriptions(
   assertCan(actor, 'patient.read');
   return selectFacts(db, 'prescription', eq(photos.patientId, patientId)).orderBy(
     desc(photos.writtenOn),
+    sql`max(${photos.createdAt}) over (partition by ${photos.writtenOn}, ${photos.draftId}) desc`,
+    asc(photos.draftId),
     asc(photos.page),
     asc(photos.createdAt),
     asc(photos.id)

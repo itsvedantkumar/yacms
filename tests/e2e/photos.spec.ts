@@ -355,10 +355,14 @@ async function choose(page: Page, button: string | RegExp, ...files: Upload[]) {
 }
 
 /**
- * The app gets what the page sends next and does it, but its answer is lost, or comes from
- * a newer version. Not with `page.route`, where WebKit leaves the files out.
+ * The app gets what the page sends next and does it, but its answer is lost, or comes two
+ * seconds late, or from a newer version. Not with `page.route`, where WebKit leaves the
+ * files out.
  */
-async function changeNextAnswer(page: Page, to: 'lost' | 'newer'): Promise<void> {
+async function changeNextAnswer(
+  page: Page,
+  to: 'lost' | 'late' | 'newer'
+): Promise<void> {
   await page.evaluate((to) => {
     const { fetch } = window;
     window.fetch = async (input, init) => {
@@ -366,6 +370,10 @@ async function changeNextAnswer(page: Page, to: 'lost' | 'newer'): Promise<void>
       if (!new Headers(init?.headers).has('next-action')) return answer;
       window.fetch = fetch;
       if (to === 'lost') throw new TypeError('Failed to fetch');
+      if (to === 'late') {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        return answer;
+      }
       const headers = new Headers(answer.headers);
       headers.set('x-nextjs-deployment-id', 'newer');
       return new Response(answer.body, { status: answer.status, headers });
@@ -455,7 +463,13 @@ test('a wrong file, a file that is too large and a lost connection say so, and n
   const slips = await Promise.all(['#a00', '#0a0', '#00a', '#aa0', '#0aa'].map(slip));
   await choose(desk, CHOOSE, ...slips);
   await expect(dialog.getByRole('img')).toHaveCount(4);
-  await expect(dialog.getByText('At most 4 pages.')).toBeVisible();
+  await expect(
+    dialog.getByText('At most 4 pages. The other photos were left out.')
+  ).toBeVisible();
+  // Without scrolling to it.
+  await expect(dialog.getByRole('button', { name: 'Save prescription' })).toBeInViewport({
+    ratio: 1,
+  });
   await expect(dialog.getByRole('button', { name: 'Add another page' })).toHaveCount(0);
   for (const place of ['4 of 4', '3 of 3', '2 of 2']) {
     await dialog.getByRole('button', { name: `Remove page ${place}` }).click();
@@ -468,6 +482,12 @@ test('a wrong file, a file that is too large and a lost connection say so, and n
   await expect(dialog.getByRole('button', { name: CHOOSE })).toBeVisible();
 
   await choose(desk, CHOOSE, slips[0]!);
+  await expect(dialog.getByRole('img')).toHaveCount(1);
+  // As when someone leaves the window for choosing a file without one.
+  await dialog
+    .locator('input[type=file]')
+    .last()
+    .evaluate((input) => input.dispatchEvent(new Event('cancel', { bubbles: true })));
   await expect(dialog.getByRole('img')).toHaveCount(1);
   const day = dialog.getByLabel('Date on the prescription');
   const today = await day.inputValue();
@@ -485,6 +505,68 @@ test('a wrong file, a file that is too large and a lost connection say so, and n
   await save(desk);
   await expect(dialog).toBeHidden();
   await expect(main(desk).getByRole('img')).toHaveCount(1);
+  await desk.reload();
+  await expect(main(desk).getByRole('img')).toHaveCount(1);
+});
+
+test('the window stays while it saves, and says what was saved', async ({
+  openAs,
+  unique,
+}) => {
+  const desk = await openAs('front_desk');
+  await register(desk, unique('Asha'));
+  await openWindow(desk);
+  const dialog = addDialog(desk);
+  await choose(desk, CHOOSE, await slip('#a00'));
+  const button = dialog.getByRole('button', { name: 'Save prescription' });
+  // Where the keyboard goes on.
+  await expect(button).toBeFocused();
+  await dialog.getByLabel('Date on the prescription').fill('2026-12-01');
+  await changeNextAnswer(desk, 'late');
+  await button.click();
+  await expect(dialog.getByRole('button', { name: 'Saving…' })).toBeVisible();
+  await desk.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Go back' })).toBeDisabled();
+  await expect(dialog).toBeHidden();
+  await expect(main(desk).getByRole('status')).toHaveText(
+    'Prescription of 1 Dec 2026 saved.'
+  );
+});
+
+test('another website cannot add a prescription with the login of this browser', async ({
+  openAs,
+  unique,
+}) => {
+  const desk = await openAs('front_desk');
+  await register(desk, unique('Asha'));
+  await openWindow(desk);
+  await choose(desk, CHOOSE, await slip('#a00'));
+  await expect(addDialog(desk).getByRole('img')).toHaveCount(1);
+  // What the page would send is caught, and sent by hand.
+  const caught = desk.evaluate(() => {
+    const { promise, resolve } =
+      Promise.withResolvers<[id: string, type: string, body: number[]]>();
+    window.fetch = async (_, init) => {
+      const { headers, body } = new Response(init!.body);
+      const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+      const id = new Headers(init!.headers).get('next-action')!;
+      resolve([id, headers.get('content-type')!, [...bytes]]);
+      throw new TypeError('Failed to fetch');
+    };
+    return promise;
+  });
+  await save(desk);
+  const [id, type, body] = await caught;
+  const send = (origin: string) =>
+    desk.request.post(desk.url(), {
+      headers: { origin, 'next-action': id, 'content-type': type },
+      data: Buffer.from(body),
+    });
+  expect((await send('https://evil.example')).status()).toBe(500);
+  await desk.reload();
+  await expect(main(desk).getByText('None yet.')).toBeVisible();
+  // Nothing else was wrong with it.
+  expect((await send(new URL(desk.url()).origin)).status()).toBe(200);
   await desk.reload();
   await expect(main(desk).getByRole('img')).toHaveCount(1);
 });
@@ -560,6 +642,9 @@ test('the code on the laptop opens the patient on a phone, and the photo then sh
 
   await expect(addDialog(laptop)).toBeHidden();
   await expect(main(laptop).getByRole('img')).toHaveCount(1);
+  await expect(main(laptop).getByRole('status')).toHaveText(
+    'The photo from the phone is saved.'
+  );
 
   const other = await stranger.newPage();
   await other.goto(read!);

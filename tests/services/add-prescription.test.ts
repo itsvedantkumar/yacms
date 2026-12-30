@@ -11,7 +11,12 @@ import { auditLog, photos } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { PAGE_BYTES } from '@/domain/photo-limits';
 import { createAssistantLink, openLink } from '@/services/assistant-links';
-import { addPrescription, readPhoto, storeUpload } from '@/services/photos';
+import {
+  addPrescription,
+  patientPrescriptions,
+  readPhoto,
+  storeUpload,
+} from '@/services/photos';
 import { createTestDb, type TestDb } from '../helpers/db';
 import { makeActor, makePatient } from '../helpers/fixtures';
 
@@ -131,6 +136,17 @@ test('sent twice it is kept once', async () => {
   expect(await stored()).toBe(3);
 });
 
+test('of two prescriptions of one day the last one added comes first, its pages together', async () => {
+  const start = Date.now();
+  const [first, second] = [draft([jpeg, jpeg]), draft([jpeg, jpeg])];
+  await addPrescription(db, front, first, new Date(start));
+  await addPrescription(db, front, second, new Date(start + MINUTE));
+  const listed = await patientPrescriptions(db, front, patientId);
+  expect(listed.map(({ groupId }) => groupId)).toEqual([
+    ...[second.requestId, second.requestId, first.requestId, first.requestId],
+  ]);
+});
+
 testOnServer('sent twice at the same moment it is kept once', async () => {
   const input = draft([jpeg, jpeg]);
   await Promise.all(Array.from({ length: 5 }, () => addPrescription(db, front, input)));
@@ -186,7 +202,7 @@ test('when the room is full nothing is kept', async () => {
   ];
   const fill = (used: number) => db.update(photos).set({ bytes: used });
   const full =
-    'The room for photos is full. Nothing was saved. The owner can remove old photos.';
+    'There is no space left for photos. Nothing was saved. The owner can remove old ones.';
   vi.stubEnv('PHOTO_STORAGE_MB', '1');
   // Room for one more page and not for two.
   await fill(1_000_000 - 2 * bytes + 1);

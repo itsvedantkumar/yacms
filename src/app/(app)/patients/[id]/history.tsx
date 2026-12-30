@@ -112,7 +112,7 @@ function Section({
 }) {
   return (
     <section className="min-w-0">
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
         <h2>{title}</h2>
         {action}
       </div>

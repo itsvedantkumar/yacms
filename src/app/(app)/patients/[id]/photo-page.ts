@@ -5,7 +5,7 @@ import { PAGE_BYTES, PHOTO_SIDE } from '@/domain/photo-limits';
 export type PhotoPage = { file: File; url: string; width: number; height: number };
 
 const MAX_FILE_BYTES = 50_000_000;
-const NOT_A_PHOTO = 'This file cannot be opened as a photo. Choose a JPEG or PNG.';
+export const NOT_A_PHOTO = 'This file cannot be opened as a photo. Choose a JPEG or PNG.';
 
 /** A photo of any usual size, upright and small enough to send. */
 export async function toPage(file: File): Promise<PhotoPage> {
