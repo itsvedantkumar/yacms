@@ -13,6 +13,14 @@ type Props = {
       paneFirst?: boolean;
     }
   | {
+      /**
+       * Two halves to compare: the pane, such as a photo, at the left or above on a phone,
+       * and the content beside it, which stays in view.
+       */
+      mode: 'compare';
+      pane: ReactNode;
+    }
+  | {
       /** Without room, an open pane takes the place of the whole list. */
       mode: 'sheet';
       /** The details of the chosen row, or `null` while none is chosen. */
@@ -30,6 +38,21 @@ type Props = {
  */
 export function Split(props: Props) {
   const { children, pane, mode } = props;
+  if (mode === 'compare') {
+    return (
+      <div
+        data-split
+        className="flex flex-1 flex-col print:block @5xl/main:grid @5xl/main:grid-cols-compare"
+      >
+        <div className="min-w-0 border-b border-line bg-page page-blocks @5xl/main:border-r @5xl/main:border-b-0 print:mb-5">
+          {pane}
+        </div>
+        <div className="min-w-0">
+          <div className="page-blocks @5xl/main:pane-view">{children}</div>
+        </div>
+      </div>
+    );
+  }
   const isFirst = mode === 'stack' && props.paneFirst;
   const isSheet = mode === 'sheet' && Boolean(pane);
   const isEmpty = mode === 'sheet' && !pane;

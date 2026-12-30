@@ -21,4 +21,4 @@ A suggested order, not a commitment:
 
 1. Get the [assumptions](assumptions.md) confirmed and fix whatever differs.
 2. Finish [going live](going-live.md), including backups with a tested restore.
-3. Then choose new features from what staff ask for. Not built today: sending messages automatically, thermal-printer layouts, barcode scanning, lab result entry, doctor notes and prescriptions, insurance, ABHA, offline use, self-service password reset, two-step sign-in, automatic daily room charges, import of old records.
+3. Then choose new features from what staff ask for. Not built today: sending messages automatically, thermal-printer layouts, barcode scanning, lab result entry, typed doctor notes and prescriptions (a photo of a prescription can be kept), insurance, ABHA, offline use, self-service password reset, two-step sign-in, automatic daily room charges, import of old records.

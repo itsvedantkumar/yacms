@@ -126,10 +126,13 @@ test('the proxy runs on pages and API routes, not on build files', () => {
 
 test('the address of an assistant link does not come through the proxy, all others do', () => {
   const token = 'A-_9'.repeat(11).slice(1);
-  const own = ['', `/${token}`, `/${token}/`, `/${token}?x=1`, '/short'];
+  const own = [
+    ...['', `/${token}`, `/${token}/`, `/${token}?x=1`, '/short'],
+    ...[`/${token}/photos`, '/photos'],
+  ];
   expect(own.filter((rest) => matches(`/api/assistant${rest}`))).toEqual([]);
   const others = [
-    ...['/api/assistants', '/api/assistant/x/y', '/api/assistant-x', '/api/assistan'],
+    ...['/api/assistants', '/api/assistant/x/y/z', '/api/assistant-x', '/api/assistan'],
     ...[`/x/api/assistant/${token}`, `/r/${token}`, '/settings/assistants'],
   ];
   expect(others.filter((path) => !matches(path))).toEqual([]);

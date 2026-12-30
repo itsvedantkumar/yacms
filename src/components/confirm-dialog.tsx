@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from 'react';
 import type { ActionState } from '@/auth/action';
-import { Button } from './button';
+import { Button, TextButton } from './button';
 import { Dialog, DialogButtons } from './dialog';
 import { TextAreaField } from './field';
 import { FormError } from './form-error';
@@ -12,8 +12,13 @@ import { useForm } from './use-form';
 type Props<Input> = {
   /** The button that opens the dialog. */
   trigger: string;
-  /** `quiet` where it repeats down a list, `secondary` where nothing is taken away. */
-  triggerVariant?: 'danger' | 'secondary' | 'quiet';
+  /** For screen readers, where the same words stand beside several things. */
+  triggerLabel?: string;
+  /**
+   * `quiet` where it repeats down a list, `secondary` where nothing is taken away, `text`
+   * beside a link.
+   */
+  triggerVariant?: 'danger' | 'secondary' | 'quiet' | 'text';
   triggerClassName?: string;
   title: string;
   confirmLabel: string;
@@ -30,15 +35,21 @@ type Props<Input> = {
 /** For anything that cannot simply be undone. The button is off while it is sent. */
 export function ConfirmDialog<Input>(props: Props<Input>) {
   const [isOpen, setIsOpen] = useState(false);
+  const { trigger, triggerVariant = 'danger' } = props;
+  const button = {
+    'aria-label': props.triggerLabel,
+    className: props.triggerClassName,
+    onClick: () => setIsOpen(true),
+  };
   return (
     <>
-      <Button
-        variant={props.triggerVariant ?? 'danger'}
-        className={props.triggerClassName}
-        onClick={() => setIsOpen(true)}
-      >
-        {props.trigger}
-      </Button>
+      {triggerVariant === 'text' ? (
+        <TextButton {...button}>{trigger}</TextButton>
+      ) : (
+        <Button variant={triggerVariant} {...button}>
+          {trigger}
+        </Button>
+      )}
       {isOpen && (
         <Dialog title={props.title} onClose={() => setIsOpen(false)}>
           <ConfirmForm {...props} onClose={() => setIsOpen(false)} />

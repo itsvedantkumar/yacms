@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { Actor, Role } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -9,6 +11,7 @@ import {
   medicineBatches,
   medicines,
   patients,
+  photos,
   services,
   users,
 } from '@/db/schema';
@@ -179,6 +182,29 @@ export async function makeAdmission(
     .insert(admissions)
     .values({ ipNo: `TEST/${next()}`, status: 'admitted', ...values })
     .returning();
+  return row!;
+}
+
+/**
+ * A kept photo of its kind from `scripts/demo/photos`: a supplier's bill needs a
+ * `deliveryId`, a prescription a `patientId` and `writtenOn`.
+ */
+export async function makePhoto(
+  db: Db,
+  values: Values<typeof photos.$inferInsert, 'createdBy'> & {
+    kind: NonNullable<typeof photos.$inferInsert.kind>;
+  }
+) {
+  const file = { supplier_bill: 'supplier-bill', prescription: 'prescription' };
+  const content = await readFile(`scripts/demo/photos/${file[values.kind]}.webp`);
+  const [row] = await db
+    .insert(photos)
+    .values({
+      ...{ id: randomUUID(), content, bytes: content.length, width: 1200, height: 1600 },
+      page: 1,
+      ...values,
+    })
+    .returning({ id: photos.id });
   return row!;
 }
 

@@ -584,6 +584,33 @@ test('the log says which details of a patient were changed, and leads to the pat
   ]);
 });
 
+test('the log says which photos were kept or removed, and leads to where they are', async () => {
+  const { uhid } = await getPatient(db, front, patientId);
+  const deliveryId = randomUUID();
+  const log = (action: string, detail: object, isPatient = false) =>
+    logAudit(
+      ...([db, owner, action, isPatient ? 'patient' : undefined] as const),
+      isPatient ? patientId : undefined,
+      detail
+    );
+  const prescription = { kind: 'prescription' };
+  const bill = { kind: 'supplier_bill', deliveryId };
+  await log('photo.add', { ...prescription, photos: 1, writtenOn: '2026-12-01' }, true);
+  await log('photo.add', { ...bill, photos: 3 });
+  await log('photo.remove', { ...prescription, deliveryId: null }, true);
+  await log('photo.remove', bill);
+  const [patient, delivery] = [
+    `/patients/${patientId}`,
+    `/pharmacy/deliveries/${deliveryId}`,
+  ];
+  expect(await lastSaid(4)).toEqual([
+    [`Kept 1 photo of a prescription of patient ${uhid}`, patient, null],
+    ["Kept 3 photos of a supplier's bill with a delivery", delivery, null],
+    [`Removed a photo of a prescription of patient ${uhid}`, patient, null],
+    ["Removed a photo of a supplier's bill", delivery, null],
+  ]);
+});
+
 test('the log says from which day a visit was moved, and with which bill', async () => {
   at('2026-08-04T10:00:00');
   const sitting = await makeSitting(db, { doctorId });

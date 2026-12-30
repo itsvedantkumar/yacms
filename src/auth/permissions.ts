@@ -60,6 +60,7 @@ const DESKS = {
   'settings.manage': [],
   'user.manage': [],
   'audit.read': [],
+  'photo.remove': [],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof DESKS;

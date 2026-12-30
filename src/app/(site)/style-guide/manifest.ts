@@ -97,6 +97,12 @@ export const SECTIONS = [
     text: 'Lists of patients, bills and medicines. Amounts are on the right, so that their digits line up.',
   },
   {
+    id: 'photos',
+    group: 'Parts',
+    title: 'Photos',
+    text: 'A kept photo is shown small and opens full size. Only the owner can remove one.',
+  },
+  {
     id: 'tabs',
     group: 'Parts',
     title: 'Tabs',

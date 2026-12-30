@@ -35,6 +35,7 @@ export const ROUTES = {
   '/pharmacy/bills': 'bill.read.pharmacy',
   '/pharmacy/medicines': 'stock.manage',
   '/pharmacy/medicines/[id]': 'stock.manage',
+  '/pharmacy/deliveries/[id]': 'stock.manage',
   '/pharmacy/h1-register': 'report.h1',
 
   '/lab': 'lab.status',

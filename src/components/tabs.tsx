@@ -6,7 +6,12 @@ import { usePathname } from 'next/navigation';
 type Props = {
   /** Names the group, for screen readers: "Settings". */
   label: string;
-  links: { href: string; label: string }[];
+  links: {
+    href: string;
+    label: string;
+    /** Where else it is marked, for a page that is opened from this screen. */
+    also?: string;
+  }[];
 };
 
 /** Moves between the screens of one section, such as Settings. */
@@ -14,9 +19,12 @@ export function Tabs({ label, links }: Props) {
   const pathname = usePathname();
   // The longest match: on `/lab/bills` that is not `/lab`.
   const current = links
-    .map(({ href }) => href)
-    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0];
+    .flatMap(({ href, also = href }) => [
+      { href, path: href },
+      { href, path: also },
+    ])
+    .filter(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0]?.href;
   return (
     <nav
       aria-label={label}

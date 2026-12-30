@@ -9,6 +9,7 @@ import {
   checkPatient,
   createPatient,
   findDuplicates,
+  findPatientByNumber,
   getPatient,
   searchPatients,
   updatePatient,
@@ -222,6 +223,22 @@ describe('findDuplicates', () => {
       field: 'age',
     });
   });
+});
+
+test('findPatientByNumber takes the number or its digits, and nothing else', async () => {
+  const { id, uhid, name } = await makePatient(db, {
+    ...{ createdBy: front.id, uhid: 'TST-000931', name: 'Number Test' },
+    phone: '9000000931',
+  });
+  const found = (typed: string) => findPatientByNumber(db, lab, typed);
+  for (const typed of ['TST-000931', 'tst-000931', '000931', '931']) {
+    expect(await found(typed)).toEqual({ id, uhid, name });
+  }
+  for (const typed of ['93', '9310', 'TST-931', name, '9000000931', '%', '']) {
+    expect(await found(typed)).toBeNull();
+  }
+  const doctor = await makeActor(db, 'doctor');
+  await expect(findPatientByNumber(db, doctor, uhid)).rejects.toThrow(ForbiddenError);
 });
 
 describe('searchPatients', () => {

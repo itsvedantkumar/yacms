@@ -4,6 +4,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -52,10 +53,17 @@ export const stockKind = pgEnum('stock_kind', [
   'adjust',
 ]);
 
+export const photoKind = pgEnum('photo_kind', ['supplier_bill', 'prescription']);
+
 export const patientUhidSeq = pgSequence('patient_uhid_seq');
 
 const id = () => integer('id').primaryKey().generatedAlwaysAsIdentity();
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+/** Raw bytes: node-postgres gives a Buffer, PGlite a Uint8Array. */
+const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (value) => Buffer.from(value),
+});
 const paise = (name: string) => bigint(name, { mode: 'number' }).notNull();
 const isActive = () => boolean('is_active').notNull().default(true);
 const createdAt = () => timestamptz('created_at').notNull().defaultNow();
@@ -688,4 +696,51 @@ export const assistantDrafts = pgTable(
     savedAt: timestamptz('saved_at'),
   },
   (t) => [index('assistant_drafts_link_created_at_idx').on(t.linkId, t.createdAt)]
+);
+
+/** Sent through an assistant link: a supplier's bill or a prescription, nothing else. */
+export const photos = pgTable(
+  'photos',
+  {
+    /** Random; the upload answers it. */
+    id: uuid('id').primaryKey(),
+    /** Null for one that was not sent through a link. */
+    linkId: integer('link_id').references(() => assistantLinks.id),
+    /** The person the link acts as. */
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+    /** WebP. Empty in an upload that expired. Only `readPhoto` selects it. */
+    content: bytea('content').notNull(),
+    bytes: integer('bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    /** Of an upload that nothing was saved with; null once kept. */
+    expiresAt: timestamptz('expires_at'),
+    /** The draft that names it; groups the pages of one prescription. */
+    draftId: uuid('draft_id'),
+    /** Null until kept. */
+    kind: photoKind('kind'),
+    /** The `request_id` of the stock movements it came with. */
+    deliveryId: uuid('delivery_id'),
+    patientId: integer('patient_id').references(() => patients.id),
+    /** Its place among the photos it was kept with, from 1. */
+    page: integer('page'),
+    /** The date on a prescription. */
+    writtenOn: date('written_on'),
+  },
+  (t) => [
+    index('photos_delivery_idx').on(t.deliveryId),
+    index('photos_patient_idx').on(t.patientId),
+    index('photos_link_created_at_idx').on(t.linkId, t.createdAt),
+    rule(
+      'photos_kept',
+      // A check also passes when it comes out as null, which it would without a kind.
+      sql`((${t.kind} is null and ${t.expiresAt} is not null and ${t.linkId} is not null
+        and ${t.deliveryId} is null and ${t.patientId} is null)
+      or (${t.kind} = 'supplier_bill' and ${t.expiresAt} is null
+        and ${t.deliveryId} is not null and ${t.patientId} is null)
+      or (${t.kind} = 'prescription' and ${t.expiresAt} is null
+        and ${t.patientId} is not null and ${t.writtenOn} is not null and ${t.deliveryId} is null)) is true`
+    ),
+  ]
 );

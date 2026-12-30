@@ -114,6 +114,7 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 ## Assistant links
 
 - Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](docs/assistant-link.md).
+- A link adds medicines and stock, doctors, prices and new patients, and keeps photos of suppliers' bills and prescriptions (`src/services/photos.ts`, `/api/assistant/.../photos`). Of a patient it reads only the name, for a number. Only `readPhoto` selects a photo's `content`.
 - A new tool needs an area check and a row in the abuse list (`docs/spec.md` section 6 and that file).
 - `prepare` must never call `createPatient`: a rollback does not give the patient number back.
 
@@ -153,6 +154,7 @@ export default async function DoctorsPage() {
 | Form                     | `<Page width="form">`: `Panel`s, and the main button below them                                    |
 | Form with a total beside | `<Page flush>`, `<form>` around `<Split mode="stack" pane>`                                        |
 | Record                   | `Page` with `back`; `flush` and `Split` when it has a side pane (`paneFirst`: above it on a phone) |
+| Two things to compare    | `<Page flush>`, `<Split mode="compare" pane>`                                                      |
 | Paper                    | `<PrintPage title back>` around the paper, a `PaperSheet about` (`document.tsx`)                   |
 | Message                  | `MessagePage`                                                                                      |
 
@@ -173,6 +175,7 @@ The `@theme` block of `src/app/globals.css` is the whole scale. The lint rule `s
 - `autoFocus` goes on a shared field, never on a control of your own: `useAutoFocus` keeps it out of the server's HTML, where Safari would take the cursor from someone who types elsewhere. An effect that moves the focus when a form opens asks `isTypingElsewhere` first.
 - An existing bill beside something is `BillPane` (`src/app/(app)/bills/bill-pane.tsx`), so it looks the same everywhere. A label with an amount is `AmountLine`.
 - Money on a bill: `PatientPicker`, `BillSummary`, `DiscountFields`, `PaymentFields` with `paymentsInput`. `TakePaymentButton` and `RefundButton` take `target={{ billId }}` or `target={{ admissionId }}`. `ConfirmDialog` is for what cannot be undone.
+- Kept photos are shown with `PhotoStrip` (`thumb` in a list, `column` beside something); `canRemove` is `can(actor, 'photo.remove')`.
 - `SearchBox` routes are `export const POST = searchRoute(...)` (`src/app/api/search-route.ts`), never `GET`: the text would reach the request log. Patients: `RegisterPatientForm`, and `PatientFields` with `patientSchema` to edit.
 - Lists take `empty={<EmptyState …>}` that says what to do next; `BillStatusBadge` for bills, else `StatusBadge`. Red is for errors, expired and out of stock; money still to come is amber.
 - A row opens with `rowHref`, or with `opensDialog` and a button with `rowLinkClass` as its first cell; no blue link then. A blue link in a cell goes somewhere else than the row. Money columns show ₹0; a missing phone is left out of a person's line, and "Not given" in a list of details.
@@ -198,6 +201,7 @@ Seeded by `scripts/seed-e2e.ts` (users and bill ids in `tests/e2e/seed-data.ts`)
 - OPD: Dressing 500, Injection 100, ECG 300, Nebulisation 150, Suturing 800. IPD: Room 1500, Nursing 500, Doctor visit 700 (doctor fee), IV fluids 250, Oxygen 400. Lab: Complete blood count 300, Blood sugar 80, Thyroid profile 550, Lipid profile 600, Urine routine 120.
 - Medicines, packs of 10 at Rs 100: Paracetamol 500 (batch PCM-A expires in 60 days, then PCM-B), Cetirizine 10 (expired only), Cough syrup (5 bottles, reorder at 20), Azithromycin 500 (Schedule H1).
 - Patients Asha Example (9800000001) and Ravi Sample (9800000002). Per browser: `seeded` bills in every state, an admitted patient with a deposit and a discharged one, all read-only outside `bill.spec.ts`; the admitted `Ward Sample <browser>`, whose account any spec may add to; and `seeded.roundStay`, the stay of `Round Sample <browser>` since three days ago with yesterday's charges (room, nursing at Rs 400, doctor visit), for `ipd.spec.ts` only; `seeded.longStay` (`Long Stay Sample <browser>`, 25 charges over five days); and under Dr Test One `seeded.draftStay` (`Summary Sample <browser>`, a draft summary) and `seeded.signedStay` (`Signed Sample <browser>`, discharged, summary signed).
+- A delivery of Ibuprofen 400 from Example Distributors with a photo of its bill (`SEEDED_DELIVERY` in `seed-data.ts`), and a prescription photo of Asha Example written today.
 - With `E2E_STAFF_BILLING=off` the seed turns "only the owner bills" on, after making the bills.
 
 ## Releases

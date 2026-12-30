@@ -37,6 +37,7 @@ import {
   saveMedicine,
 } from '@/services/stock';
 import { insertUser } from '@/services/users';
+import { makePhoto } from '../../tests/helpers/fixtures';
 import {
   type DemoDoctor,
   type DemoPerson,
@@ -45,6 +46,7 @@ import {
   LAB_ORDERS,
   MEDICINES,
   PEOPLE,
+  PHOTOGRAPHED_DELIVERY,
   PRESCRIPTIONS,
   PRICES,
   STAYS,
@@ -130,6 +132,7 @@ export async function playWeek(
   const lastSeen = new Map<DemoPerson, number>();
   let visitCount = 0;
   const seenToday = new Set<DemoPerson>();
+  let hasPrescription = false;
 
   async function register(person: DemoPerson): Promise<Patient> {
     const known = registered.get(person);
@@ -147,10 +150,13 @@ export async function playWeek(
     return patient;
   }
 
-  function nextPerson({ sees }: DemoDoctor): DemoPerson {
+  function nextPerson(doctor: DemoDoctor): DemoPerson {
+    const { sees } = doctor;
     const candidates = PEOPLE.filter(
       (person) =>
         !seenToday.has(person) &&
+        // Asha comes first to the doctor whose prescription she has.
+        (hasPrescription || person !== PEOPLE[0] || doctor === DOCTORS[0]) &&
         !STAYS.some((stay) => stay.person === person.name) &&
         (sees === 'children') === person.years < CHILD_UNTIL &&
         (sees !== 'women' || person.sex === 'female')
@@ -217,6 +223,17 @@ export async function playWeek(
       if (outcome === 'part paid') await pay(desk, billId, 'half');
       else if (outcome !== 'not paid') await pay(desk, billId);
       if (outcome === 'part paid' || outcome === 'not paid') unpaid.push(billId);
+    }
+    // What `photos/prescription.webp` shows.
+    if (person === PEOPLE[0] && doctor === DOCTORS[0] && !hasPrescription) {
+      hasPrescription = true;
+      const [patientId, createdBy] = [patient.id, desk.id];
+      await makePhoto(db, {
+        kind: 'prescription',
+        patientId,
+        writtenOn: date,
+        createdBy,
+      });
     }
     const isChild = person.years < CHILD_UNTIL;
     return { billId, buyer: { patientId: patient.id, doctorId, isChild } };
@@ -451,6 +468,7 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
 
   const medicines: Ids = {};
   const delivery: DeliveryRow[] = [];
+  const photographed: DeliveryRow[] = [];
   for (const [i, medicine] of MEDICINES.entries()) {
     const { name, packSize, packs, mrp, older } = medicine;
     const { medicineId } = await saveMedicine(db, staff.pharmacy, {
@@ -466,11 +484,18 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     medicines[name] = medicineId;
     if (packs === 0) continue;
     const number = String(i + 1).padStart(2, '0');
+    const onPhoto = PHOTOGRAPHED_DELIVERY.batches[name];
+    if (onPhoto) {
+      const { mfgDate } = PHOTOGRAPHED_DELIVERY;
+      photographed.push({
+        ...{ medicineId, ...onPhoto, mfgDate, packSize, packs, packMrpPaise: mrp * 100 },
+      });
+    }
     // From 12 to 22 months, so that not everything expires at once.
     const newer = { packs, mrp, expiresInMonths: 12 + ((i * 5) % 11) };
     for (const [batchNo, batch] of [
       [`DEMO1${number}`, older],
-      [`DEMO2${number}`, newer],
+      [`DEMO2${number}`, onPhoto ? undefined : newer],
     ] as const) {
       if (!batch) continue;
       const { expiresInMonths } = batch;
@@ -487,6 +512,14 @@ async function openClinic(db: Db, passwords: Record<Role, string>, today: string
     requestId: randomUUID(),
     supplier,
     rows: delivery,
+  });
+  const deliveryId = randomUUID();
+  await receiveStock(db, staff.pharmacy, {
+    ...{ requestId: deliveryId, supplier: PHOTOGRAPHED_DELIVERY.supplier },
+    rows: photographed,
+  });
+  await makePhoto(db, {
+    ...{ kind: 'supplier_bill', deliveryId, createdBy: staff.pharmacy.id },
   });
   return { staff, services, medicines, doctorOf: (name: string) => doctors[name]! };
 }

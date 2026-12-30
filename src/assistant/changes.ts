@@ -4,6 +4,7 @@ import { priceSchema, rupeesSchema } from '@/domain/form-schemas';
 import { MAX_SITTING_PATIENTS, TIME_PATTERN, WEEKDAYS } from '@/domain/sittings';
 import { GST_RATES, MEDICINE_UNITS, parseExpiry, parseMfgMonth } from '@/domain/stock';
 import { CHANGES_PER_DRAFT, PATIENTS_PER_DRAFT } from '@/services/assistant-links';
+import { BILL_PHOTOS_PER_DELIVERY, PHOTOS_PER_PRESCRIPTION } from '@/services/photos';
 import type { LinkArea } from './areas';
 
 /*
@@ -65,6 +66,9 @@ const amount = (schema: typeof rupeesSchema) =>
     .transform(String)
     .pipe(schema);
 const rupees = amount(rupeesSchema);
+
+/** As the upload answered it: `holdPhotos` compares it as text. */
+const photoId = z.uuid().toLowerCase();
 
 const time = z.string().regex(TIME_PATTERN, 'must be HH:MM, 24 hours.');
 const patientsPerSitting = z
@@ -265,6 +269,25 @@ const patientChange = z
     'give either dob or ageYears, and not both.'
   );
 
+const prescriptionChange = z.strictObject({
+  type: z
+    .literal('prescription')
+    .describe('Photos of one prescription, kept on the file of a registered patient.'),
+  patientNo: filledText(30).describe(
+    "The patient number from the patient's card or a receipt: all of it, or its digits alone."
+  ),
+  photos: z
+    .array(photoId)
+    .min(1)
+    .max(PHOTOS_PER_PRESCRIPTION)
+    .describe('Ids from the photo upload, in the order of the pages.'),
+  writtenOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD.')
+    .optional()
+    .describe('The date written on it. Leave out for today.'),
+});
+
 /** A new record needs `names`; for one that exists, at least one field must be given. */
 function needs<Name extends string>(...names: Name[]) {
   return (
@@ -290,6 +313,7 @@ const CHANGES = {
   doctor: doctorChange,
   price: priceChange,
   patient: patientChange,
+  prescription: prescriptionChange,
 };
 export type ChangeType = keyof typeof CHANGES;
 export type Change = z.output<(typeof CHANGES)[ChangeType]>;
@@ -301,6 +325,7 @@ export const AREA_OF: Record<ChangeType, LinkArea> = {
   doctor: 'doctors',
   price: 'prices',
   patient: 'patients',
+  prescription: 'prescriptions',
 };
 
 const CHANGE_TYPES = Object.keys(CHANGES) as ChangeType[];
@@ -323,11 +348,26 @@ const prepareShape = {
   supplier: nameText(100)
     .optional()
     .describe('Who the stock came from, if it is written.'),
+  billPhotos: z
+    .array(photoId)
+    .min(1)
+    .max(BILL_PHOTOS_PER_DELIVERY)
+    .optional()
+    .describe(
+      "Ids from the photo upload: photos of the supplier's bill, kept with this delivery. Only together with stock changes."
+    ),
   changes: z
     .array(
       z.discriminatedUnion(
         'type',
-        [stockChange, medicineChange, doctorChange, priceChange, patientChange],
+        [
+          stockChange,
+          medicineChange,
+          doctorChange,
+          priceChange,
+          patientChange,
+          prescriptionChange,
+        ],
         { error: `must be one of ${CHANGE_TYPES.join(', ')}.` }
       )
     )

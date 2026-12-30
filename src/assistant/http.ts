@@ -1,7 +1,14 @@
 import { logUnexpected } from '@/auth/action';
 import { getDb } from '@/db/client';
 import { isPublicDemo } from '@/domain/demo';
+import { ValidationError } from '@/domain/errors';
 import { LINK_IDLE_DAYS, openLink } from '@/services/assistant-links';
+import {
+  PHOTO_PENDING_MINUTES,
+  PHOTO_UPLOAD_BYTES,
+  storeUpload,
+  UploadRefused,
+} from '@/services/photos';
 import {
   answerRequest,
   instructionsFor,
@@ -13,8 +20,23 @@ import {
 } from './protocol';
 import type { ToolContext } from './tools';
 
-/** Bytes a request may carry. */
-const MAX_BODY = 150_000;
+/** What the body of a request may be, and the bytes it may have. */
+const BODIES = {
+  message: {
+    types: ['application/json'],
+    wrongType: 'expected application/json',
+    max: 150_000,
+    tooLarge: 'too large',
+  },
+  upload: {
+    types: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
+    wrongType: 'expected image/jpeg, image/png, image/webp or application/octet-stream',
+    max: PHOTO_UPLOAD_BYTES,
+    tooLarge: 'too large: a photo may have 4,000,000 bytes',
+  },
+};
+/** One of them is enough to send a photo. */
+const PHOTO_AREAS: readonly string[] = ['stock', 'prescriptions'];
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 const EXPIRED = `This link expired after ${LINK_IDLE_DAYS} days without use. Ask the owner of the clinic app for a new one; this link will not work again.`;
@@ -37,6 +59,12 @@ function failed(error: unknown, id: RequestId | null): Response {
   return rpc(rpcError(id, -32603, FAILED, 500));
 }
 
+/** The same for an upload, which is no JSON-RPC. */
+function uploadFailed(error: unknown): Response {
+  logUnexpected(error, 'assistant');
+  return refused(FAILED, 500);
+}
+
 /** The token from `Authorization: Bearer <token>`, or null. */
 export function bearerToken(req: Request): string | null {
   return /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? null;
@@ -49,21 +77,20 @@ export function bearerToken(req: Request): string | null {
 async function admit(
   req: Request,
   token: string | null,
-  kind: 'message' | 'page'
+  kind: 'message' | 'page' | 'upload'
 ): Promise<ToolContext | Response> {
   if (isPublicDemo()) return refused('not found', 404);
   // Only a web page in a browser sends one, and none has any business here.
   if (req.headers.has('origin')) return refused('bad origin', 403);
   // Malformed ones cost no query.
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return refused('not found', 404);
-  if (kind === 'message') {
+  if (kind !== 'page') {
+    const { types, wrongType, max, tooLarge } = BODIES[kind];
     const [type = ''] = (req.headers.get('content-type') ?? '').split(';');
-    if (type.trim().toLowerCase() !== 'application/json') {
-      return refused('expected application/json', 415);
-    }
+    if (!types.includes(type.trim().toLowerCase())) return refused(wrongType, 415);
     const length = req.headers.get('content-length');
-    if (length !== null && !(/^\d+$/.test(length) && Number(length) <= MAX_BODY)) {
-      return refused('too large', 413);
+    if (length !== null && !(/^\d+$/.test(length) && Number(length) <= max)) {
+      return refused(tooLarge, 413);
     }
   }
   try {
@@ -78,7 +105,7 @@ async function admit(
     }
     return { db, link: opened.link };
   } catch (error) {
-    return failed(error, null);
+    return kind === 'upload' ? uploadFailed(error) : failed(error, null);
   }
 }
 
@@ -93,7 +120,8 @@ export async function assistantPost(
 
   // Some clients send no length.
   const text = await req.text();
-  if (Buffer.byteLength(text) > MAX_BODY) return refused('too large', 413);
+  const { max, tooLarge } = BODIES.message;
+  if (Buffer.byteLength(text) > max) return refused(tooLarge, 413);
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -113,6 +141,49 @@ export async function assistantPost(
     return rpc(await answerRequest(req.headers, admitted, via, request));
   } catch (error) {
     return failed(error, id);
+  }
+}
+
+/** One photo, answered with the id that `prepare` takes. No address gives it back. */
+export async function assistantUpload(
+  req: Request,
+  token: string | null
+): Promise<Response> {
+  const admitted = await admit(req, token, 'upload');
+  if (admitted instanceof Response) return admitted;
+  const { db, link } = admitted;
+  if (!link.areas.some((area) => PHOTO_AREAS.includes(area))) {
+    return refused('This link cannot keep photos.', 403);
+  }
+  const { max, tooLarge } = BODIES.upload;
+  try {
+    const body = await readBody(req, max);
+    if (body === null) return refused(tooLarge, 413);
+    if (body.length === 0) return refused('empty', 400);
+    const { id } = await storeUpload(db, link, body);
+    return json({ photo: id, expiresInMinutes: PHOTO_PENDING_MINUTES }, 200);
+  } catch (error) {
+    if (error instanceof UploadRefused) return refused(error.message, error.status);
+    if (error instanceof ValidationError) return refused(error.message, 400);
+    return uploadFailed(error);
+  }
+}
+
+/** Null when it is longer than `max`: the rest is then not read, whatever length it told. */
+async function readBody(req: Request, max: number): Promise<Buffer | null> {
+  if (!req.body) return Buffer.alloc(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, length);
+    length += value.length;
+    if (length > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
   }
 }
 

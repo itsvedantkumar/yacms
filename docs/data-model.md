@@ -30,6 +30,7 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `share_links`         | Public receipt links (hash only) and when they expire                                                                                                                 |
 | `assistant_links`     | Private links for AI assistants: hash of the token, whom each acts as, name, last use, turned off or not                                                              |
 | `assistant_drafts`    | Changes checked by an assistant and waiting to be saved, then the ids and numbers of what was saved                                                                   |
+| `photos`              | Photos sent through assistant links, as WebP: a supplier's bill with its delivery, a prescription of a patient, or an upload not yet saved                            |
 
 ## How they relate
 
@@ -67,7 +68,11 @@ erDiagram
   users ||--o{ assistant_links : "acted for by"
   assistant_links ||--o{ assistant_drafts : holds
   assistant_links |o--o{ audit_log : "saved through"
+  assistant_links |o--o{ photos : sends
+  patients |o--o{ photos : "prescribed to"
 ```
+
+A bill photo names its delivery by the request id that its rows in `stock_movements` share (not drawn).
 
 `login_attempts`, `number_series` and `clinic_settings` stand alone. Most tables also record which user created the row (not drawn). A login without access has no doctor, so the doctor can get another login; while a doctor is off the list, the link stays but gives the login nothing.
 

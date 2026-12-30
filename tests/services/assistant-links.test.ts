@@ -92,10 +92,10 @@ async function opened(person: Actor): Promise<OpenedLink> {
 
 test('each role may add to the areas of its permissions, a doctor to none', () => {
   expect([owner, front, pharm, lab, doctor].map(linkAreas)).toEqual([
-    ['stock', 'doctors', 'prices', 'patients'],
-    ['patients'],
-    ['stock', 'patients'],
-    ['patients'],
+    ['stock', 'doctors', 'prices', 'patients', 'prescriptions'],
+    ['patients', 'prescriptions'],
+    ['stock', 'patients', 'prescriptions'],
+    ['patients', 'prescriptions'],
     [],
   ]);
 });
@@ -172,9 +172,12 @@ describe('making, listing and turning off links', () => {
     expect(people.filter(({ fullName }) => fullName.endsWith(' Test'))).toEqual([
       {
         ...{ id: amit.id, fullName: 'Amit Test', role: 'pharmacy' },
-        areas: ['stock', 'patients'],
+        areas: ['stock', 'patients', 'prescriptions'],
       },
-      { id: zoya.id, fullName: 'Zoya Test', role: 'lab', areas: ['patients'] },
+      {
+        ...{ id: zoya.id, fullName: 'Zoya Test', role: 'lab' },
+        areas: ['patients', 'prescriptions'],
+      },
     ]);
   });
 
@@ -217,7 +220,8 @@ describe('making, listing and turning off links', () => {
       [off.id, 'off'],
     ]);
     expect(rows[0]).toEqual({
-      ...{ id: newest.id, label: 'New', state: 'working', areas: ['patients'] },
+      ...{ id: newest.id, label: 'New', state: 'working' },
+      areas: ['patients', 'prescriptions'],
       ...{ personName: front.name, personRole: 'front_desk' },
       ...{ createdAt: newest.createdAt, lastUsedAt: null },
     });
@@ -256,7 +260,7 @@ describe('opening a link', () => {
     expect(await openLink(db, tokenOf(link), now)).toEqual({
       link: {
         ...{ linkId: link.id, label: 'Instinct', clinicName: 'Test Clinic' },
-        areas: ['stock', 'patients'],
+        areas: ['stock', 'patients', 'prescriptions'],
         actor: { ...(await session.loadActor(db, pharm.id)), assistantLinkId: link.id },
       },
     });
@@ -270,7 +274,7 @@ describe('opening a link', () => {
       db.update(users).set(values).where(eq(users.id, person.id));
     await change({ role: 'lab', mustChangePassword: true });
     expect(await openLink(db, token)).toMatchObject({
-      link: { areas: ['patients'], actor: { role: 'lab' } },
+      link: { areas: ['patients', 'prescriptions'], actor: { role: 'lab' } },
     });
     await change({ role: 'doctor' });
     expect(await openLink(db, token)).toBeNull();
@@ -511,7 +515,7 @@ describe('drafts', () => {
     const link = await opened(front);
     for (let i = 0; i < 9; i++) await keep(link, { patients: 10 });
     const refusal =
-      'This link has checked 100 new patients in 24 hours, the most it may. Register the others at the desk.';
+      'This link has checked 100 patients in 24 hours, the most it may. Do the others in the app.';
     await expect(keep(link, { patients: 11 })).rejects.toThrow(refusal);
     await keep(link, { patients: 10 });
     await expect(keep(link, { patients: 1 }, later(23 * HOUR))).rejects.toThrow(refusal);

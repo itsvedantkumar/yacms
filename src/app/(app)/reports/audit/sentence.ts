@@ -139,6 +139,17 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     return `Changed the manufacturing date of ${subject}, batch ${batchNo}, from ${before} to ${after}`;
   },
 
+  'photo.add': ({ subject, detail: { kind, photos = 1 } }) =>
+    `Kept ${photos} ${photos === 1 ? 'photo' : 'photos'} of ${
+      kind === 'prescription'
+        ? `a prescription of patient ${subject}`
+        : "a supplier's bill with a delivery"
+    }`,
+  'photo.remove': ({ subject, detail: { kind } }) =>
+    kind === 'prescription'
+      ? `Removed a photo of a prescription of patient ${subject}`
+      : "Removed a photo of a supplier's bill",
+
   'settings.update': () => 'Changed the clinic details',
   'settings.staff_billing': ({ detail: { staffBilling } }) =>
     `Let ${staffBilling ? 'the staff' : 'only the owner'} make bills and take payments in OPD, lab and pharmacy`,
@@ -183,6 +194,7 @@ export function auditHref(entry: AuditEntry): string | null {
   if (admissionId) return `/ipd/${admissionId}`;
   if (patientId) return `/patients/${patientId}`;
   if (medicineId) return `/pharmacy/medicines/${medicineId}`;
+  if (entry.detail.deliveryId) return `/pharmacy/deliveries/${entry.detail.deliveryId}`;
   return null;
 }
 

@@ -86,6 +86,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         if (message.type() === 'error' && !isResponse) errors.push(message.text());
       });
       await provide();
+      // An answer that `updateApp` is still waiting for would fail the run after the test.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
       expect(errors).toEqual([]);
     },
     { auto: true },

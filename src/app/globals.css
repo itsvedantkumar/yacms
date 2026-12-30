@@ -409,6 +409,10 @@
 @utility grid-cols-content-pane {
   grid-template-columns: minmax(0, 1fr) var(--spacing-pane);
 }
+/* Two halves to compare. The right one keeps room for a table of five short columns. */
+@utility grid-cols-compare {
+  grid-template-columns: minmax(0, 1fr) minmax(35rem, 1fr);
+}
 /* Stays in view beside a long list, and scrolls by itself when it is long too. */
 @utility pane-view {
   position: sticky;

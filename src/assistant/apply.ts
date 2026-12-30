@@ -609,7 +609,7 @@ export function patientInput(change: ChangeOf<'patient'>) {
   return { name, sex, phone, address, guardianName, birth };
 }
 
-const count = (number: number, word: string) =>
+export const count = (number: number, word: string) =>
   `${number} ${word}${number === 1 ? '' : 's'}`;
 
 /** Look-alikes by number only: the reason would tell more about that person. */
@@ -634,11 +634,23 @@ function patientLine(change: ChangeOf<'patient'>, lookAlikes: string[]): string 
 const NOT_SAVED_YET =
   'Nothing is saved yet. Show all of this to the person and ask: "Save this?"';
 
+/** A prescription with the patient the app has under the number that was given. */
+export type FoundPrescription = {
+  position: number;
+  patientId: number;
+  patientNo: string;
+  /** For the summary only, which is the one place a link is told it. */
+  patientName: string;
+  writtenOn: string;
+  photos: string[];
+};
+
 /** What `prepare` answers, from what a trial run of `applyChanges` did. */
 export function describeChanges(
-  { supplier, changes }: DraftContent,
+  { supplier, changes, billPhotos }: DraftContent,
   applied: Applied,
-  lookAlikes: ReadonlyMap<number, string[]>
+  lookAlikes: ReadonlyMap<number, string[]>,
+  prescriptions: FoundPrescription[]
 ): string {
   const doneLine = ({ position, name, isNew, words }: Done) =>
     `${position}. ${isNew ? 'NEW ' : ''}${name}: ${words}`;
@@ -647,10 +659,17 @@ export function describeChanges(
   const blocks: [string, string[]][] = [
     [
       supplier ? `Stock from ${supplier}` : 'Stock',
-      ofType(all, 'stock').map(
-        ({ position, change }) =>
-          `${position}. ${stockLine(change, stockByPosition.get(position)!)}`
-      ),
+      [
+        ...ofType(all, 'stock').map(
+          ({ position, change }) =>
+            `${position}. ${stockLine(change, stockByPosition.get(position)!)}`
+        ),
+        ...(billPhotos
+          ? [
+              `Photos of the supplier's bill, kept with this delivery: ${billPhotos.length}`,
+            ]
+          : []),
+      ],
     ],
     ['Medicines', applied.medicines.map(doneLine)],
     ['Doctors', applied.doctors.map(doneLine)],
@@ -660,6 +679,13 @@ export function describeChanges(
       ofType(all, 'patient').map(
         ({ position, change }) =>
           `${position}. ${patientLine(change, lookAlikes.get(position) ?? [])}`
+      ),
+    ],
+    [
+      'Prescription photos',
+      prescriptions.map(
+        ({ position, patientNo, patientName, writtenOn, photos }) =>
+          `${position}. ${patientNo}, ${patientName}: prescription dated ${writtenOn}, ${count(photos.length, 'photo')}. Check that this is the right patient.`
       ),
     ],
   ];
