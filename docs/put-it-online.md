@@ -19,7 +19,7 @@ After five wrong codes, everyone has to wait up to 15 minutes before trying agai
 ## Before real use
 
 - **Paid plans.** For the hosting, and check your database plan too.
-- **Keep the database for the real site only.** On Vercel, open your project, then **Storage**, your database and its connection to the project. Leave only **Production** ticked. Otherwise a trial version of the app, which Vercel builds for every other branch on GitHub, can work on the real patients' data.
+- **Keep the database for the real site only.** On Vercel, open **Integrations**, press **Manage** beside the database's company (Neon), open your database and choose **Projects**. Your project should be connected for **Production** only; if it is not, connect it again with only that one selected. Otherwise a trial version of the app, which Vercel builds for every other branch on GitHub, can work on the real patients' data.
 - **Backups.** The app makes none. Set them up and test a restore.
 - **Rules.** Ask your accountant and pharmacist to confirm [what the app assumes](assumptions.md).
 
