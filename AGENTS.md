@@ -42,7 +42,7 @@ It takes the clinic's name, the pharmacy's name, two to five letters that start 
 
 The data is in `.data/pglite`; without that folder the clinic starts again from nothing.
 
-**Online, for a person without a terminal.** Give them "Put it online" in the README: one button and three steps in the browser. You cannot press it for them.
+**Online, for a person without a terminal.** Give them [put it online](docs/put-it-online.md): three steps in the browser, which you cannot do for them.
 
 **Online, from a terminal where `vercel whoami` answers**
 
@@ -211,4 +211,4 @@ For maintainers of the template. A version is a tag on `main`; the number in `pa
 - When a batch of pull requests is on `main` and the public demo works: `gh release create vX.Y.Z --target main --generate-notes`.
 - The notes are the pull request titles, so a title is one plain sentence about what changed for the clinic.
 - A new feature raises the middle number, a fix the last.
-- `npm run build && npx tsx scripts/readme-pictures.ts` retakes the pictures of the README when a screen in them has changed.
+- `npm run build && npx tsx scripts/readme-pictures.ts` retakes the pictures of the README and of `docs/what-each-desk-gets.md` when a screen in them has changed.

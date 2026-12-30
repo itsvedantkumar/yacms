@@ -2,6 +2,10 @@
 
 A link lets one member of staff's AI assistant add to the clinic app from a photo, a voice note, a video or a message. The assistant shows what it understood and saves after you say yes. The app runs no AI, so how well a voice note or a video is understood depends on the assistant.
 
+![A chat: a photo of a supplier's bill is sent, the assistant lists the three medicines it read and asks whether to save, then a voice note changes two prices. Beside it the app on a phone, with the photo of the bill above what was entered](images/assistant.png)
+
+The messages in the picture are from a try with Instinct and made-up data, shortened.
+
 The owner makes each link in **Settings → Assistants** (`/settings/assistants`). A link acts as one person. It can add only what that person may add in the app, and the audit log shows their name and the link's name.
 
 | Area                      | Who has it                       |
