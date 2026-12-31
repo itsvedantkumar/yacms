@@ -12,6 +12,8 @@ type Said = Pick<AuditEntry, 'detail' | 'entityId' | 'signsFor'> &
 const amount = (paise = 0) => formatINR(paise);
 const modeOf = (mode?: string) => MODE_LABELS[mode as PaymentMode];
 const roleOf = ({ detail }: Said) => ROLE_LABELS[detail.role as Role];
+const dayOf = ({ detail: { toDate } }: Said) =>
+  toDate ? formatDay(toDate) : 'an unknown day';
 
 /** Columns by the words of the forms. The age is kept in two. */
 const FIELD_WORDS: Record<string, string> = {
@@ -65,6 +67,13 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
       : `Stopped ${subject} from signing discharge summaries`,
   'assistant_link.create': ({ subject }) => `Made the assistant link ${subject}`,
   'assistant_link.revoke': ({ subject }) => `Turned off the assistant link ${subject}`,
+  'assistant_link.extend': ({ subject }) =>
+    `Let the assistant link ${subject} answer questions and change visits`,
+  'assistant_link.restrict': ({ subject }) =>
+    `Stopped the assistant link ${subject} from answering questions and changing visits`,
+  // Once for each 24 hours in which it did.
+  'assistant_link.names': () => 'Read names of patients or what they owe',
+  'app_request.send': () => 'Asked for a change to the app',
 
   'bill.create': ({ subject, detail: { totalPaise, discountPaise, paidPaise } }) =>
     [
@@ -107,6 +116,9 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     `Opened the welcome message for patient ${subject} in WhatsApp`,
   'appointment.review_ask': ({ subject }) =>
     `Opened the Google review request for patient ${subject} in WhatsApp`,
+  // Only through an assistant: the desk's own bookings are not logged.
+  'appointment.book': (entry) =>
+    `Booked an OPD visit of patient ${entry.subject} for ${dayOf(entry)}`,
   'appointment.cancel': ({ subject }) => `Cancelled an OPD visit of patient ${subject}`,
   'appointment.move': ({ subject, detail: { fromDate, toDate, billNo } }) =>
     [
@@ -158,6 +170,9 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
   'doctor.update': ({ subject }) => `Changed the details of ${subject}`,
   'doctor.activate': ({ subject }) => `Put ${subject} back on the list of doctors`,
   'doctor.deactivate': ({ subject }) => `Removed ${subject} from the doctors`,
+  // Only through an assistant, as `appointment.book`.
+  'doctor.away': (entry) => `Marked ${entry.subject} away on ${dayOf(entry)}`,
+  'doctor.back': (entry) => `Marked ${entry.subject} back on ${dayOf(entry)}`,
   'sitting.add': ({ subject }) => `Added a sitting for ${subject}`,
   'sitting.update': ({ subject }) => `Changed a sitting of ${subject}`,
   'sitting.remove': ({ subject }) => `Removed a sitting of ${subject}`,

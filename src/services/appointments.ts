@@ -287,6 +287,7 @@ async function giveToken(
       sittingId: sitting.id,
       tokenNo: (taken!.lastToken ?? 0) + 1,
       status: 'booked',
+      assistantLinkId: actor.assistantLinkId ?? null,
       createdBy: actor.id,
       createdAt: new Date(),
     })
@@ -577,6 +578,8 @@ export type Visit = {
   /** The visit is not to come or cancelled, and there are a phone number and a link. */
   canAskReview: boolean;
   reviewAskedAt: Date | null;
+  /** An assistant booked or moved it. */
+  viaAssistant: boolean;
   /** What the consultation costs now, for a visit without a bill. */
   feePaise: number;
   bill:
@@ -661,6 +664,7 @@ async function selectVisits(db: Db, which: SQL): Promise<Visit[]> {
       status: appointments.status,
       cancelReason: appointments.cancelReason,
       reviewAskedAt: appointments.reviewAskedAt,
+      viaAssistant: sql<boolean>`${appointments.assistantLinkId} is not null`,
       hasReviewLink: sql<boolean>`(select ${clinicSettings.reviewUrl} is not null from ${clinicSettings})`,
       startTime: doctorSittings.startTime,
       doctor: {

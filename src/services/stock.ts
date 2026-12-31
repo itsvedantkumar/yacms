@@ -324,6 +324,22 @@ export async function listMedicines(db: Db, actor: Actor): Promise<ListedMedicin
   return [...listed.values()];
 }
 
+/** How many units of each can still be sold; one without stock is not in the map. */
+export async function unitsInStock(
+  db: Db,
+  actor: Actor,
+  medicineIds: number[]
+): Promise<Map<number, number>> {
+  assertCan(actor, 'stock.manage');
+  const { medicineId, qtyOnHand } = medicineBatches;
+  const rows = await db
+    .select({ medicineId, units: sql<number>`sum(${qtyOnHand})`.mapWith(Number) })
+    .from(medicineBatches)
+    .where(and(inArray(medicineId, medicineIds), isSellable()))
+    .groupBy(medicineId);
+  return new Map(rows.map(({ medicineId, units }) => [medicineId, units]));
+}
+
 /** Medicines on sale with stock at or below their reorder level. */
 export async function lowStock(db: Db, actor: Actor): Promise<MedicineStock[]> {
   assertCan(actor, 'stock.manage');

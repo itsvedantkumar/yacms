@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { linkInstructions } from './instructions';
-import { callTool, type ToolContext, toolList } from './tools';
+import type { ToolContext } from './tool';
+import { callTool, toolList } from './tools';
 
 /*
  * The Model Context Protocol for one JSON-RPC message: which version, which method, which

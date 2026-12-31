@@ -18,7 +18,7 @@ import {
   rpcError,
   type TokenIn,
 } from './protocol';
-import type { ToolContext } from './tools';
+import type { ToolContext } from './tool';
 
 /** What the body of a request may be, and the bytes it may have. */
 const BODIES = {

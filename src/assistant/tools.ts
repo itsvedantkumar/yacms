@@ -48,6 +48,7 @@ import {
   ofType,
   patientInput,
 } from './apply';
+import { ANSWER_TOOLS } from './answers';
 import { AREA_WORDS, type LinkArea } from './areas';
 import {
   AREA_OF,
@@ -59,65 +60,20 @@ import {
   listPricesSchema,
   prepareSchema,
   prepareSchemaFor,
-  readArguments,
   saveSchema,
 } from './changes';
 import { WHO_SAYS_YES } from './instructions';
+import { REQUEST_TOOLS } from './requests';
+import {
+  answer,
+  READ_ONLY,
+  type Tool,
+  tool,
+  type ToolContext,
+  ToolRefusal,
+  type ToolResult,
+} from './tool';
 
-export type ToolContext = { db: Db; link: OpenedLink };
-export type ToolResult = {
-  content: { type: 'text'; text: string }[];
-  structuredContent?: Record<string, unknown>;
-  isError?: true;
-};
-
-/** The same information twice: `text` is for clients that do not read the other. */
-const answer = (
-  text: string,
-  structuredContent: Record<string, unknown>
-): ToolResult => ({
-  content: [{ type: 'text', text }],
-  structuredContent,
-});
-
-/** Ends a tool with this text for the assistant, and undoes an open transaction. */
-class ToolRefusal extends Error {}
-
-type Tool = {
-  /** The area it belongs to; the others are for every link. */
-  area?: LinkArea;
-  title: string;
-  description: string;
-  annotations: Record<string, boolean>;
-  schemaFor: (areas: LinkArea[]) => z.ZodType;
-  run: (context: ToolContext, args: unknown) => Promise<ToolResult>;
-};
-
-/** Puts the schema and the work of a tool together, so that `run` has typed arguments. */
-function tool<Schema extends z.ZodType>({
-  schema,
-  refused = '',
-  run,
-  ...rest
-}: Omit<Tool, 'schemaFor' | 'run'> & {
-  schema: Schema;
-  schemaFor?: Tool['schemaFor'];
-  /** Ends the answer to arguments that cannot be read. */
-  refused?: string;
-  run: (context: ToolContext, args: z.output<Schema>) => Promise<ToolResult>;
-}): Tool {
-  return {
-    schemaFor: () => schema,
-    ...rest,
-    async run(context, args) {
-      const read = readArguments(schema, args);
-      if ('data' in read) return run(context, read.data);
-      throw new ToolRefusal([read.problems, refused].filter(Boolean).join('\n'));
-    },
-  };
-}
-
-const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 const NOT_PREPARED = 'Nothing was prepared.';
 const NOT_SAVED = 'Nothing was saved.';
 
@@ -172,6 +128,8 @@ const TOOLS: Record<string, Tool> = {
     refused: NOT_SAVED,
     run: save,
   }),
+  ...ANSWER_TOOLS,
+  ...REQUEST_TOOLS,
 };
 
 const isOpenTo = ({ area }: Tool, areas: LinkArea[]) => !area || areas.includes(area);
