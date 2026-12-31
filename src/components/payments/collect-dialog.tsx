@@ -346,14 +346,18 @@ const sumOf = (payments: PaymentInput[]) =>
 /** "₹300 collected from Nafisa Merchant, Cash.", as the server wrote it down. */
 function useSayCollected(name: string) {
   const say = useToast();
-  return (taken: { mode: PaymentMode; amountPaise: number }[], billId: number) => {
+  return (taken: { mode: PaymentMode; amountPaise: number }[] | null, billId: number) => {
+    const print = { href: `/bills/${billId}/print`, label: 'Print bill' };
+    // Saved, but it could not be read back.
+    if (!taken)
+      return say(`Saved for ${name}. The bill shows what was collected.`, print);
     const modes = [...new Set(taken.map(({ mode }) => MODE_LABELS[mode]))];
     const paise = taken.reduce((sum, { amountPaise }) => sum + amountPaise, 0);
     say(
       taken.length > 0
         ? `${formatINR(paise)} collected from ${name}, ${modes.join(' and ')}.`
         : `Bill saved for ${name}. Nothing was collected.`,
-      { href: `/bills/${billId}/print`, label: 'Print bill' }
+      print
     );
   };
 }

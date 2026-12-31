@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
+import { takenForMessage } from '@/components/payments/taken';
 import {
   idSchema,
   optionalRupeesSchema,
@@ -20,7 +21,7 @@ import {
   moveVisit,
   setDoctorAway,
 } from '@/services/appointments';
-import { createBill, paymentsTaken } from '@/services/bills';
+import { createBill } from '@/services/bills';
 import { AMOUNT_ERROR, DESCRIPTION_ERROR, NO_LINES_ERROR, QTY_ERROR } from './items';
 
 const chosenIdSchema = (message: string) =>
@@ -82,7 +83,7 @@ export const collectVisitFee = authedAction(
   async ({ db, actor, input: { discount, ...input } }) => {
     const { billId } = await collectFee(db, actor, { ...input, discountPaise: discount });
     refresh();
-    return { data: { billId, taken: await paymentsTaken(db, { billId }) } };
+    return { data: { billId, taken: await takenForMessage(db, { billId }) } };
   }
 );
 
