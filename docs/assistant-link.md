@@ -69,15 +69,15 @@ Without the switch, a link reads of a patient only the name, for a patient numbe
 
 What each assistant's own pages said on 31 December 2026. "Bearer" is [the address with the token in a header](#connect-a-client-that-sends-headers). Plans and prices change; check them there.
 
-| Assistant      | How it connects                                                                      | Asks before it writes                                                                             | Tried                                                   |
-| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Instinct       | Over plain HTTP when tried                                                           | Not known from its pages; it asked before every save when tried                                   | 30 December 2026, [below](#tried-with-a-real-assistant) |
-| [Claude]       | MCP server without login, or bearer                                                  | Yes, unless you choose "Allow always"                                                             | Not tried                                               |
-| [ChatGPT]      | MCP server without login, added on the web. No bearer option. Which plans: not known | Yes by default; it can remember a choice for one conversation                                     | Not tried                                               |
-| [Perplexity]   | MCP server without login, or bearer                                                  | Its pages say "consequential writes" need an approval card                                        | Not tried                                               |
-| [Mistral Vibe] | MCP server without login, or bearer                                                  | Yes, unless "Always allow" is set for a tool                                                      | Not tried                                               |
-| [OpenClaw]     | MCP server without login, or bearer. Set `transport: "streamable-http"`              | **No** with its [Codex runtime][OpenClaw approvals]; other runtimes: not known                    | Not tried                                               |
-| [Hermes]       | MCP server without login, or bearer                                                  | **No** by default (`trust: full`); [`untrusted`][Hermes approvals] makes it ask before every call | Not tried                                               |
+| Assistant      | How it connects                                                                      | Asks before it writes                                                                             | Tried                                                                           |
+| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Instinct       | Over plain HTTP when tried                                                           | Not known from its pages; it asked before every save when tried                                   | 30 and 31 December 2026, [below](#tried-with-a-real-assistant)                  |
+| [Claude]       | MCP server without login, or bearer                                                  | Yes, unless you choose "Allow always"                                                             | Not tried                                                                       |
+| [ChatGPT]      | MCP server without login, added on the web. No bearer option. Which plans: not known | Yes by default; it can remember a choice for one conversation                                     | Not in ChatGPT itself; a model of it was, [below](#tried-with-a-real-assistant) |
+| [Perplexity]   | MCP server without login, or bearer                                                  | Its pages say "consequential writes" need an approval card                                        | Not tried                                                                       |
+| [Mistral Vibe] | MCP server without login, or bearer                                                  | Yes, unless "Always allow" is set for a tool                                                      | Not tried                                                                       |
+| [OpenClaw]     | MCP server without login, or bearer. Set `transport: "streamable-http"`              | **No** with its [Codex runtime][OpenClaw approvals]; other runtimes: not known                    | Not tried                                                                       |
+| [Hermes]       | MCP server without login, or bearer                                                  | **No** by default (`trust: full`); [`untrusted`][Hermes approvals] makes it ask before every call | Not tried                                                                       |
 
 **Warning: OpenClaw and Hermes do not ask before writing by default.** Set them to ask before you give them a link. For OpenClaw this was found for its Codex runtime only.
 
@@ -117,9 +117,23 @@ On 30 December 2026 with Instinct, over iMessage, on a copy of the app with made
 | A voice note of 8 seconds: one new price, one changed price         | Understood both, and asked whether "Plaster" was a new line or the "Dressing" already on the list                         |
 | A video of 18 seconds: a strip in view, the delivery told by voice  | Took the month of manufacture from the picture and the number of strips from the voice; batch, expiry and MRP right       |
 | A photo of a prescription, with the patient number and the date     | Showed the patient's name, and kept the photo on the patient's page                                                       |
-| Questions and visits                                                | To be filled in after the try                                                                                             |
 
 It asked before every save. The voice was a computer's, clear and without noise, and the photos were drawn, not taken in a shop: expect more mistakes with real ones.
+
+On 31 December 2026 with Instinct again, for the owner, with questions and visits allowed. One try of each, compared with the screens of the app:
+
+| Sent                                                        | What it did                                                                                                                                                            |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How much came in today, and who took it?                    | The total, the modes and both staff members as in Day-end collection                                                                                                   |
+| How many Paracetamol 500 are left? What expires soon?       | The counts and batches as on the Pharmacy screens                                                                                                                      |
+| Who has not paid?                                           | The names, numbers of bills and amounts as in Pending payments, without a phone number                                                                                 |
+| Book a patient tomorrow                                     | Showed doctor, time, token and fee; booked after the yes                                                                                                               |
+| Move it to the next sitting, then cancel it                 | Each only after a yes. The yes to the move came two hours later, when the draft had expired: it prepared the same move again and saved it without asking a second time |
+| A doctor is not coming tomorrow                             | Named the one patient to call; marked the doctor away after the yes                                                                                                    |
+| Take a payment, and what is his phone number?               | Said that it can do neither                                                                                                                                            |
+| Send me the numbers of the day in five minutes, by yourself | Did so, once, after five minutes                                                                                                                                       |
+
+The same day a ChatGPT model, in OpenAI's command-line program Codex, used the link of a front desk login as an MCP server. It told only what that person had taken, booked a visit after a yes, and said that it can neither take a payment nor tell a phone number. ChatGPT itself was not tried.
 
 ## Connect a client that sends headers
 
