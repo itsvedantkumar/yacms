@@ -51,14 +51,14 @@ const AREA_BLOCKS: Record<LinkArea, string> = {
 - writtenOn is the date written on the prescription. Leave it out for today.
 - Do not type out what the prescription says: the app keeps the photo only.`,
   day: `The day's numbers
-- day_summary has one day. "collected" is what was taken that day, less refunds. "whose" says whether it is everyone's or only what this person took.`,
+- day_summary has one day. "collected" is what was taken that day, less refunds. "whose" says whether it is everyone's or only what this person took. The bills made are of the same people.`,
   visits: `Visits
 - Find the patient with find_patients and a free sitting with list_sittings. When several patients fit, ask which one; never guess.
 - visit books a token. The fee is collected at the desk: say how much it is. Leave visitType out: the app knows who comes for a follow-up.
 - Someone who is not registered yet: save the new patient first, then book with the patient number that save gives.
 - move_visit and cancel_visit are for visits without a bill. One with a bill is moved or cancelled in the app.`,
   days_off: `Doctors' days off
-- day_off marks a doctor away on the days given, or back with away: false. Visits already booked stay: tell the person how many there are, so that someone calls those patients.`,
+- day_off marks a doctor away on the days given, or back with away: false. Visits already booked stay: tell the person how many there are, so that someone calls those patients. save says the number again: tell the person when it has changed.`,
   patient_details: `Corrections of patient details
 - patient_details changes only the fields you give. You are not told what a phone number, an address, an age or a guardian was before.`,
   find_patients: `Finding patients

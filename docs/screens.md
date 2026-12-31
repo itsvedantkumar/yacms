@@ -102,6 +102,12 @@ A kept photo is shown small (on a delivery as wide as its column) and opens at f
 
 "Add prescription" beside that heading opens a window for 1 to 4 photos and the date. On a laptop it shows a square code: a phone's camera reads it, the phone opens the same patient ready to take the photo (after signing in, if needed), and the laptop shows the photo by itself. A photo on the computer can be chosen too. On a phone it has "Take photo" and "Choose a photo". It is the only screen that takes a photo; the bill of a delivery comes through an [assistant link](assistant-link.md).
 
+## Assistant links
+
+The table on `/settings/assistants` has "Can do" (all the link can do now) and "Questions and visits": for a working link a tick box "Allowed". A tick changes it only after a question: "Allow" turns it on, "Stop it" turns it off. "Add a link" has the same choice as a box that is not ticked: "Also answers questions and changes visits", or "Also answers questions" for a person who cannot change visits.
+
+In the OPD list a visit booked or moved through a link says "Booked or moved by an assistant" below the patient's name, unless it is cancelled.
+
 ## Patients
 
 | Route                 | Who may open it | Its one job                                                                                                                                                                                                         |
@@ -151,17 +157,17 @@ A kept photo is shown small (on a delivery as wide as its column) and opens at f
 
 ## Owner only
 
-| Route                    | Who may open it | Its one job                                                                                                  |
-| ------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `/reports`               | owner           | Hub: Day-end collection, Doctors' share, Audit log                                                           |
-| `/reports/doctors`       | owner           | "Doctors' share" of all billed work, paid or not; Print, Download CSV                                        |
-| `/reports/audit`         | owner           | Log of sensitive actions                                                                                     |
-| `/settings/clinic`       | owner           | Panels: Clinic, Pharmacy, Receipts and patient IDs, Messages to patients, Discharge summary                  |
-| `/settings/doctors`      | owner           | Doctors; "Add doctor"                                                                                        |
-| `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"                                            |
-| `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                                                             |
-| `/settings/staff`        | owner           | "Bills and payments" panel (who may bill); staff logins; "Add staff"; a new login shows the steps to pass on |
-| `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off; how many photos are kept and the room they take        |
+| Route                    | Who may open it | Its one job                                                                                                                       |
+| ------------------------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/reports`               | owner           | Hub: Day-end collection, Doctors' share, Audit log                                                                                |
+| `/reports/doctors`       | owner           | "Doctors' share" of all billed work, paid or not; Print, Download CSV                                                             |
+| `/reports/audit`         | owner           | Log of sensitive actions                                                                                                          |
+| `/settings/clinic`       | owner           | Panels: Clinic, Pharmacy, Receipts and patient IDs, Messages to patients, Discharge summary                                       |
+| `/settings/doctors`      | owner           | Doctors; "Add doctor"                                                                                                             |
+| `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"                                                                 |
+| `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                                                                                  |
+| `/settings/staff`        | owner           | "Bills and payments" panel (who may bill); staff logins; "Add staff"; a new login shows the steps to pass on                      |
+| `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off, allow questions and visits; how many photos are kept and the room they take |
 
 ## Outside the menu
 

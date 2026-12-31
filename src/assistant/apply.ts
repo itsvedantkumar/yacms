@@ -47,9 +47,11 @@ import {
   numbered,
   ofType,
 } from './changes';
+import { inLines } from './tool';
 import {
   applyDaysOff,
   applyVisitChanges,
+  countBooked,
   type Person,
   type VisitsApplied,
 } from './visit-changes';
@@ -100,9 +102,10 @@ export async function applyChanges(
   const daysOff = await applyDaysOff(tx, actor, changes);
   // Before the sittings and patients of the visits, as the screens of a doctor lock them.
   await lockRecords(tx, changes);
+  const visits = await applyVisitChanges(tx, actor, changes, people);
   const applied: Applied = {
     ...{ stock: [], medicines: [], doctors: [], prices: [], patients: [] },
-    ...{ daysOff, ...(await applyVisitChanges(tx, actor, changes, people)) },
+    ...{ ...visits, daysOff: await countBooked(tx, daysOff) },
   };
   const newMedicines: NewMedicines = new Map();
   for (const { position, change } of ofType(changes, 'medicine')) {
@@ -667,7 +670,7 @@ export function describeChanges(
     NOT_SAVED_YET,
     ...blocks
       .filter(([, lines]) => lines.length > 0)
-      .map(([title, lines]) => [title, ...lines].join('\n')),
+      .map(([title, lines]) => inLines([title, ...lines])),
   ].join('\n\n');
 }
 

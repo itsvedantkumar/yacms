@@ -344,7 +344,8 @@ export async function openLink(
 
 /**
  * Counts the patients in an answer before it is given, or refuses it. Each counts every
- * time it is shown. The first of each 24 hours is in the log.
+ * time it is shown, and a search that finds nobody counts as one. The first of each 24
+ * hours is in the log.
  */
 export async function countNames(
   db: Db,

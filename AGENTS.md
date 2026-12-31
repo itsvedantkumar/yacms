@@ -114,7 +114,10 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 ## Assistant links
 
 - Code: `src/assistant`, `src/services/assistant-links.ts`, `src/app/api/assistant`, `src/app/(app)/settings/assistants`. See [docs/assistant-link.md](docs/assistant-link.md).
-- A link adds medicines and stock, doctors, prices and new patients, and keeps photos of suppliers' bills and prescriptions (`src/services/photos.ts`, `/api/assistant/.../photos`). Prescriptions also come from the patient's page (`addPrescription`). Of a patient it reads only the name, for a number. Only `readPhoto` selects a photo's `content`.
+- A link adds medicines and stock, doctors, prices and new patients, and keeps photos of suppliers' bills and prescriptions (`src/services/photos.ts`, `/api/assistant/.../photos`). Prescriptions also come from the patient's page (`addPrescription`). Without the switch it reads of a patient only the name, for a number. Only `readPhoto` selects a photo's `content`.
+- `LINK_AREAS` in `areas.ts` is what every link adds; `MORE_AREAS` is what the switch "Questions and visits" opens (`setLinkExtended`). Keep them apart: a link without the switch behaves as before.
+- `tool.ts` has the shared parts of a tool; `answers.ts` the reading tools of the switch, `visit-changes.ts` visits, days off and patient details, `requests.ts` requests for the app (`src/services/app-requests.ts`).
+- A new reading tool that shows patients calls `countNames` before it answers, and picks its fields one by one: services return phone numbers and birth dates.
 - A new tool needs an area check and a row in the abuse list (`docs/spec.md` section 6 and that file).
 - `prepare` must never call `createPatient`: a rollback does not give the patient number back.
 

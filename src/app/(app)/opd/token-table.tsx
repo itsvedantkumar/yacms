@@ -176,7 +176,7 @@ function TokenRow({
                 </span>
               )}
               {visit.viaAssistant && !isCancelled && (
-                <span className="block">Booked by an assistant</span>
+                <span className="block">Booked or moved by an assistant</span>
               )}
               {isCancelled && <span className="block">{visit.cancelReason}</span>}
             </>

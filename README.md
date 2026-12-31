@@ -8,7 +8,7 @@ Free, open-source software for a small Indian clinic: OPD tokens, admissions, bi
 
 The [front desk, doctors, pharmacy, lab and owner](docs/what-each-desk-gets.md) each have their own login and see only what their job needs, on a phone, tablet or computer.
 
-**AI assistants** can connect over MCP. The owner gives a staff member a private link, and their assistant adds stock, doctors, prices and new patients from a photo, a voice note or a video. It is told to ask before it saves, and never touches bills or payments. See [assistant links](docs/assistant-link.md).
+**AI assistants** can connect over MCP. The owner gives a staff member a private link, and their assistant adds stock, doctors, prices and new patients from a photo, a voice note or a video. It is told to ask before it saves, and never touches bills or payments. Where the owner allows it with a switch, a link also answers questions such as the day's collection or what is running low, books, moves and cancels visits, marks doctors away, corrects patient details and passes on requests for the app. See [assistant links](docs/assistant-link.md).
 
 **It leaves out** typed notes and prescriptions of OPD visits, typed lab results, insurance, ABHA and offline use.
 

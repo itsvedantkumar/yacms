@@ -22,6 +22,8 @@ import { expiringSoon, lowStock } from '@/services/stock';
 import { dayWord, findMedicinesSchema } from './changes';
 import {
   answer,
+  inLines,
+  onOneLine,
   READ_ONLY,
   type Tool,
   tool,
@@ -77,7 +79,7 @@ export const ANSWER_TOOLS: Record<string, Tool> = {
     area: 'day',
     title: 'Numbers of a day',
     description:
-      "One day's money in rupees: collected by mode, less refunds, and the bills made. \"whose\" says whether it is everyone's or only what this person took. For whoever may see them: each staff member's collection; the visits booked, without those of a doctor who is away, and what is still to collect for them; and, for today only, all pending payments and how many patients are admitted. The IPD bills are without the pharmacy and lab bills in them.",
+      "One day's money in rupees: collected by mode, less refunds, and the bills made. \"whose\" says whether both are everyone's, or only what this person took and the bills this person made. For whoever may see them: each staff member's collection; the visits booked, without those of a doctor who is away, and what is still to collect for them; and, for today only, all pending payments and how many patients are admitted. The IPD bills are without the pharmacy and lab bills in them.",
     annotations: READ_ONLY,
     schema: daySchema,
     run: daySummary,
@@ -103,7 +105,7 @@ export const ANSWER_TOOLS: Record<string, Tool> = {
   find_patients: tool({
     area: 'find_patients',
     title: 'Find patients',
-    description: `Find patients by part of the name, by patient number or by a whole phone number: at most ${PATIENTS_SHOWN}, with name and patient number. For whoever may see them: the next ${UPCOMING_SHOWN} visits, the last one before today, and what the patient owes now, in rupees.`,
+    description: `Find patients by part of the name, by patient number or by a whole phone number: at most ${PATIENTS_SHOWN}, with name and patient number. For whoever may see them: the next ${UPCOMING_SHOWN} visits (away: the doctor is away on that day, so the patient has to be called), the last one before today, and what the patient owes now, in rupees.`,
     annotations: READ_ONLY,
     schema: patientsSchema,
     run: findPatients,
@@ -129,10 +131,9 @@ export const ANSWER_TOOLS: Record<string, Tool> = {
 /** A real day that the database takes too: it knows no year 0. */
 const isDay = (text: string) => isCalendarDay(text) && text >= '2000-01-01';
 
-/** In an answer no name can begin a line of its own. */
 const person = ({ name, uhid }: { name: string; uhid: string }) => ({
   patientNo: uhid,
-  name: name.replace(/\s+/g, ' '),
+  name: onOneLine(name),
 });
 
 /** Before the answer, so that a refusal has told nothing. */
@@ -183,14 +184,16 @@ async function daySummary(
   const admitted =
     isToday && can(actor, 'admission.list') ? (await admittedNow(db, actor)).now : null;
 
+  const made = isEveryones ? '' : ` by ${whose} only`;
   const lines = [
     `Day ${date}${isToday ? ', today' : `; today is ${today}`}`,
     `Collected ${isEveryones ? 'from everyone' : `by ${whose} only`}: ${modesInWords(collected)}; ${collected.refunded} rupees refunded are already taken off`,
     ...(staff ?? []).map(({ name, ...sums }) => `  ${name}: ${modesInWords(sums)}`),
     ...(bills.length === 0
-      ? ['No bills made']
+      ? [`No bills made${made}`]
       : bills.map(
-          ({ type, count, total }) => `Bills made, ${type}: ${count}, ${total} rupees`
+          ({ type, count, total }) =>
+            `Bills made${made}, ${type}: ${count}, ${total} rupees`
         )),
     ...(visits
       ? [`Visits booked: ${visits.booked}, ${visits.toCollect} rupees still to collect`]
@@ -200,7 +203,7 @@ async function daySummary(
       : []),
     ...(admitted === null ? [] : [`Patients admitted now: ${admitted}`]),
   ];
-  return answer(lines.join('\n'), {
+  return answer(inLines(lines), {
     ...{ today, date, whose, collected },
     ...(staff && { staff }),
     bills,
@@ -271,7 +274,7 @@ async function listSittings(
   );
   const text =
     lines.length > 0
-      ? [`${from} to ${to}; today is ${today}`, ...lines].join('\n')
+      ? inLines([`${from} to ${to}; today is ${today}`, ...lines])
       : 'No sittings in these days.';
   return answer(text, { today, from, to, sittings });
 }
@@ -324,7 +327,7 @@ async function listVisits(
   ]);
   const text =
     lines.length > 0
-      ? [`Visits on ${date}; today is ${today}`, ...lines].join('\n')
+      ? inLines([`Visits on ${date}; today is ${today}`, ...lines])
       : 'No visits are booked on this day.';
   return answer(text, { today, date, doctors });
 }
@@ -348,7 +351,8 @@ async function findPatients(
   const hasMore = found.length > PATIENTS_SHOWN;
   const shown = found.slice(0, PATIENTS_SHOWN);
   const patientIds = shown.map(({ id }) => id);
-  await countPatients(db, link, patientIds);
+  // Also when nobody fits: that tells something too, and would be a free guess.
+  await countNames(db, link, Math.max(1, patientIds.length));
 
   const around = areas.includes('visits')
     ? await visitsAround(db, actor, patientIds)
@@ -361,7 +365,8 @@ async function findPatients(
       ...(visits && {
         upcoming: visits.upcoming.slice(0, UPCOMING_SHOWN).map((visit) => ({
           ...{ visitId: visit.id, date: visit.date, start: visit.startTime.slice(0, 5) },
-          ...{ doctor: visit.doctorName, hasBill: visit.billId !== null },
+          ...{ doctor: visit.doctorName, away: visit.isAway },
+          hasBill: visit.billId !== null,
         })),
         lastVisit: visits.last && {
           ...{ date: visits.last.date, doctor: visits.last.doctorName },
@@ -374,18 +379,18 @@ async function findPatients(
   const lines = patients.flatMap(({ name, patientNo, upcoming, lastVisit, owed }) => [
     `${name} (${patientNo})${owed === undefined ? '' : `, owes ${owed} rupees`}`,
     ...(upcoming ?? []).map(
-      ({ visitId, date, start, doctor, hasBill }) =>
-        `  visit id ${visitId}: ${date} ${start}, ${doctor}, ${hasBill ? 'with a bill' : 'no bill yet'}`
+      ({ visitId, date, start, doctor, away, hasBill }) =>
+        `  visit id ${visitId}: ${date} ${start}, ${doctor}${away ? ', who is AWAY on this day: the patient has to be called' : ''}, ${hasBill ? 'with a bill' : 'no bill yet'}`
     ),
     ...(lastVisit ? [`  last visit: ${lastVisit.date}, ${lastVisit.doctor}`] : []),
   ]);
   const text =
     lines.length > 0
-      ? [
+      ? inLines([
           `Today is ${today}`,
           ...lines,
           ...(hasMore ? ['There are more. Ask for more of the name.'] : []),
-        ].join('\n')
+        ])
       : 'No patient fits.';
   return answer(text, { today, hasMore, patients });
 }
@@ -398,6 +403,7 @@ async function listPendingPayments({ db, link }: ToolContext): Promise<ToolResul
     link,
     rows.map(({ patientId }) => patientId)
   );
+  const today = istDate();
   const total = moneyText(paise);
   const oldest = rows.map((row) => ({
     ...{ billNo: row.billNo, type: row.type, date: istDate(row.createdAt) },
@@ -411,12 +417,13 @@ async function listPendingPayments({ db, link }: ToolContext): Promise<ToolResul
   const shown = count > oldest.length ? `; the ${oldest.length} oldest are` : '';
   const text =
     lines.length > 0
-      ? [
+      ? inLines([
+          `Today is ${today}`,
           `${total} rupees are pending on ${count} ${count === 1 ? 'bill' : 'bills'}${shown}:`,
           ...lines,
-        ].join('\n')
+        ])
       : 'Nothing is pending.';
-  return answer(text, { total, bills: count, oldest });
+  return answer(text, { today, total, bills: count, oldest });
 }
 
 // Stock
@@ -424,6 +431,7 @@ async function listPendingPayments({ db, link }: ToolContext): Promise<ToolResul
 async function stockAlerts({ db, link }: ToolContext): Promise<ToolResult> {
   const lowRows = await lowStock(db, link.actor);
   const expiringRows = await expiringSoon(db, link.actor);
+  const today = istDate();
   const low = lowRows.slice(0, LIST_SHOWN).map((row) => ({
     ...{ medicineId: row.id, name: row.name, manufacturer: row.manufacturer },
     ...{ unitsLeft: row.inStock, unit: row.unit, runningLowAt: row.reorderLevel },
@@ -435,6 +443,7 @@ async function stockAlerts({ db, link }: ToolContext): Promise<ToolResult> {
   const heading = (what: string, count: number, shown: number) =>
     `${what}: ${count}${count > shown ? `, the first ${shown} are` : ''}`;
   const lines = [
+    `Today is ${today}`,
     heading('Running low', lowRows.length, low.length),
     ...low.map(
       ({ medicineId, name, manufacturer, unitsLeft, unit, runningLowAt }) =>
@@ -448,9 +457,10 @@ async function stockAlerts({ db, link }: ToolContext): Promise<ToolResult> {
   ];
   const text =
     low.length + expiring.length > 0
-      ? lines.join('\n')
+      ? inLines(lines)
       : 'Nothing runs low or expires soon.';
   return answer(text, {
+    today,
     ...{ lowCount: lowRows.length, low },
     ...{ expiringCount: expiringRows.length, expiring },
   });

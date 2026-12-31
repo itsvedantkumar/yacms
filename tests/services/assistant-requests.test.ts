@@ -12,13 +12,13 @@ import {
 import type { Actor } from '@/auth/permissions';
 import { getDb } from '@/db/client';
 import type { Db } from '@/db/client';
-import { auditLog } from '@/db/schema';
+import { auditLog, clinicSettings } from '@/db/schema';
 import { formatDay } from '@/components/format';
 import { istDate } from '@/domain/dates';
 import { setLinkExtended } from '@/services/assistant-links';
 import { call, linkFor, refusal, rpc, send } from '../helpers/assistant';
 import { createTestDb, type TestDb } from '../helpers/db';
-import { makeActor } from '../helpers/fixtures';
+import { makeActor, makePatient } from '../helpers/fixtures';
 
 vi.mock('@/db/client', () => ({ getDb: vi.fn() }));
 
@@ -145,6 +145,18 @@ test('a phone number or a patient number is refused, and nothing is sent or logg
     'Call ९८००००००१२ first',
     'For TST-000001',
     'for tst - 12',
+    // As assistants and people write them.
+    'For TST\u2011000001',
+    'For TST\u2013000001',
+    'For TST000001',
+    'For TST 000001',
+    'For T\u200DST-000001',
+    'Call 98000\u201300001',
+    'Call 98000/00001',
+    'Call 98000,00001',
+    'Call 98000_00001',
+    'Call 98000\u200C00001',
+    'On 29/07/2026 call 98 10-10-2023',
   ]) {
     for (const request of [
       { ...WANTED, details: `Hello.\n${text}` },
@@ -157,12 +169,40 @@ test('a phone number or a patient number is refused, and nothing is sent or logg
   }
   expect(github).not.toHaveBeenCalled();
   expect(await requestsLogged()).toBe(0);
-  const harmless = 'Since 2026-12-31, 10:30, bill OPD/26-27/000123 of ₹1,250.00 is odd';
-  const { isError } = await call(token, 'request_change', {
-    ...WANTED,
-    details: harmless,
-  });
-  expect(isError).toBeUndefined();
+});
+
+test('dates, amounts, bill numbers and other words with a number are sent', async () => {
+  for (const details of [
+    'Since 2026-12-31, 10:30, bill OPD/26-27/000123 of ₹1,250.00 is odd',
+    '29/07/2026 10.30',
+    '29-07-2026 1030',
+    '29/07/2026-30/07/2026',
+    'Room at 1,00,000 a month',
+    'Between 75,000-85,000',
+    '650, 700, 800, 900',
+    'Bill OPD/26-27/000123 500 rupees',
+    'OPD 2',
+    // `TST` inside another word is no prefix.
+    'The latst-2 version',
+  ]) {
+    const { token } = await allowed();
+    const { text, isError } = await call(token, 'request_change', { ...WANTED, details });
+    expect(isError, `${details}: ${text}`).toBeUndefined();
+  }
+});
+
+test('a patient number from before the prefix was changed is refused too', async () => {
+  await makePatient(db, { uhid: 'OLD-000001', createdBy: front.id });
+  const { token } = await allowed();
+  await db.update(clinicSettings).set({ uhidPrefix: 'NEW' });
+  try {
+    for (const title of ['For OLD-000001', 'For NEW-000002']) {
+      expect(await ask(token, { ...WANTED, title })).toContain('Leave out phone numbers');
+    }
+  } finally {
+    await db.update(clinicSettings).set({ uhidPrefix: 'TST' });
+  }
+  expect(github).not.toHaveBeenCalled();
 });
 
 test('text that hides something, or is too long or empty, is refused', async () => {

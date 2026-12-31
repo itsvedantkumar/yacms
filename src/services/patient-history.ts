@@ -215,6 +215,8 @@ export type VisitsAround = {
     date: string;
     startTime: string;
     doctorName: string;
+    /** The doctor is away on that day. */
+    isAway: boolean;
     billId: number | null;
   }[];
   /** The latest before today. */
@@ -237,11 +239,16 @@ export async function visitsAround(
       visit: {
         ...{ id: appointments.id, date, startTime: doctorSittings.startTime },
         ...{ doctorName: doctors.name, billId: appointments.billId },
+        isAway: sql<boolean>`${doctorLeaves.id} is not null`,
       },
     })
     .from(appointments)
     .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
     .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .leftJoin(
+      doctorLeaves,
+      and(eq(doctorLeaves.doctorId, appointments.doctorId), eq(doctorLeaves.date, date))
+    )
     .where(and(isTheirs, gte(date, today)))
     .orderBy(asc(date), asc(doctorSittings.startTime), asc(appointments.id));
   const last = await db

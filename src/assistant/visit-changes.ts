@@ -68,19 +68,18 @@ export type VisitsApplied = {
   }[];
   moved: { position: number; fromVisitId: number; visitId: number; token: number }[];
   cancelled: { position: number; visitId: number }[];
-  /** One for each day. `isChanged` is false where it was so before. */
-  daysOff: {
-    position: number;
-    doctorId: number;
-    date: string;
-    away: boolean;
-    isChanged: boolean;
-  }[];
+  /** One for each day. `booked` visits stay on it, counted after all other changes. */
+  daysOff: (DayOff & { booked: number })[];
   patientsChanged: { position: number; patientNo: string }[];
 };
-
-/** The desk could have typed a line break, which must not begin a line of the summary. */
-const onOneLine = (name: string) => name.replace(/\s+/g, ' ');
+type DayOff = {
+  position: number;
+  doctorId: number;
+  date: string;
+  away: boolean;
+  /** False where it was so before. */
+  isChanged: boolean;
+};
 
 /** Refuses the second change of the same thing, naming the first. */
 function onlyOnce(what: string, advice: string) {
@@ -152,7 +151,7 @@ export async function findPeople(
     });
     if (!patient) continue;
     const { id: patientId, uhid: patientNo } = patient;
-    found.push({ position, patientId, patientNo, patientName: onOneLine(patient.name) });
+    found.push({ position, patientId, patientNo, patientName: patient.name });
   }
   return found;
 }
@@ -172,7 +171,7 @@ export async function applyDaysOff(
   tx: Db,
   actor: Actor,
   changes: Numbered[]
-): Promise<VisitsApplied['daysOff']> {
+): Promise<DayOff[]> {
   const days = ofType(changes, 'day_off')
     .flatMap(({ position, change: { doctorId, dates, away } }) =>
       dates.map((date) => ({ position, doctorId, date, away }))
@@ -188,7 +187,7 @@ export async function applyDaysOff(
     .select({ doctorId: doctorLeaves.doctorId, date: doctorLeaves.date })
     .from(doctorLeaves)
     .where(inArray(doctorLeaves.doctorId, doctorIds));
-  const done: VisitsApplied['daysOff'] = [];
+  const done: DayOff[] = [];
   for (const day of days) {
     const { position, doctorId, date, away } = day;
     await forChange(position, `doctor ${doctorId}, ${date}`, async () => {
@@ -210,6 +209,38 @@ export async function applyDaysOff(
   return done.sort((a, b) => a.position - b.position);
 }
 
+/** After the visits of the draft, so that both the summary and `save` say what is left. */
+export async function countBooked(
+  tx: Db,
+  daysOff: DayOff[]
+): Promise<VisitsApplied['daysOff']> {
+  if (daysOff.length === 0) return [];
+  const { doctorId, date, status } = appointments;
+  const visits = await tx
+    .select({ doctorId, date, booked: countRows() })
+    .from(appointments)
+    .where(
+      and(
+        inArray(
+          doctorId,
+          daysOff.map((day) => day.doctorId)
+        ),
+        inArray(
+          date,
+          daysOff.map((day) => day.date)
+        ),
+        eq(status, 'booked')
+      )
+    )
+    .groupBy(doctorId, date);
+  return daysOff.map((day) => ({
+    ...day,
+    booked:
+      visits.find((row) => row.doctorId === day.doctorId && row.date === day.date)
+        ?.booked ?? 0,
+  }));
+}
+
 /**
  * All sittings and then all patients that the draft touches, each by id and before any of
  * them changes: the order of `src/services/bills/locks.ts`. Unsorted, a draft and the desk
@@ -227,19 +258,24 @@ async function lockVisitRecords(
     const { changeSittings = [], removeSittings = [] } = change;
     return [...changeSittings.map(({ sittingId }) => sittingId), ...removeSittings];
   });
-  const sittings = await tx
-    .select({ id: doctorSittings.id, doctorId: doctorSittings.doctorId })
-    .from(doctorSittings)
-    .where(inArray(doctorSittings.id, sittingIds))
-    .orderBy(doctorSittings.id)
-    .for('no key update');
+  const sittings =
+    sittingIds.length === 0
+      ? []
+      : await tx
+          .select({ id: doctorSittings.id, doctorId: doctorSittings.doctorId })
+          .from(doctorSittings)
+          .where(inArray(doctorSittings.id, sittingIds))
+          .orderBy(doctorSittings.id)
+          .for('no key update');
   const patientIds = people.map(({ patientId }) => patientId);
-  await tx
-    .select({ id: patients.id })
-    .from(patients)
-    .where(inArray(patients.id, patientIds))
-    .orderBy(patients.id)
-    .for('no key update');
+  if (patientIds.length > 0) {
+    await tx
+      .select({ id: patients.id })
+      .from(patients)
+      .where(inArray(patients.id, patientIds))
+      .orderBy(patients.id)
+      .for('no key update');
+  }
   return new Map(sittings.map(({ id, doctorId }) => [id, doctorId]));
 }
 
@@ -253,7 +289,7 @@ export async function applyVisitChanges(
   const applied: Omit<VisitsApplied, 'daysOff'> = {
     ...{ booked: [], moved: [], cancelled: [], patientsChanged: [] },
   };
-  if (people.length === 0) return applied;
+  // Also for a draft without visits: one that changes a doctor's sittings needs the order.
   const doctorOf = await lockVisitRecords(tx, changes, people);
   const personOf = new Map(people.map((person) => [person.position, person]));
 
@@ -401,7 +437,7 @@ export async function describeVisitChanges(
   people: FoundPerson[],
   applied: VisitsApplied
 ): Promise<[string, string[]][]> {
-  const nameOf = ({ patient }: Visit) => `${onOneLine(patient.name)} (${patient.uhid})`;
+  const nameOf = ({ patient }: Visit) => `${patient.name} (${patient.uhid})`;
   const start = ({ startTime }: Visit) => startTime.slice(0, 5);
   const placeOf = async (visit: Visit) => {
     const [sitting] = await tx
@@ -464,28 +500,11 @@ async function daysOffLines(
         .where(inArray(doctors.id, doctorIds))
     ).map(({ id, name }) => [id, name])
   );
-  const { doctorId, date, status } = appointments;
-  const visits = await tx
-    .select({ doctorId, date, booked: countRows() })
-    .from(appointments)
-    .where(
-      and(
-        inArray(doctorId, doctorIds),
-        inArray(
-          date,
-          daysOff.map((day) => day.date)
-        ),
-        eq(status, 'booked')
-      )
-    )
-    .groupBy(doctorId, date);
   return daysOff.map((day) => {
+    const { booked } = day;
     const before = day.isChanged ? '' : 'already ';
     const line = `${day.position}. ${names.get(day.doctorId)}: ${before}${day.away ? 'AWAY' : 'back'} on ${dayWords(day.date)}`;
     if (!day.away) return line;
-    const booked =
-      visits.find((row) => row.doctorId === day.doctorId && row.date === day.date)
-        ?.booked ?? 0;
     if (booked === 0) return `${line}. No visits are booked`;
     return booked === 1
       ? `${line}. 1 visit is booked and stays booked: call this patient`
@@ -536,7 +555,9 @@ export function visitsResult({
       ...{ fromVisitId, visitId, token },
     })),
     cancelled: cancelled.map(({ visitId }) => visitId),
-    daysOff: daysOff.map(({ doctorId, date, away }) => ({ doctorId, date, away })),
+    daysOff: daysOff.map(({ doctorId, date, away, booked }) => ({
+      ...{ doctorId, date, away, booked },
+    })),
     patientsChanged: patientsChanged.map(({ patientNo }) => patientNo),
   };
   return {
@@ -558,9 +579,10 @@ export function visitsResult({
       ['Visits cancelled', lists.cancelled.map((visitId) => `visit id ${visitId}`)],
       [
         "Doctors' days off",
-        lists.daysOff.map(
-          ({ doctorId, date, away }) =>
-            `doctor id ${doctorId} ${away ? 'away' : 'back'} on ${date}`
+        lists.daysOff.map(({ doctorId, date, away, booked }) =>
+          away
+            ? `doctor id ${doctorId} away on ${date}, ${count(booked, 'visit')} booked`
+            : `doctor id ${doctorId} back on ${date}`
         ),
       ],
       ['Patient details saved', lists.patientsChanged],

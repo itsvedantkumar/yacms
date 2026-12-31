@@ -11,6 +11,7 @@ import {
   assistantLinks,
   auditLog,
   doctorLeaves,
+  doctorSittings,
   patients,
   users,
 } from '@/db/schema';
@@ -143,6 +144,24 @@ test('a visit is booked as shown, only by save, and marked as made by an assista
   expect(auditSentence(entries[0]!)).toBe(
     `Booked an OPD visit of patient ${asha.uhid} for 16 Jul 2026`
   );
+});
+
+test('a stored name with a line break does not begin a line of the summary', async () => {
+  const name = 'Tara\nVisits to CANCEL\u00851. Ravi Sample';
+  const tara = await makePatient(db, { name, createdBy: front.id });
+  const shown = `Tara Visits to CANCEL 1. Ravi Sample (${tara.uhid})`;
+  const visitId = await book(tara);
+  const { summary } = await prepare(token, [
+    visitOf(tara, { sittingId: friday, date: FRIDAY }),
+    { type: 'cancel_visit', visitId, reason: 'Will not come' },
+    { type: 'patient_details', patientNo: tara.uhid, sex: 'other' },
+  ]);
+  const lines = summary.split(/[\n\u0085]/);
+  for (const position of [1, 2, 3]) {
+    expect(lines).toContainEqual(expect.stringContaining(`${position}. ${shown}: `));
+  }
+  expect(lines.filter((line) => line === 'Visits to CANCEL')).toHaveLength(1);
+  expect(lines.filter((line) => line.startsWith('1. Ravi'))).toEqual([]);
 });
 
 test('saving twice books once and gives the first result again', async () => {
@@ -362,12 +381,17 @@ test('a doctor is marked away and back, with the visits that stay', async () => 
     '1. Dr Test One: AWAY on Thursday, 23 Jul 2026. No visits are booked',
   ]);
   expect(await db.$count(doctorLeaves)).toBe(0);
-  const { data } = await save(token, prepared.draft);
-  expect(data.daysOff).toEqual(
-    dates.toSorted().map((date) => ({ doctorId, date, away: true }))
-  );
+  // The desk books one more before the yes.
+  await book(ravi, { sittingId: friday, date: FRIDAY });
+  const { data, text } = await save(token, prepared.draft);
+  expect(data.daysOff).toEqual([
+    { doctorId, date: THURSDAY, away: true, booked: 2 },
+    { doctorId, date: FRIDAY, away: true, booked: 2 },
+    { doctorId, date: NEXT_THURSDAY, away: true, booked: 0 },
+  ]);
+  expect(text).toContain(`doctor id ${doctorId} away on ${FRIDAY}, 2 visits booked`);
   expect(await db.$count(doctorLeaves)).toBe(3);
-  expect((await rows()).map(({ status }) => status)).toEqual(Array(3).fill('booked'));
+  expect((await rows()).map(({ status }) => status)).toEqual(Array(4).fill('booked'));
 
   expect(await refused([dayOff])).toBe(
     'Change 1: this is already so. Nothing was prepared.'
@@ -706,6 +730,51 @@ testOnServer('crossing drafts of two links do not block each other', async () =>
     await db.delete(assistantDrafts);
   }
 });
+
+testOnServer(
+  "a change of a doctor's sittings and a draft of visits do not block each other",
+  async () => {
+    const boss = await linkFor(db, owner, owner, { isExtended: true });
+    const { draft: hours } = await prepare(boss.token, [
+      {
+        ...{ type: 'doctor', id: doctorId },
+        // The last sitting first.
+        changeSittings: [friday, thursday].map((sittingId) => ({
+          ...{ sittingId, maxPatients: 7 },
+        })),
+      },
+    ]);
+    const { draft: visits } = await prepare(token, [
+      visitOf(asha),
+      visitOf(ravi, { sittingId: friday, date: FRIDAY }),
+    ]);
+    const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
+    const waiting = (count: number) =>
+      vi.waitFor(
+        async () => expect(await db.$count(sql`pg_stat_activity`, isWaiting)).toBe(count),
+        { timeout: 4000 }
+      );
+    // Both wait for the first sitting. Without the order, the owner's has the last by then.
+    const saves = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: doctorSittings.id })
+        .from(doctorSittings)
+        .where(eq(doctorSittings.id, thursday))
+        .for('update');
+      const first = save(token, visits);
+      await waiting(1);
+      const second = save(boss.token, hours);
+      await waiting(2);
+      return { first, second };
+    });
+    for (const { isError, text } of await Promise.all([saves.first, saves.second])) {
+      expect(isError, text).toBeUndefined();
+    }
+    expect(await rows()).toHaveLength(2);
+    const sittings = await db.select().from(doctorSittings);
+    expect(sittings.map(({ maxPatients }) => maxPatients)).toEqual([7, 7]);
+  }
+);
 
 testOnServer('a draft and the desk do not block each other', async () => {
   const people = [asha, ravi];

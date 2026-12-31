@@ -20,6 +20,15 @@ export const answer = (
   structuredContent,
 });
 
+/**
+ * The desk could have typed a line break, or the clinic have an old record with one. No
+ * stored text may begin a line of its own. Spaces stay as they are.
+ */
+export const onOneLine = (text: string) => text.replace(/(?! )[\s\p{Cc}]+/gu, ' ');
+
+/** The text of an answer: one line for each entry, whatever the entry holds. */
+export const inLines = (lines: string[]) => lines.map(onOneLine).join('\n');
+
 /** Ends a tool with this text for the assistant, and undoes an open transaction. */
 export class ToolRefusal extends Error {}
 

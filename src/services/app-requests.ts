@@ -1,7 +1,7 @@
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { formatDay, ROLE_LABELS } from '@/components/format';
 import type { Db } from '@/db/client';
-import { auditLog, clinicSettings } from '@/db/schema';
+import { auditLog, clinicSettings, patients } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { ValidationError } from '@/domain/errors';
 import { requestRepo } from '@/domain/request-repo';
@@ -22,6 +22,25 @@ const ACTION = 'app_request.send';
 
 /** Ten digits as a mobile number has them, in any script. */
 const PHONE_NUMBER = /(?:[6-9]|(?!\d)\p{Nd})\p{Nd}{9}/u;
+/** What people write between the digits of one. `,` only without a space: else it is a list. */
+const BETWEEN_DIGITS =
+  /[\s().-]|(?<=\p{Nd}\s*)[/_](?=\s*\p{Nd})|(?<=\p{Nd}),(?=\p{Nd})/gu;
+/**
+ * With the number after it, each of these could have the digits of a phone number: a day
+ * (29/07/2026 10.30), the number of a bill (OPD/26-27/000123) and an amount (75,000-85,000).
+ * One that touches more digits is part of something longer. Points and dashes are usual in
+ * a phone number too, so a day written with those must stand quite apart.
+ */
+const NO_PHONE_NUMBERS = [
+  /(?<!\p{Nd})(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])\/(?:19|20)\d\d(?!\p{Nd})/gu,
+  /(?<!\p{Nd})(?:19|20)\d\d\/(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?!\p{Nd})/gu,
+  /(?<!\p{Nd}[\s/.,_-]?)(?:0?[1-9]|[12]\d|3[01])([.-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d\d(?![/._-]?\p{Nd})/gu,
+  /(?<!\p{Nd}[\s/.,_-]?)(?:19|20)\d\d([.-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])(?![/._-]?\p{Nd})/gu,
+  /[a-z]+\/\d\d-\d\d\/\d+(?!\p{Nd})/gu,
+  /(?<!\p{Nd},?)\d{1,3},(?:\d\d,|\d\d\d,)*\d\d\d(?!,?\p{Nd})/gu,
+];
+/** A word and the digits after it, joined, or with a blank or a dash between them. */
+const WORD_AND_NUMBER = /(?<![a-z])([a-z]+)[\s-]*\p{Nd}/gu;
 
 /** GitHub did not answer as it should. `cause` is for the log; the message is not. */
 export class RequestFailed extends Error {}
@@ -67,16 +86,28 @@ export async function sendAppRequest(
 }
 
 async function assertNoPatient(db: Db, text: string): Promise<void> {
-  const [clinic] = await db
-    .select({ prefix: clinicSettings.uhidPrefix })
-    .from(clinicSettings);
-  const plain = text.toLowerCase().replace(/\s/g, '');
-  const start = `${clinic!.prefix.toLowerCase()}-`;
-  const hasPatientNo = plain
-    .split(start)
-    .some((rest, i) => i > 0 && /^\p{Nd}/u.test(rest));
-  // However it is spaced.
-  const hasPhone = PHONE_NUMBER.test(plain.replace(/[().-]/g, ''));
+  // Patients keep their number when the owner changes the prefix.
+  const prefixes = await db
+    .select({ prefix: sql<string>`lower(${clinicSettings.uhidPrefix})` })
+    .from(clinicSettings)
+    .union(
+      db
+        .select({ prefix: sql<string>`lower(split_part(${patients.uhid}, '-', 1))` })
+        .from(patients)
+    );
+  // Assistants write dashes of all lengths, and joiners do not show.
+  const plain = text
+    .toLowerCase()
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[\p{Pd}\u2212]/gu, '-');
+  const hasPatientNo = [...plain.matchAll(WORD_AND_NUMBER)].some(([, word]) =>
+    prefixes.some(({ prefix }) => prefix === word)
+  );
+  const maybePhone = NO_PHONE_NUMBERS.reduce(
+    (rest, pattern) => rest.replace(pattern, '|'),
+    plain
+  );
+  const hasPhone = PHONE_NUMBER.test(maybePhone.replace(BETWEEN_DIGITS, ''));
   if (!hasPatientNo && !hasPhone) return;
   throw new ValidationError(
     "Leave out phone numbers and patient numbers: a request leaves the clinic's records."

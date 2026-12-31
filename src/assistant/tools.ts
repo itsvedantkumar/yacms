@@ -66,6 +66,8 @@ import { WHO_SAYS_YES } from './instructions';
 import { REQUEST_TOOLS } from './requests';
 import {
   answer,
+  inLines,
+  onOneLine,
   READ_ONLY,
   type Tool,
   tool,
@@ -205,7 +207,7 @@ async function findMedicines(
         `  batch ${batchNo}: made ${manufactured ?? 'not given'}, expires ${expiry}, pack of ${packSize}, MRP ${packMrp} rupees a pack`
     ),
   ]);
-  const text = lines.join('\n') || 'No medicine has this in its name.';
+  const text = inLines(lines) || 'No medicine has this in its name.';
   return answer(text, { medicines: list });
 }
 
@@ -242,7 +244,7 @@ async function listDoctors({ db, link }: ToolContext): Promise<ToolResult> {
         `  sitting id ${id}: ${day} ${start} to ${end}, at most ${maxPatients} patients`
     ),
   ]);
-  return answer(lines.join('\n') || 'There are no doctors yet.', { doctors: list });
+  return answer(inLines(lines) || 'There are no doctors yet.', { doctors: list });
 }
 
 async function listPrices(
@@ -258,8 +260,7 @@ async function listPrices(
       `id ${id}: ${name}, ${price} rupees${onList ? '' : ', no longer on the list'}`
   );
   const title = `The ${list} price list`;
-  const text =
-    lines.length > 0 ? [`${title}:`, ...lines].join('\n') : `${title} is empty.`;
+  const text = lines.length > 0 ? inLines([`${title}:`, ...lines]) : `${title} is empty.`;
   return answer(text, { list, items });
 }
 
@@ -418,7 +419,7 @@ async function save(
     );
     if (since) {
       throw new ToolRefusal(
-        `Change ${since.position} (${since.name}): this batch was added in the meantime. Call prepare again.`
+        `Change ${since.position} (${onOneLine(since.name)}): this batch was added in the meantime. Call prepare again.`
       );
     }
     const result = savedResult(
@@ -457,7 +458,7 @@ async function refusedAs<Result>(
     return await work();
   } catch (error) {
     if (!(error instanceof ChangeRefused)) throw error;
-    throw new ToolRefusal(`${error.message} ${outcome}`);
+    throw new ToolRefusal(onOneLine(`${error.message} ${outcome}`));
   }
 }
 
@@ -711,12 +712,12 @@ function savedResult(
     ],
     ...visits.lines,
   ];
-  const text = [
+  const text = inLines([
     'Saved.',
     ...lines
       .filter(([, entries]) => entries.length > 0)
       .map(([title, entries]) => `${title}: ${entries.join('; ')}`),
-  ].join('\n');
+  ]);
   const idsOf = (entries: { id: number }[]) => [...new Set(entries.map(({ id }) => id))];
   return {
     text,

@@ -332,7 +332,7 @@ test('an assistant finds a patient and books, and the desk sees who booked', asy
   const desk = await openAs('front_desk');
   await desk.goto(`/opd?date=${date}&doctor=${free.doctorId}`);
   const row = main(desk).getByRole('row').filter({ hasText: name });
-  await expect(row).toContainText('Booked by an assistant');
+  await expect(row).toContainText('Booked or moved by an assistant');
   await expect(row).toContainText('₹500');
   await expect(row.getByRole('button', { name: /Collect/ })).toBeVisible();
   await expectNoSidewaysScroll(desk);
