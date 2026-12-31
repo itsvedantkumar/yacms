@@ -68,6 +68,12 @@ test('a new clinic is told in one line what is still empty, and where to start',
   expect(lab).toContain('Nothing is waiting.');
 });
 
+test('the owner can register someone and start a visit from Home', async () => {
+  const html = await htmlOf(OwnerHome, owner);
+  expect(html).toContain('href="/patients/new"');
+  expect(html).toContain('href="/opd/new"');
+});
+
 test('doctors show their tokens, and each unpaid visit can be paid from its row', async () => {
   const doctors = [];
   for (const [name, maxPatients] of [

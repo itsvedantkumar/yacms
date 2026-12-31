@@ -7,6 +7,7 @@ import { Icon } from '@/components/icon';
 import { Meter } from '@/components/meter';
 import { Panel } from '@/components/panel';
 import { Split } from '@/components/split';
+import { StartButton } from '@/components/start-button';
 import { StatCards } from '@/components/stat';
 import { StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
@@ -56,7 +57,13 @@ export const OwnerHome: Home = async ({ db, actor }) => {
     <HomePage
       actor={actor}
       line="Here is the clinic so far today."
-      actions={<LinkButton href="/reports/day-end">Day-end collection</LinkButton>}
+      actions={
+        <>
+          <LinkButton href="/reports/day-end">Day-end collection</LinkButton>
+          <StartButton actor={actor} href="/patients/new" />
+          <StartButton actor={actor} href="/opd/new" isMain />
+        </>
+      }
     >
       <StatCards
         label="Today"

@@ -31,14 +31,14 @@ The bar at the top has "Find a patient" and who is signed in. The search lists p
 
 The title is the first line of the page, with its back arrow, status and second line, and the buttons of that screen at the right:
 
-| Screen                             | Buttons                         |
-| ---------------------------------- | ------------------------------- |
-| Home of the front desk             | Register, New visit             |
-| Patients                           | New visit, Register             |
-| OPD                                | Bill without a visit, New visit |
-| Home of the pharmacy, and its tabs | Add stock, New sale             |
-| Home of the lab, and its tabs      | New lab bill                    |
-| Home of the owner                  | Day-end collection              |
+| Screen                             | Buttons                                 |
+| ---------------------------------- | --------------------------------------- |
+| Home of the front desk             | Register, New visit                     |
+| Patients                           | New visit, Register                     |
+| OPD                                | Bill without a visit, New visit         |
+| Home of the pharmacy, and its tabs | Add stock, New sale                     |
+| Home of the lab, and its tabs      | New lab bill                            |
+| Home of the owner                  | Day-end collection, Register, New visit |
 
 At most one is blue: the one in the page itself, if there is one, else the last of these. Alt+N opens the main job of the desk from every screen: New visit (owner and front desk), New sale (pharmacy), New lab bill (lab). Where only the owner bills, that is "Add stock" for the pharmacy and nothing for the lab.
 
