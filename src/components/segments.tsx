@@ -91,17 +91,20 @@ type Choice<Value> = {
   count?: number;
 };
 
-/** Filters what is on the screen already: one part chosen, on a phone from a list. */
+/** Chooses among what is on the screen already: one part chosen, on a phone from a list. */
 export function SegmentChoice<Value extends string>({
   legend,
   choices,
   value,
   onChange,
+  isListOnPhone = true,
 }: {
   legend: string;
   choices: Choice<Value>[];
   value: Value;
   onChange: (value: Value) => void;
+  /** `false` for few and short words, which a phone has room for. */
+  isListOnPhone?: boolean;
 }) {
   const name = useId();
   const ref = useRef<HTMLFieldSetElement>(null);
@@ -109,20 +112,24 @@ export function SegmentChoice<Value extends string>({
   return (
     <fieldset ref={ref} className="min-w-0 print:hidden">
       <legend className="sr-only">{legend}</legend>
-      <div className="md:hidden">
-        <Select
-          aria-label={legend}
-          value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
-        >
-          {choices.map(({ value, label, longLabel = label, count }) => (
-            <option key={value} value={value}>
-              {count === undefined ? longLabel : `${longLabel} (${count})`}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <div className={`${TRACK} max-md:hidden`}>
+      {isListOnPhone && (
+        <div className="md:hidden">
+          <Select
+            aria-label={legend}
+            value={value}
+            onChange={(event) => onChange(event.target.value as Value)}
+          >
+            {choices.map(({ value, label, longLabel = label, count }) => (
+              <option key={value} value={value}>
+                {count === undefined ? longLabel : `${longLabel} (${count})`}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+      <div
+        className={`${TRACK} ${isListOnPhone ? 'max-md:hidden' : 'max-sm:*:basis-1/4'}`}
+      >
         {choices.map((choice) => (
           <label
             key={choice.value}

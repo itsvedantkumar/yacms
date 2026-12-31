@@ -569,7 +569,7 @@ export function SectionTabs() {
       <Specimen
         name="Filter"
         code="SegmentChoice"
-        use="For what is on the screen already, so nothing loads. Inside a card the track is paler. Try it."
+        use="For what is on the screen already, so nothing loads. Inside a card the track is paler. On a phone it is a list; only few and short words may stay a track there. Try it."
       >
         <Panel title="Today’s tokens">
           <QueueChoice />

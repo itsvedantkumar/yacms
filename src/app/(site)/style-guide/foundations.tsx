@@ -292,10 +292,16 @@ export function Colours() {
 
 const SIZES = [
   {
+    token: 'hero',
+    look: 'text-hero font-semibold',
+    sample: 'One simple app',
+    use: 'Only the headline of the front page; smaller on a phone',
+  },
+  {
     token: 'display',
     look: 'text-display font-semibold',
     sample: 'Style guide',
-    use: 'Only the title of this page',
+    use: 'The title of this page, and the headings of the front page',
   },
   {
     token: 'amount',
@@ -314,6 +320,12 @@ const SIZES = [
     look: 'text-heading font-semibold',
     sample: 'Good morning, Meera',
     use: 'Title of a page; smaller on a phone',
+  },
+  {
+    token: 'lead',
+    look: 'text-lead',
+    sample: 'Free and open source.',
+    use: 'Only the sentence below the headline of the front page',
   },
   {
     token: 'title',
@@ -452,6 +464,7 @@ const SIZES_WITH_NAMES = [
   { token: 'button', bar: 'w-button', use: 'Inside a button, left and right' },
   { token: 'control', bar: 'w-control', use: 'Height of every button and box' },
   { token: 'little', bar: 'w-little', use: 'Height of a button in a row of a list' },
+  { token: 'large', bar: 'w-large', use: 'Height of a button of the front page' },
   { token: 'row', bar: 'w-row', use: 'Height of a table row' },
 ];
 

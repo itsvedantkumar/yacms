@@ -32,6 +32,6 @@ The screens were correct but plain: white on white, the same weight everywhere, 
 
 ## Consequences
 
-- The papers and the public front page keep the old sizes and colours, set back for `[data-paper]` and `[data-site='welcome']` in `globals.css`. A changed token needs its old value there.
+- The papers keep the old sizes and colours, set back for `[data-paper]` in `globals.css`. A changed token needs its old value there. The front page did too, until [0013](0013-front-page.md).
 - A new list of people starts with `PersonCell`; a new screen that takes money uses `CollectButton`.
 - Only screens with work to start have a blue button; the others have none.

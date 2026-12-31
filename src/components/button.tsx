@@ -21,11 +21,13 @@ const VARIANTS = {
   soft: 'border-transparent bg-tint text-accent-dark not-disabled:hover:bg-accent-soft',
 };
 const SHAPE =
-  'inline-flex items-center justify-center gap-2 border text-control font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
+  'inline-flex items-center justify-center gap-2 border font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:not-aria-busy:opacity-60';
 const SIZES = {
-  normal: 'h-control rounded-md px-button',
+  normal: 'h-control rounded-md px-button text-control',
   /** In a row of a list. As tall as the others where fingers press it. */
-  little: 'h-little rounded-sm px-3.5',
+  little: 'h-little rounded-sm px-3.5 text-control',
+  /** Only on the front page. */
+  large: 'h-large rounded-md px-6 text-title',
 };
 
 /**

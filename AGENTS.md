@@ -216,4 +216,4 @@ For maintainers of the template. A version is a tag on `main`; the number in `pa
 - When a batch of pull requests is on `main` and the public demo works: `gh release create vX.Y.Z --target main --generate-notes`.
 - The notes are the pull request titles, so a title is one plain sentence about what changed for the clinic.
 - A new feature raises the middle number, a fix the last.
-- `npm run build && npx tsx scripts/readme-pictures.ts` retakes the pictures of the README and of `docs/what-each-desk-gets.md` when a screen in them has changed.
+- `npm run build && npx tsx scripts/readme-pictures.ts` retakes the pictures of the README and of `docs/what-each-desk-gets.md` when a screen in them has changed. With `--page` it retakes those of the front page.

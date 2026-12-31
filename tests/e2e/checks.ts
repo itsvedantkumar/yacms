@@ -83,10 +83,7 @@ export async function expectOnScale(page: Page): Promise<void> {
 
 /** Runs in the page. Names each element that is off the scale, and what is wrong. */
 function offScale(): string[] {
-  // The public page has sizes of its own.
-  const root = getComputedStyle(
-    document.querySelector('[data-site=welcome]') ?? document.documentElement
-  );
+  const root = getComputedStyle(document.documentElement);
   const names = new Set<string>();
   const collect = (rules: CSSRuleList) => {
     for (const rule of rules) {
@@ -109,8 +106,12 @@ function offScale(): string[] {
   );
   const corners = scale(/^--radius-[a-z]+$/);
   const [control] = scale(/^--spacing-control$/);
-  // The button in the row of a list.
-  const [little] = scale(/^--spacing-little$/);
+  const heights: Record<string, number | undefined> = {
+    // The button in the row of a list.
+    little: scale(/^--spacing-little$/)[0],
+    // The button of the front page.
+    large: scale(/^--spacing-large$/)[0],
+  };
   // Radio buttons and tick boxes have one size of their own.
   const controls =
     '[data-button], select, input:not([type=radio], [type=checkbox], [type=hidden])';
@@ -140,7 +141,7 @@ function offScale(): string[] {
     if (radius > 0 && !isRound && !corners.includes(radius)) {
       report(`corner of ${radius}px`);
     }
-    const height = element.matches('[data-size=little]') ? little : control;
+    const height = heights[element.dataset.size ?? ''] ?? control;
     if (element.matches(controls) && element.offsetHeight !== height) {
       report(`control ${element.offsetHeight}px high`);
     }
