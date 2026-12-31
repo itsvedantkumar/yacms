@@ -1,4 +1,4 @@
-# 0013. Assistant links that answer questions, book visits and pass on requests
+# 0014. Assistant links that answer questions, book visits and pass on requests
 
 Date: 2026-12-31. Status: accepted. Replaces one point of [0007](0007-assistant-link.md): no tick boxes per link.
 
