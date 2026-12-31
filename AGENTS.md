@@ -90,6 +90,7 @@ A field with a fixed list of choices takes the same steps, built like `sex` and 
 - `npm run db:generate -- --name <what>`: writes a migration to `drizzle/` after a change to `src/db/schema.ts`.
 - `npm run db:migrate`: applies migrations to `DATABASE_URL_UNPOOLED`, else `DATABASE_URL`, else PGlite in `PGLITE_DIR` or `.data/pglite`.
 - `npm run seed:demo`: fills an unused clinic with a made-up one (`scripts/demo`). It does nothing unless `DEMO_BANNER=1`, all five `DEMO_PW_OWNER`, `DEMO_PW_FRONTDESK`, `DEMO_PW_PHARMACY`, `DEMO_PW_LAB` and `DEMO_PW_DOCTOR` are set, and there are no patients or staff yet. With `DEMO_PUBLIC=1` it erases the demo and fills it again, and fails without the other settings. Every Vercel build runs it.
+- `scripts/verify.ts`: the first step of `vercel-build`. It runs `npm run check`, except for a release of exactly the files that passed it on their pull request.
 - `scripts/build.ts`: the `next build` of Vercel (`vercel-build`). It derives `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` from `DATABASE_URL` when it is not set.
 - `NEW_USER_PASSWORD=... npm run user:create -- --username <name> --name "<full name>" --role <role>`: a login without the app. A doctor needs `--doctor-id <n>`, the number in the address of the doctor's page in Settings.
 - A database without a login opens `/setup`, which asks for `SETUP_CODE` (at least 8 characters).
