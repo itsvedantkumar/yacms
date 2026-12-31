@@ -1,13 +1,17 @@
+import { istDate } from '../../src/domain/dates';
 import {
   callTool,
   makeLink,
   monthIn,
+  moreOf,
   newAssistant,
+  refusedTool,
   rowOf,
   send,
+  setMore,
   turnOff,
 } from './assistant';
-import { expectAccessible } from './checks';
+import { expectAccessible, expectOnScale } from './checks';
 import { expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 // Both browsers make links in one list, so each test looks only at its own.
@@ -120,10 +124,26 @@ test('the message with the link is shown once, and not lost by a slip', async ({
   const name = form.getByLabel('Name of the assistant');
   await expect(name).toHaveAccessibleDescription(/Enter a name for the assistant\./);
   await expect(name).toBeFocused();
-  await form.getByLabel('For').selectOption({ label: 'Omkar Example (owner)' });
-  await expect(form.getByLabel('For')).toHaveAccessibleDescription(
+  await form
+    .getByLabel('For', { exact: true })
+    .selectOption({ label: 'Omkar Example (owner)' });
+  await expect(form.getByLabel('For', { exact: true })).toHaveAccessibleDescription(
     'Can add: medicines and stock, doctors and their timings, price lists, new patients, prescription photos.'
   );
+  const more = form.getByRole('checkbox', { name: /^Also answers questions/ });
+  await expect(more).not.toBeChecked();
+  await more.check();
+  // What was ticked for one person does not count for the next.
+  await form
+    .getByLabel('For', { exact: true })
+    .selectOption({ label: 'Lalit Example (lab)' });
+  await expect(more).not.toBeChecked();
+  await expect(form).not.toContainText('changes visits');
+  await expect(form).toContainText("Also: the day's numbers, finding patients");
+  await form
+    .getByLabel('For', { exact: true })
+    .selectOption({ label: 'Meera Example (front desk)' });
+  await expect(form).toContainText('Also answers questions and changes visits');
   await expectAccessible(page);
 
   const { ready, message, url } = await makeLink(
@@ -218,6 +238,137 @@ test('the link of a person without access can be turned off, and stays off', asy
   await expect(rowOf(page, person)).not.toContainText('No access');
   expect(await status()).toBe(404);
   await assistant.dispose();
+});
+
+test('a link answers questions only while the owner allows it', async ({
+  page,
+  playwright,
+  unique,
+}) => {
+  const label = unique('Perplexity');
+  const person = 'Meera Example';
+  const { ready, message, url } = await makeLink(page, `${person} (front desk)`, label);
+  expect(message).not.toContain('answer my questions');
+  await ready.getByRole('button', { name: 'Done' }).click();
+  const tick = moreOf(page, label, person);
+  await expect(tick).toBeEnabled();
+  await expect(tick).not.toBeChecked();
+  await expect(rowOf(page, label)).toContainText('new patients, prescription photos');
+  await expect(rowOf(page, label)).not.toContainText('pending payments');
+
+  const assistant = await newAssistant({ playwright });
+  const told = async () => (await assistant.get(url)).text();
+  expect(await told()).not.toContain('You can answer questions about');
+  expect(await refusedTool(assistant, url, 'list_visits', {})).toBe('Unknown tool');
+
+  // A slip on the keyboard changes nothing.
+  await tick.press('Space');
+  const question = page.getByRole('dialog', { name: `Let ${label} do more?` });
+  await expect(question).toContainText('corrections of patient details');
+  await expect(question).toContainText('turn off training on your chats');
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(tick).toBeFocused();
+  await expect(tick).not.toBeChecked();
+  expect(await told()).not.toContain('You can answer questions about');
+
+  await setMore(page, label, person, true);
+  await expect(rowOf(page, label)).toContainText('visits');
+  await expect(rowOf(page, label)).toContainText('pending payments');
+  expect(await told()).toContain('You can answer questions about');
+  await page.reload();
+  await expect(tick).toBeChecked();
+  await expectNoSidewaysScroll(page);
+
+  await setMore(page, label, person, false);
+  await expect(rowOf(page, label)).not.toContainText('pending payments');
+  expect(await told()).not.toContain('You can answer questions about');
+  expect(await refusedTool(assistant, url, 'list_visits', {})).toBe('Unknown tool');
+
+  await turnOff(page, label, person);
+  await expect(tick).toHaveCount(0);
+  await assistant.dispose();
+});
+
+test('an assistant finds a patient and books, and the desk sees who booked', async ({
+  page,
+  openAs,
+  playwright,
+  unique,
+}) => {
+  const [label, name] = [unique('ChatGPT'), unique('Booked')];
+  const person = 'Meera Example';
+  const { ready, url } = await makeLink(page, `${person} (front desk)`, label, {
+    isExtended: true,
+  });
+  await ready.getByRole('button', { name: 'Done' }).click();
+  const assistant = await newAssistant({ playwright });
+  const call = (tool: string, input: object) => callTool(assistant, url, tool, input);
+
+  const patient = { type: 'patient', name, sex: 'female', ageYears: 41 };
+  const { draft } = await call('prepare', { changes: [patient] });
+  await call('save', { draft });
+  const found = await call('find_patients', { query: name });
+  expect(found.patients).toMatchObject([{ name, upcoming: [], lastVisit: null }]);
+  const [{ patientNo }] = found.patients;
+
+  const { sittings } = await call('list_sittings', {});
+  // The one with room for the tests of both browsers.
+  const free = sittings.find(
+    (sitting: { doctor: string; free: number; date: string }) =>
+      sitting.doctor === 'Dr Test Two' && sitting.free > 0 && sitting.date > istDate()
+  );
+  const { sittingId, date } = free;
+  const visit = { type: 'visit', patientNo, sittingId, date };
+  const prepared = await call('prepare', { changes: [visit] });
+  expect(prepared.summary).toContain(`${name} (${patientNo}): Dr Test Two`);
+  expect(prepared.summary).toContain('new visit, ₹500 to collect at the desk');
+  const saved = await call('save', { draft: prepared.draft });
+  expect(saved.visits).toMatchObject([{ patientNo }]);
+
+  const desk = await openAs('front_desk');
+  await desk.goto(`/opd?date=${date}&doctor=${free.doctorId}`);
+  const row = main(desk).getByRole('row').filter({ hasText: name });
+  await expect(row).toContainText('Booked by an assistant');
+  await expect(row).toContainText('₹500');
+  await expect(row.getByRole('button', { name: /Collect/ })).toBeVisible();
+  await expectNoSidewaysScroll(desk);
+
+  // The owner stops it between the question and the yes.
+  const { visitId } = saved.visits[0];
+  const cancel = { type: 'cancel_visit', visitId, reason: 'Cannot come' };
+  const late = await call('prepare', { changes: [cancel] });
+  await setMore(page, label, person, false);
+  expect(await refusedTool(assistant, url, 'save', { draft: late.draft })).toContain(
+    'This link cannot do that yet: visits. The owner can allow it in Settings, Assistants.'
+  );
+  await page.goto('/reports/audit');
+  await expect(main(page)).toContainText(`Booked an OPD visit of patient ${patientNo}`);
+
+  await page.goto('/settings/assistants');
+  await turnOff(page, label, person);
+  await assistant.dispose();
+});
+
+test('a link that may answer questions from the start says so', async ({
+  page,
+  unique,
+}) => {
+  const label = unique('Mistral');
+  const { ready, message } = await makeLink(page, 'Lalit Example (lab)', label, {
+    isExtended: true,
+  });
+  expect(message).toContain('You can also answer my questions from it.');
+  await expect(ready).toContainText(
+    "can add to the app as Lalit Example and read patients' names in it."
+  );
+  await ready.getByRole('button', { name: 'Done' }).click();
+  await expect(moreOf(page, label, 'Lalit Example')).toBeChecked();
+  await expect(rowOf(page, label)).toContainText('finding patients');
+  await turnOff(page, label, 'Lalit Example');
 });
 
 test('nobody but the owner opens the assistant links', async ({ openAs }) => {

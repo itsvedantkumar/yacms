@@ -18,14 +18,17 @@ export async function makeLink(
   page: Page,
   person: string,
   label: string,
-  { isUpdated = false } = {}
+  { isUpdated = false, isExtended = false } = {}
 ) {
   await page.goto('/settings/assistants');
   if (isUpdated) await updateApp(page);
   await page.getByRole('button', { name: 'Add a link' }).click();
   const form = page.getByRole('dialog', { name: 'Add a link' });
-  await form.getByLabel('For').selectOption({ label: person });
+  await form.getByLabel('For', { exact: true }).selectOption({ label: person });
   await form.getByLabel('Name of the assistant').fill(label);
+  if (isExtended) {
+    await form.getByRole('checkbox', { name: /^Also answers questions/ }).check();
+  }
   await form.getByRole('button', { name: 'Make the link' }).click();
   const ready = page.getByRole('dialog', { name: 'Link is ready' });
   await expect(ready).toBeVisible();
@@ -51,6 +54,31 @@ export async function turnOff(page: Page, label: string, person: string) {
   await expect(rowOf(page, label)).toContainText('Turned off');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(rowOf(page, label).getByRole('button')).toHaveCount(0);
+}
+
+/** The tick that lets a link answer questions and change visits. */
+export const moreOf = (page: Page, label: string, person: string): Locator =>
+  main(page).getByRole('checkbox', { name: `Allowed: ${label} of ${person}` });
+
+/** On the page of the links: lets one do more, or stops it, with a yes to the question. */
+export async function setMore(
+  page: Page,
+  label: string,
+  person: string,
+  isAllowed: boolean
+) {
+  const tick = moreOf(page, label, person);
+  await expect(tick).toBeEnabled();
+  // Not `check()`: the tick only changes after the question.
+  await tick.click();
+  const question = page.getByRole('dialog', {
+    name: isAllowed ? `Let ${label} do more?` : `Stop ${label} from doing more?`,
+  });
+  await question
+    .getByRole('button', { name: isAllowed ? 'Allow' : 'Stop it', exact: true })
+    .click();
+  await expect(question).toBeHidden();
+  await expect(tick).toBeChecked({ checked: isAllowed });
 }
 
 /** With the link and no login. `dispose` it at the end. */
@@ -79,6 +107,21 @@ export async function callTool(
   const { result } = await answer.json();
   expect(result.isError ?? false, JSON.stringify(result.content)).toBe(false);
   return result.structuredContent;
+}
+
+/** Why a tool did nothing: its own words, or those for a tool that this link has not. */
+export async function refusedTool(
+  assistant: APIRequestContext,
+  url: string,
+  name: string,
+  input: object
+): Promise<string> {
+  const { result, error } = await (
+    await send(assistant, url, 'tools/call', { name, arguments: input })
+  ).json();
+  if (error) return error.message;
+  expect(result.isError, JSON.stringify(result.content)).toBe(true);
+  return result.content[0].text;
 }
 
 /** `02/2028`, as printed on a pack. */

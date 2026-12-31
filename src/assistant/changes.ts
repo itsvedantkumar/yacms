@@ -1,10 +1,16 @@
 import { z } from 'zod';
-import { ValidationError } from '@/domain/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '@/domain/errors';
 import { priceSchema, rupeesSchema } from '@/domain/form-schemas';
 import { PHOTOS_PER_PRESCRIPTION } from '@/domain/photo-limits';
 import { MAX_SITTING_PATIENTS, TIME_PATTERN, WEEKDAYS } from '@/domain/sittings';
 import { GST_RATES, MEDICINE_UNITS, parseExpiry, parseMfgMonth } from '@/domain/stock';
 import { CHANGES_PER_DRAFT, PATIENTS_PER_DRAFT } from '@/services/assistant-links';
+import { isCalendarDay } from '@/services/patients';
 import { BILL_PHOTOS_PER_DELIVERY } from '@/services/photos';
 import type { LinkArea } from './areas';
 
@@ -24,7 +30,7 @@ const idOf = (what: string) => z.int().min(1).max(MAX_ID).describe(`Id of ${what
  * draw as a blank although they are none, or do not show at all. The joiners U+200C and
  * U+200D may be there, because Indian scripts need them.
  */
-const NOT_PLAIN =
+export const NOT_PLAIN =
   /(?![\u200C\u200D])[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\u2800\uFFF9-\uFFFC]/u;
 
 /** On one line, so that no text can add a line of its own to the summary. */
@@ -34,7 +40,7 @@ const text = (max: number) =>
     .overwrite((typed) => typed.replace(/\s+/g, ' ').trim())
     .max(max)
     .refine((typed) => !NOT_PLAIN.test(typed), 'must be plain text.');
-const filledText = (max: number) => text(max).min(1);
+export const filledText = (max: number) => text(max).min(1);
 /** Not one of invisible characters only. Empty where the name may be left out. */
 const nameText = (max: number) =>
   text(max).refine(
@@ -289,6 +295,109 @@ const prescriptionChange = z.strictObject({
     .describe('The date written on it. Leave out for today.'),
 });
 
+/** From 2000 on: the database has no year 0, which `isCalendarDay` takes. */
+const day = z
+  .string()
+  .refine(
+    (typed) => isCalendarDay(typed) && typed >= '2000-01-01',
+    'must be a day that exists, as YYYY-MM-DD.'
+  );
+const bookingDay = day.describe(
+  'YYYY-MM-DD, from today to 30 days ahead, on the weekday of the sitting.'
+);
+const freeSitting = idOf('the sitting, from list_sittings');
+const patientNumber = filledText(30).describe(
+  'The patient number, from find_patients or as the person tells it.'
+);
+
+const visitChange = z.strictObject({
+  type: z
+    .literal('visit')
+    .describe('Books a visit of a registered patient. The desk collects the fee.'),
+  patientNo: patientNumber,
+  sittingId: freeSitting,
+  date: bookingDay,
+  visitType: z
+    .enum(['new', 'follow_up'])
+    .optional()
+    .describe('Leave out, unless the person says which: the app knows who follows up.'),
+});
+
+const moveVisitChange = z.strictObject({
+  type: z
+    .literal('move_visit')
+    .describe('Moves a visit without a bill to another sitting of the same doctor.'),
+  visitId: idOf('the visit, from list_visits or find_patients'),
+  sittingId: freeSitting,
+  date: bookingDay,
+});
+
+const cancelVisitChange = z.strictObject({
+  type: z.literal('cancel_visit').describe('Cancels a visit without a bill.'),
+  visitId: idOf('the visit, from list_visits or find_patients'),
+  reason: filledText(300).describe('Why it is cancelled, as the person says.'),
+});
+
+const dayOffChange = z.strictObject({
+  type: z
+    .literal('day_off')
+    .describe('Marks a doctor away on days, or back. Visits already booked stay.'),
+  doctorId: idOf('the doctor, from list_sittings'),
+  dates: z
+    .array(day)
+    .min(1)
+    .max(31)
+    .refine((dates) => new Set(dates).size === dates.length, 'name each day once.')
+    .describe('The days, from today on, each as YYYY-MM-DD.'),
+  away: z.boolean().describe('true: away on these days. false: back on them.'),
+});
+
+const patientDetailsChange = z
+  .strictObject({
+    type: z
+      .literal('patient_details')
+      .describe(
+        'Corrects details of a registered patient. Give only what changes; nothing can be emptied.'
+      ),
+    patientNo: patientNumber,
+    name: filledName(100).optional().describe('Full name of the patient.'),
+    sex: z.enum(['male', 'female', 'other']).optional().describe('As told or written.'),
+    ageYears: z
+      .int()
+      .min(0)
+      .max(120)
+      .optional()
+      .describe('Completed years; 0 for a baby. Not together with dob.'),
+    ageMonths: z.int().min(0).max(11).optional().describe('Months on top of ageYears.'),
+    dob: z.string().max(10).optional().describe('Date of birth, YYYY-MM-DD.'),
+    phone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe('10-digit mobile number.'),
+    address: filledText(300).optional().describe('Postal address.'),
+    guardianName: filledName(100)
+      .optional()
+      .describe('Name of a parent, spouse or guardian.'),
+  })
+  .refine(
+    (change) => Object.keys(change).length > 2,
+    'give at least one field to change.'
+  )
+  .refine(
+    ({ dob, ageYears }) => dob === undefined || ageYears === undefined,
+    'give either dob or ageYears, and not both.'
+  )
+  .refine(
+    ({ ageYears, ageMonths }) => ageMonths === undefined || ageYears !== undefined,
+    {
+      path: ['ageMonths'],
+      error: 'only together with ageYears.',
+    }
+  );
+
 /** A new record needs `names`; for one that exists, at least one field must be given. */
 function needs<Name extends string>(...names: Name[]) {
   return (
@@ -315,6 +424,11 @@ const CHANGES = {
   price: priceChange,
   patient: patientChange,
   prescription: prescriptionChange,
+  visit: visitChange,
+  move_visit: moveVisitChange,
+  cancel_visit: cancelVisitChange,
+  day_off: dayOffChange,
+  patient_details: patientDetailsChange,
 };
 export type ChangeType = keyof typeof CHANGES;
 export type Change = z.output<(typeof CHANGES)[ChangeType]>;
@@ -327,15 +441,60 @@ export const AREA_OF: Record<ChangeType, LinkArea> = {
   price: 'prices',
   patient: 'patients',
   prescription: 'prescriptions',
+  visit: 'visits',
+  move_visit: 'visits',
+  cancel_visit: 'visits',
+  day_off: 'days_off',
+  patient_details: 'patient_details',
 };
 
 const CHANGE_TYPES = Object.keys(CHANGES) as ChangeType[];
 
+/** A change with its place in what the assistant sent, from 1. */
+export type Numbered<Type extends ChangeType = ChangeType> = {
+  position: number;
+  change: ChangeOf<Type>;
+};
+
+export const numbered = (changes: Change[]): Numbered[] =>
+  changes.map((change, index) => ({ position: index + 1, change }));
+
+export const ofType = <Type extends ChangeType>(changes: Numbered[], type: Type) =>
+  changes.filter((entry): entry is Numbered<Type> => entry.change.type === type);
+
+/** Refused by a rule of the clinic. The message names the change that has to be corrected. */
+export class ChangeRefused extends Error {}
+
+/** Whether staff, and so the assistant, may read the message. */
+export const isRefusal = (error: unknown): error is Error =>
+  error instanceof ValidationError ||
+  error instanceof NotFoundError ||
+  error instanceof ConflictError ||
+  error instanceof ForbiddenError;
+
+/** Runs the work for one change, so that a refusal says which one it was. */
+export async function forChange<Result>(
+  position: number,
+  what: string,
+  work: () => Result | Promise<Result>
+): Promise<Result> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
+    throw new ChangeRefused(`Change ${position} (${what}): ${error.message}`);
+  }
+}
+
+export const count = (number: number, word: string) =>
+  `${number} ${word}${number === 1 ? '' : 's'}`;
+
 /** How many changes these are for the limits: by the work, not by the entries. */
 export const countChanges = (changes: Change[]): number =>
-  changes.reduce((count, change) => count + 1 + sittingsIn(change), 0);
+  changes.reduce((count, change) => count + 1 + moreIn(change), 0);
 
-function sittingsIn(change: Change): number {
+function moreIn(change: Change): number {
+  if (change.type === 'day_off') return change.dates.length - 1;
   if (change.type !== 'doctor') return 0;
   const { addSittings = [], changeSittings = [], removeSittings = [] } = change;
   const added = addSittings.reduce((count, { days }) => count + days.length, 0);
@@ -344,6 +503,7 @@ function sittingsIn(change: Change): number {
 
 const SITTINGS_COUNT =
   'Each weekday of a new sitting and each changed or removed sitting counts as one more change.';
+const DAYS_COUNT = "Each day of a doctor's days off counts as one change.";
 
 const prepareShape = {
   supplier: nameText(100)
@@ -368,13 +528,22 @@ const prepareShape = {
           priceChange,
           patientChange,
           prescriptionChange,
+          visitChange,
+          moveVisitChange,
+          cancelVisitChange,
+          dayOffChange,
+          patientDetailsChange,
         ],
         { error: `must be one of ${CHANGE_TYPES.join(', ')}.` }
       )
     )
     .min(1)
     .refine((changes) => countChanges(changes) <= CHANGES_PER_DRAFT, {
-      error: `At most ${CHANGES_PER_DRAFT} changes fit in one prepare. ${SITTINGS_COUNT} Prepare and save a part, then prepare the rest. For more sittings of a new doctor, use the id that save gives.`,
+      error: ({ input }) => {
+        const hasDaysOff = (input as Change[]).some(({ type }) => type === 'day_off');
+        const counted = hasDaysOff ? `${SITTINGS_COUNT} ${DAYS_COUNT}` : SITTINGS_COUNT;
+        return `At most ${CHANGES_PER_DRAFT} changes fit in one prepare. ${counted} Prepare and save a part, then prepare the rest. For more sittings of a new doctor, use the id that save gives.`;
+      },
     }),
 };
 
@@ -394,6 +563,7 @@ export function prepareSchemaFor(areas: LinkArea[]): z.ZodType {
       [
         'All changes that belong together, saved together or not at all.',
         ...(areas.includes('doctors') ? [SITTINGS_COUNT] : []),
+        ...(areas.includes('days_off') ? [DAYS_COUNT] : []),
       ].join(' ')
     );
   return z.strictObject(

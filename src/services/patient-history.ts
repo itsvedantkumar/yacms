@@ -1,4 +1,16 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+} from 'drizzle-orm';
 import { type Actor, assertCan, can } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import {
@@ -195,6 +207,66 @@ export async function patientVisits(
   }));
 }
 export type VisitRow = Awaited<ReturnType<typeof patientVisits>>[number];
+
+export type VisitsAround = {
+  /** From today on, the next one first. */
+  upcoming: {
+    id: number;
+    date: string;
+    startTime: string;
+    doctorName: string;
+    billId: number | null;
+  }[];
+  /** The latest before today. */
+  last: { date: string; doctorName: string } | null;
+};
+
+/** The booked visits to come of each of these patients, and the last one before today. */
+export async function visitsAround(
+  db: Db,
+  actor: Actor,
+  patientIds: number[]
+): Promise<Map<number, VisitsAround>> {
+  assertCan(actor, 'appointment.manage');
+  const today = istDate();
+  const { patientId, date } = appointments;
+  const isTheirs = and(inArray(patientId, patientIds), eq(appointments.status, 'booked'));
+  const upcoming = await db
+    .select({
+      patientId,
+      visit: {
+        ...{ id: appointments.id, date, startTime: doctorSittings.startTime },
+        ...{ doctorName: doctors.name, billId: appointments.billId },
+      },
+    })
+    .from(appointments)
+    .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
+    .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .where(and(isTheirs, gte(date, today)))
+    .orderBy(asc(date), asc(doctorSittings.startTime), asc(appointments.id));
+  const last = await db
+    .selectDistinctOn([patientId], {
+      patientId,
+      visit: { date, doctorName: doctors.name },
+    })
+    .from(appointments)
+    .innerJoin(doctors, eq(doctors.id, appointments.doctorId))
+    .innerJoin(doctorSittings, eq(doctorSittings.id, appointments.sittingId))
+    .where(and(isTheirs, lt(date, today)))
+    .orderBy(
+      asc(patientId),
+      desc(date),
+      desc(doctorSittings.startTime),
+      desc(appointments.id)
+    );
+  const around = new Map<number, VisitsAround>(
+    patientIds.map((id) => [id, { upcoming: [], last: null }])
+  );
+  for (const { patientId, visit } of upcoming)
+    around.get(patientId)!.upcoming.push(visit);
+  for (const { patientId, visit } of last) around.get(patientId)!.last = visit;
+  return around;
+}
 
 /** Every IPD stay, latest first; a current one is always the first. */
 export async function patientAdmissions(db: Db, actor: Actor, patientId: number) {

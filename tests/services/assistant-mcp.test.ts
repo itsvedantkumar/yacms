@@ -943,7 +943,7 @@ New patients
       'Change 1, packMrp: must be an amount in rupees, such as 125.50.',
       'Change 1, packs: Invalid input: expected int, received number',
       'Change 2: give either medicineId or newMedicine, and not both.',
-      'Change 3, type: must be one of stock, medicine, doctor, price, patient, prescription.',
+      'Change 3, type: must be one of stock, medicine, doctor, price, patient, prescription, visit, move_visit, cancel_visit, day_off, patient_details.',
       'Change 4, list: is needed for a new one.',
       'Change 4, price: is needed for a new one.',
       'Change 5, sex: Invalid option: expected one of "male"|"female"|"other"',

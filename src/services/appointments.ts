@@ -27,7 +27,7 @@ import { getMessageSettings } from './settings';
 type AppointmentRow = typeof appointments.$inferSelect;
 type VisitType = AppointmentRow['visitType'];
 
-const DAYS_AHEAD = 30;
+export const DAYS_AHEAD = 30;
 
 export type OpenSitting = {
   id: number;

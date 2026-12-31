@@ -7,13 +7,22 @@ import { Dialog, DialogButtons } from '@/components/dialog';
 import { SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { SubmitButton } from '@/components/submit-button';
+import { TickBox } from '@/components/tick-box';
 import { useForm } from '@/components/use-form';
 import { addLink } from './actions';
 import { NewLink } from './new-link';
 
-/** Someone a link can be made for. `role` and `canAdd` are the words to show. */
-type Person = { id: number; fullName: string; role: string; canAdd: string };
-type Link = { message: string; personName: string };
+/** Someone a link can be made for. `role`, `canAdd` and `more` are the words to show. */
+type Person = {
+  id: number;
+  fullName: string;
+  role: string;
+  canAdd: string;
+  /** What the owner can allow on top. */
+  more: string;
+  canChangeVisits: boolean;
+};
+type Link = { message: string; personName: string; isExtended: boolean };
 
 const OpenContext = createContext(() => {});
 
@@ -71,9 +80,11 @@ function AddLinkForm({
   onClose: () => void;
 }) {
   const [person, setPerson] = useState(people[0]!);
+  const [isExtended, setIsExtended] = useState(false);
   const form = useForm(addLink, {
     getInput: (element) => new FormData(element),
-    onDone: (data) => onAdded({ message: data!.message, personName: person.fullName }),
+    onDone: (data) =>
+      onAdded({ message: data!.message, personName: person.fullName, isExtended }),
   });
   return (
     <form onSubmit={form.onSubmit} className="space-y-5">
@@ -82,9 +93,11 @@ function AddLinkForm({
         name="userId"
         hint={`Can add: ${person.canAdd}.`}
         value={person.id}
-        onChange={({ target }) =>
-          setPerson(people.find(({ id }) => String(id) === target.value)!)
-        }
+        onChange={({ target }) => {
+          setPerson(people.find(({ id }) => String(id) === target.value)!);
+          // It was ticked for what the person before may see.
+          setIsExtended(false);
+        }}
         error={form.errors.userId}
       >
         {people.map(({ id, fullName, role }) => (
@@ -100,6 +113,17 @@ function AddLinkForm({
         autoCapitalize="words"
         maxLength={40}
         error={form.errors.label}
+      />
+      <TickBox
+        name="isExtended"
+        label={
+          person.canChangeVisits
+            ? 'Also answers questions and changes visits'
+            : 'Also answers questions'
+        }
+        hint={`Also: ${person.more}. Patients' names then go to the company behind the assistant.`}
+        checked={isExtended}
+        onChange={({ target }) => setIsExtended(target.checked)}
       />
       <FormError state={form.state} />
       <DialogButtons>

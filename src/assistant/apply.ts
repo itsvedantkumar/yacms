@@ -8,12 +8,7 @@ import {
   medicines,
   services,
 } from '@/db/schema';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '@/domain/errors';
+import { NotFoundError, ValidationError } from '@/domain/errors';
 import { formatINR } from '@/domain/money';
 import { WEEKDAYS } from '@/domain/sittings';
 import { countUnits, formatExpiry, type MedicineUnit, unitWord } from '@/domain/stock';
@@ -41,48 +36,23 @@ import {
   saveMedicine,
 } from '@/services/stock';
 import {
-  type Change,
   type ChangeOf,
-  type ChangeType,
+  ChangeRefused,
+  count,
   dayWord,
   type DraftContent,
+  forChange,
+  isRefusal,
+  type Numbered,
+  numbered,
+  ofType,
 } from './changes';
-
-/** A change with its place in what the assistant sent, from 1. */
-export type Numbered<Type extends ChangeType = ChangeType> = {
-  position: number;
-  change: ChangeOf<Type>;
-};
-
-export const numbered = (changes: Change[]): Numbered[] =>
-  changes.map((change, index) => ({ position: index + 1, change }));
-
-export const ofType = <Type extends ChangeType>(changes: Numbered[], type: Type) =>
-  changes.filter((entry): entry is Numbered<Type> => entry.change.type === type);
-
-/** Refused by a rule of the clinic. The message names the change that has to be corrected. */
-export class ChangeRefused extends Error {}
-
-/** Whether staff, and so the assistant, may read the message. */
-export const isRefusal = (error: unknown): error is Error =>
-  error instanceof ValidationError ||
-  error instanceof NotFoundError ||
-  error instanceof ConflictError ||
-  error instanceof ForbiddenError;
-
-/** Runs the work for one change, so that a refusal says which one it was. */
-export async function forChange<Result>(
-  position: number,
-  what: string,
-  work: () => Result | Promise<Result>
-): Promise<Result> {
-  try {
-    return await work();
-  } catch (error) {
-    if (!isRefusal(error)) throw error;
-    throw new ChangeRefused(`Change ${position} (${what}): ${error.message}`);
-  }
-}
+import {
+  applyDaysOff,
+  applyVisitChanges,
+  type Person,
+  type VisitsApplied,
+} from './visit-changes';
 
 /** What became of one medicine, doctor or price. */
 export type Done = {
@@ -103,7 +73,7 @@ export type StockDone = {
   isKnownBatch: boolean;
   added: AddedStock;
 };
-export type Applied = {
+export type Applied = VisitsApplied & {
   stock: StockDone[];
   medicines: Done[];
   doctors: Done[];
@@ -124,12 +94,16 @@ export async function applyChanges(
     draftId,
     supplier,
     changes,
-  }: { draftId: string; supplier?: string; changes: Numbered[] }
+    people,
+  }: { draftId: string; supplier?: string; changes: Numbered[]; people: Person[] }
 ): Promise<Applied> {
+  const daysOff = await applyDaysOff(tx, actor, changes);
+  // Before the sittings and patients of the visits, as the screens of a doctor lock them.
+  await lockRecords(tx, changes);
   const applied: Applied = {
     ...{ stock: [], medicines: [], doctors: [], prices: [], patients: [] },
+    ...{ daysOff, ...(await applyVisitChanges(tx, actor, changes, people)) },
   };
-  await lockRecords(tx, changes);
   const newMedicines: NewMedicines = new Map();
   for (const { position, change } of ofType(changes, 'medicine')) {
     const what = change.name ?? `medicine ${change.id}`;
@@ -609,9 +583,6 @@ export function patientInput(change: ChangeOf<'patient'>) {
   return { name, sex, phone, address, guardianName, birth };
 }
 
-export const count = (number: number, word: string) =>
-  `${number} ${word}${number === 1 ? '' : 's'}`;
-
 /** Look-alikes by number only: the reason would tell more about that person. */
 function patientLine(change: ChangeOf<'patient'>, lookAlikes: string[]): string {
   const { name, sex, dob, ageYears, ageMonths, phone, address, guardianName } = change;
@@ -650,7 +621,9 @@ export function describeChanges(
   { supplier, changes, billPhotos }: DraftContent,
   applied: Applied,
   lookAlikes: ReadonlyMap<number, string[]>,
-  prescriptions: FoundPrescription[]
+  prescriptions: FoundPrescription[],
+  /** Of `describeVisitChanges`. */
+  visitBlocks: [string, string[]][]
 ): string {
   const doneLine = ({ position, name, isNew, words }: Done) =>
     `${position}. ${isNew ? 'NEW ' : ''}${name}: ${words}`;
@@ -688,6 +661,7 @@ export function describeChanges(
           `${position}. ${patientNo}, ${patientName}: prescription dated ${writtenOn}, ${count(photos.length, 'photo')}. Check that this is the right patient.`
       ),
     ],
+    ...visitBlocks,
   ];
   return [
     NOT_SAVED_YET,

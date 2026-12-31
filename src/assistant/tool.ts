@@ -27,7 +27,8 @@ export type Tool = {
   /** The area it belongs to; the others are for every link. */
   area?: LinkArea;
   title: string;
-  description: string;
+  /** By the areas of the link where it does not do the same for every one. */
+  description: string | ((areas: LinkArea[]) => string);
   annotations: Record<string, boolean>;
   schemaFor: (areas: LinkArea[]) => z.ZodType;
   run: (context: ToolContext, args: unknown) => Promise<ToolResult>;
