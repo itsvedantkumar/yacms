@@ -9,6 +9,7 @@ import InterimPage from '@/app/(app)/ipd/[id]/interim/page';
 import SummaryPage from '@/app/(app)/ipd/[id]/summary/page';
 import AdmittedPage from '@/app/(app)/ipd/page';
 import LabBillsPage from '@/app/(app)/lab/bills/page';
+import PatientsPage from '@/app/(app)/patients/page';
 import PharmacyBillsPage from '@/app/(app)/pharmacy/bills/page';
 import H1RegisterPage from '@/app/(app)/pharmacy/h1-register/page';
 import MedicinesPage from '@/app/(app)/pharmacy/medicines/page';
@@ -19,6 +20,7 @@ import DoctorsReportPage from '@/app/(app)/reports/doctors/page';
 import StaffPage from '@/app/(app)/settings/staff/page';
 import StatementPage from '@/app/(app)/statement/[patientId]/page';
 import type { Actor } from '@/auth/permissions';
+import { sealText } from '@/auth/sealed-text';
 import { formatDateTime, formatDay } from '@/components/format';
 import type { Db } from '@/db/client';
 import {
@@ -62,6 +64,9 @@ const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
 vi.mock('@/auth/session', () => session);
 const client = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock('@/db/client', () => client);
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => ({ value: 'one-sign-in' }) }),
+}));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<object>()),
   useRouter: () => ({}),
@@ -702,4 +707,18 @@ test('no bill or receipt number can go over two lines', async () => {
     expect(count).toBeGreaterThan(1);
     expect(loose).toEqual([]);
   }
+});
+
+test('an address whose search cannot be read says so instead of passing for its result', async () => {
+  const LOST = 'search again at the top';
+  // A bookmark from before searches were sealed, and one of an earlier sign-in.
+  for (const query of [{ q: 'Asha' }, { s: 'A'.repeat(60) }]) {
+    const html = await htmlOf(PatientsPage, front, null, query);
+    expect(html).toContain(LOST);
+    expect(html).toContain('Recently registered');
+  }
+  expect(await htmlOf(PatientsPage, front)).not.toContain(LOST);
+  const found = await htmlOf(PatientsPage, front, null, { s: await sealText('Asha') });
+  expect(found).toContain('“Asha”');
+  expect(found).not.toContain(LOST);
 });
