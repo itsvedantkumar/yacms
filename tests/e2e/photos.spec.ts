@@ -546,10 +546,13 @@ test('another website cannot add a prescription with the login of this browser',
   const caught = desk.evaluate(() => {
     const { promise, resolve } =
       Promise.withResolvers<[id: string, type: string, body: number[]]>();
-    window.fetch = async (_, init) => {
+    const { fetch } = window;
+    window.fetch = async (input, init) => {
+      const id = new Headers(init?.headers).get('next-action');
+      // The page also loads the pages behind its links.
+      if (!id) return fetch(input, init);
       const { headers, body } = new Response(init!.body);
       const bytes = new Uint8Array(await new Response(body).arrayBuffer());
-      const id = new Headers(init!.headers).get('next-action')!;
       resolve([id, headers.get('content-type')!, [...bytes]]);
       throw new TypeError('Failed to fetch');
     };

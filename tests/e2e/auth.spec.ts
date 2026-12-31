@@ -156,7 +156,7 @@ const MENUS = {
       ['Reports', '/reports'],
       ['Settings', '/settings/clinic'],
     ],
-    buttons: ['Day-end collection'],
+    buttons: ['Day-end collection', 'Register', 'New visit'],
   },
   front_desk: {
     links: [
