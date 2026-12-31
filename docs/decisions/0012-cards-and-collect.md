@@ -12,7 +12,7 @@ The screens were correct but plain: white on white, the same weight everywhere, 
 - **The frame.** A white menu in groups (Clinic, Departments, Money, Setup) with the number of pending payments, and a bar with the patient search and who is signed in. Below 1024 px the menu is behind a button and the search has a row of its own.
 - **The title is in the page**, with the buttons of that screen beside it, at the same place everywhere. A page about a person has that head as a card.
 - **The search finds while typing** on every screen, shows what a patient owes to whoever may see it, and offers to register the name when nobody fits.
-- **Home answers the day's question** of each desk. For the front desk that is today's tokens with their fees, by doctor.
+- **Home answers the day's question** of each desk. For the front desk that is today's tokens with their fees, by doctor. The owner's has "Register" and "New visit" too, because in a small clinic the front desk often works with that login.
 - **Collect** is the one word and the one window for taking a fee or a balance, from a row, a pane or a page. It asks for the mode only; discount, part payment, change and reference number open in the same window. A message afterwards says what was taken and prints the bill.
 
 ## How each part fails

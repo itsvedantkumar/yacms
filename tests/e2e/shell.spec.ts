@@ -143,6 +143,14 @@ test('the main button beside the title is blue only on a page without its own', 
   expect(await page.evaluate(blueButtons)).toEqual(before);
 });
 
+test('the owner starts a visit from Home too', async ({ openAs }) => {
+  const page = await openAs('owner');
+  await openPath(page, '/');
+  expect(await page.evaluate(blueButtons)).toEqual(['New visit']);
+  await main(page).getByRole('link', { name: 'New visit' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New visit' })).toBeVisible();
+});
+
 test('the frame has the sizes of the design', async ({ openAs }) => {
   const page = await openAs('owner');
   await page.setViewportSize({ width: 1280, height: 800 });
