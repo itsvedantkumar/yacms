@@ -1,26 +1,34 @@
 /*
- * Takes the pictures of the README from the demo clinic, into `docs/images`.
+ * Takes the pictures of the README from the demo clinic, into `docs/images`, or with
+ * `--page` those of the front page, into the folder of that page.
  *
  *   npm run build && npx tsx scripts/readme-pictures.ts
  *     starts a demo of its own, takes the pictures and stops it.
  *   npx tsx scripts/readme-pictures.ts <address>
  *     takes them from a public demo that is already running.
+ *   npx tsx scripts/readme-pictures.ts --page [address]
+ *     the same for the front page.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 import {
   type Browser,
   type BrowserContextOptions,
   chromium,
+  type Locator,
   type Page,
 } from '@playwright/test';
+import sharp from 'sharp';
 import { clinicConfig } from '../clinic.config';
 import { DEMO_PASSWORDS } from '../tests/e2e/seed-data';
+import { PHOTOGRAPHED_DELIVERY } from './demo/catalog';
 
 const FOLDER = 'docs/images';
+const PAGE_FOLDER = 'src/app/(site)/welcome';
 const FONT =
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2';
 
@@ -49,10 +57,23 @@ const PHONE = {
   hasTouch: true,
 };
 
+/** On the front page the picture is less tall, so that more of it is seen at first. */
+const WIDE = { width: 1280, height: 720 };
+/** How much of the screen of a phone a card of the front page shows. */
+const CARD = { x: 0, width: PHONE.viewport.width, height: 304 };
+/** What is seen above that part, or below it. */
+const CARD_EDGE = 12;
+
 type Desk = 'Owner' | 'Front desk' | 'Doctor' | 'Pharmacy' | 'Lab';
 type Mark = { png: Buffer; ink: string };
 
-async function main(address: string | undefined): Promise<void> {
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    options: { page: { type: 'boolean' } },
+    allowPositionals: true,
+  });
+  const [address] = positionals;
+  const takePictures = values.page ? takePagePictures : takeReadmePictures;
   if (address) {
     const demo = addressOf(address);
     await step(`No answer from ${demo}`, () => checkHealth(demo));
@@ -176,17 +197,39 @@ async function untilHealthy(server: ChildProcess): Promise<void> {
   }
 }
 
+type Take = (name: string, shoot: () => Promise<Buffer>) => Promise<Buffer>;
+
 /** Writes them only when all of them are there, so that a failure changes nothing. */
-async function takePictures(demo: string): Promise<void> {
+async function savePictures(
+  demo: string,
+  folder: string,
+  takeAll: (browser: Browser, take: Take, pictures: Map<string, Buffer>) => Promise<void>
+): Promise<void> {
   const browser = await step('The browser did not start', () => chromium.launch());
   const pictures = new Map<string, Buffer>();
   try {
-    const take = async (name: string, shoot: () => Promise<Buffer>) => {
-      const picture = await step(`${name} from ${demo} failed`, shoot);
-      pictures.set(name, picture);
-      return picture;
-    };
+    await takeAll(
+      browser,
+      async (name, shoot) => {
+        const picture = await step(`${name} from ${demo} failed`, shoot);
+        pictures.set(name, picture);
+        return picture;
+      },
+      pictures
+    );
+  } finally {
+    await browser.close();
+  }
 
+  await mkdir(folder, { recursive: true });
+  for (const [name, picture] of pictures) {
+    await writeFile(`${folder}/${name}`, picture);
+    console.log(`${folder}/${name}: ${Math.round(picture.length / 1024)} KB`);
+  }
+}
+
+function takeReadmePictures(demo: string): Promise<void> {
+  return savePictures(demo, FOLDER, async (browser, take, pictures) => {
     const takeDesk = (name: string, shoot: () => Promise<Buffer>) =>
       take(name, async () => shootFramed(browser, await shoot()));
 
@@ -215,15 +258,83 @@ async function takePictures(demo: string): Promise<void> {
     pictures.set('mark.png', mark.png);
     await take('banner.png', () => shootBanner(browser, opdDay, ownerPhone));
     await take('social-preview.png', () => shootSocial(browser, opdDay, mark));
-  } finally {
-    await browser.close();
-  }
+  });
+}
 
-  await mkdir(FOLDER, { recursive: true });
-  for (const [name, picture] of pictures) {
-    await writeFile(`${FOLDER}/${name}`, picture);
-    console.log(`${FOLDER}/${name}: ${Math.round(picture.length / 1024)} KB`);
-  }
+function takePagePictures(demo: string): Promise<void> {
+  return savePictures(demo, PAGE_FOLDER, async (browser, take) => {
+    const takeWebp = (name: string, shoot: () => Promise<Buffer>) =>
+      take(`${name}.webp`, async () =>
+        sharp(await shoot())
+          .webp({ quality: 90 })
+          .toBuffer()
+      );
+    /** A computer and a phone, and one for the cards, all with one sign-in. */
+    const openDesk = async (desk: Desk) => {
+      const laptop = await signIn(browser, demo, desk);
+      await laptop.setViewportSize(WIDE);
+      const storageState = await laptop.context().storageState();
+      const options = { ...PHONE, baseURL: demo, storageState };
+      const phone = await openPage(browser, options);
+      const close = await openPage(browser, { ...options, deviceScaleFactor: 3 });
+      return { laptop, phone, close };
+    };
+
+    const owner = await openDesk('Owner');
+    await takeWebp('owner-laptop', () => shootScreen(owner.laptop, '/', HOME));
+    await takeWebp('owner-phone', () => shootScreen(owner.phone, '/', HOME));
+    await takeWebp('card-day-end', async () => {
+      await openScreen(owner.close, '/reports/day-end', 'Day-end collection');
+      const upi = owner.close.getByRole('listitem').filter({ hasText: 'UPI' }).first();
+      return shootCard(owner.close, upi, 'end');
+    });
+    await takeWebp('card-log', async () => {
+      const cancelled = owner.close.getByRole('link', { name: /^Cancelled bill/ });
+      let number = 1;
+      do {
+        await openScreen(owner.close, `/reports/audit?page=${number++}`, 'Audit log');
+      } while ((await cancelled.count()) === 0 && number < 20);
+      return shootCard(owner.close, cancelled.first());
+    });
+
+    const frontDesk = await openDesk('Front desk');
+    await takeWebp('front-desk-laptop', () => shootOpdDay(frontDesk.laptop));
+    await takeWebp('front-desk-phone', async () => {
+      await frontDesk.phone.goto(frontDesk.laptop.url());
+      await visitPane(frontDesk.phone).waitFor();
+      return shoot(frontDesk.phone);
+    });
+    await takeWebp('card-whatsapp', async () => {
+      const { laptop, close } = frontDesk;
+      const words = 'Send bill on WhatsApp';
+      if (!(await openVisit(laptop, /Paid/, words))) throw new Error('no paid visit');
+      await close.goto(laptop.url());
+      return shootCard(close, close.getByRole('button', { name: words }), 'end');
+    });
+
+    const doctor = await openDesk('Doctor');
+    await takeWebp('doctor-laptop', () => shootSummary(doctor.laptop));
+    await takeWebp('doctor-phone', () => shootScreen(doctor.phone, '/', HOME));
+
+    const pharmacy = await openDesk('Pharmacy');
+    await takeWebp('pharmacy-laptop', () => shootScreen(pharmacy.laptop, '/', HOME));
+    await takeWebp('pharmacy-phone', () => shootScreen(pharmacy.phone, '/', HOME));
+    await takeWebp('card-stock', async () => {
+      const { close } = pharmacy;
+      const [medicine] = Object.keys(PHOTOGRAPHED_DELIVERY.batches);
+      await openScreen(close, '/pharmacy/medicines', 'Medicines');
+      await close.getByRole('link', { name: medicine }).first().click();
+      await close.getByRole('link', { name: "Supplier's bill" }).first().click();
+      const photo = close.getByRole('img', { name: /^Supplier's bill/ }).first();
+      await photo.scrollIntoViewIfNeeded();
+      await decodeImages(close);
+      return shootCard(close, photo);
+    });
+
+    const lab = await openDesk('Lab');
+    await takeWebp('lab-laptop', () => shootScreen(lab.laptop, '/', HOME));
+    await takeWebp('lab-phone', () => shootScreen(lab.phone, '/', HOME));
+  });
 }
 
 async function openPage(browser: Browser, options: BrowserContextOptions): Promise<Page> {
@@ -262,14 +373,22 @@ async function shootScreen(page: Page, path: string, title: Title): Promise<Buff
   return shoot(page);
 }
 
-async function shootOpdDay(page: Page): Promise<Buffer> {
-  await openScreen(page, '/opd', 'OPD');
-  const visits = page
+const visitPane = (page: Page) => page.getByRole('region', { name: /^Visit of / });
+
+const visitRows = (page: Page) =>
+  page
     .getByRole('main')
     .getByRole('row')
     .filter({ has: page.locator('a') });
-  const unpaid = visits.filter({ hasText: 'Collect' });
-  const pane = page.getByRole('region', { name: /^Visit of / });
+
+/** Opens the first visit of today that says this and offers that. `false` without one. */
+async function openVisit(
+  page: Page,
+  says: string | RegExp,
+  offers: string | RegExp
+): Promise<boolean> {
+  await openScreen(page, '/opd', 'OPD');
+  const found = visitRows(page).filter({ hasText: says });
 
   // Each doctor has a list of their own, and which one still has a fee to come differs
   // from one weekday to the next.
@@ -279,14 +398,20 @@ async function shootOpdDay(page: Page): Promise<Buffer> {
   );
   for (const list of lists) {
     await openScreen(page, list, 'OPD');
-    if ((await unpaid.count()) === 0) continue;
-    await unpaid.first().getByRole('link').first().click();
-    await pane.getByRole('button', { name: /^Collect ₹/ }).waitFor();
-    return shoot(page);
+    if ((await found.count()) === 0) continue;
+    await found.first().getByRole('link').first().click();
+    await visitPane(page).getByRole('button', { name: offers }).waitFor();
+    return true;
   }
-  await openScreen(page, '/opd', 'OPD');
-  await visits.first().getByRole('link').first().click();
-  await pane.waitFor();
+  return false;
+}
+
+async function shootOpdDay(page: Page): Promise<Buffer> {
+  if (!(await openVisit(page, 'Collect', /^Collect ₹/))) {
+    await openScreen(page, '/opd', 'OPD');
+    await visitRows(page).first().getByRole('link').first().click();
+    await visitPane(page).waitFor();
+  }
   return shoot(page);
 }
 
@@ -322,15 +447,33 @@ async function shootSummary(page: Page): Promise<Buffer> {
   return shoot(page);
 }
 
+type Clip = { x: number; y: number; width: number; height: number };
+
 /** What the window shows, with nothing chosen by the keyboard or under the mouse. */
-async function shoot(page: Page): Promise<Buffer> {
+async function shoot(page: Page, clip?: Clip): Promise<Buffer> {
   await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.scrollTo(0, 0);
     await document.fonts.ready;
   });
-  return page.screenshot({ animations: 'disabled' });
+  return page.screenshot({ animations: 'disabled', clip, fullPage: Boolean(clip) });
+}
+
+/** A part of a phone screen that starts just above `part`, or ends just below it. */
+async function shootCard(
+  page: Page,
+  part: Locator,
+  edge: 'start' | 'end' = 'start'
+): Promise<Buffer> {
+  const { top, bottom } = await part.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { top: box.top + window.scrollY, bottom: box.bottom + window.scrollY };
+  });
+  const y = Math.round(
+    edge === 'start' ? top - CARD_EDGE : bottom + CARD_EDGE - CARD.height
+  );
+  return shoot(page, { ...CARD, y });
 }
 
 /** The sign beside the clinic's name, and the colour of the app's text. */
@@ -506,7 +649,7 @@ async function shootDrawing(page: Page): Promise<Buffer> {
 }
 
 try {
-  await main(process.argv[2]);
+  await main();
 } catch (error) {
   console.error(`readme-pictures: ${reasonOf(error)}`);
   process.exitCode = 1;

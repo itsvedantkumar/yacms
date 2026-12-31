@@ -36,6 +36,12 @@
   --text-display: 44px;
   --text-display--line-height: 48px;
   --text-display--letter-spacing: -0.02em;
+  /* The front page: its headline, and the sentence below it. */
+  --text-hero: 64px;
+  --text-hero--line-height: 68px;
+  --text-hero--letter-spacing: -0.03em;
+  --text-lead: 18px;
+  --text-lead--line-height: 28px;
   /* Inside boxes and buttons. */
   --text-control: 14px;
   --text-control--line-height: 20px;
@@ -131,6 +137,8 @@
   --spacing-gap: 20px;
   --spacing-search: 420px;
   --spacing-control: 40px;
+  /* A button of the front page. */
+  --spacing-large: 48px;
   /* Left and right in a button. */
   --spacing-button: 16px;
   /* A button in a row of a list. */
@@ -232,12 +240,14 @@
       --spacing-gap: 12px;
       --text-heading: 24px;
       --text-number: 24px;
+      --text-hero: 38px;
+      --text-hero--line-height: 42px;
     }
   }
 
-  /* Paper and the public front page have a design of their own, older than that of the
-     screens. What they inherit was worked out from the sizes above, so it is said again. */
-  :is([data-paper], [data-site='welcome']) {
+  /* Paper has a design of its own, older than that of the screens. What it inherits was
+     worked out from the sizes above, so it is said again. */
+  [data-paper] {
     --font-weight-normal: 450;
     --font-weight-medium: 550;
     --font-weight-semibold: 640;
@@ -275,23 +285,14 @@
     --spacing-mark: 32px;
     font-weight: var(--font-weight-normal);
   }
-  [data-site='welcome'] {
-    background: var(--color-surface);
-    color: var(--color-ink);
-    font-size: var(--text-body);
-    line-height: var(--text-body--line-height);
-  }
-  html:has([data-site='welcome']) {
-    scroll-padding-top: 96px;
-  }
   @media (pointer: coarse), (width < 64rem) {
-    :is([data-paper], [data-site='welcome']) {
+    [data-paper] {
       --text-control: 16px;
       --spacing-gutter: 16px;
     }
   }
   @media print {
-    :is([data-paper], [data-site='welcome']) {
+    [data-paper] {
       --text-body: 13px;
       --text-body--line-height: 18px;
       --text-small: 12px;
@@ -567,6 +568,17 @@
   }
 }
 
+/* Behind the start of the front page: the clinic's colour, pale, that fades to white. */
+@utility front-sky {
+  @media screen {
+    background: linear-gradient(
+      var(--color-tint),
+      var(--color-accent-soft) 62%,
+      var(--color-surface)
+    );
+  }
+}
+
 /* Content, and the side column. */
 @utility grid-cols-content-pane {
   grid-template-columns: minmax(0, 1fr) var(--spacing-pane);
@@ -724,10 +736,11 @@
 @utility grid-cols-sale-line {
   grid-template-columns: minmax(0, 1fr) 264px 80px auto;
 }
-/* The grey track of `Segments`: on a card as pale as the ground, on the ground darker. */
+/* The grey track of `Segments`: on a card and on the front page as pale as the ground, on
+   the ground darker. */
 @utility segment-track {
   background: var(--color-track);
-  [data-card] & {
+  :is([data-card], .front-sky) & {
     background: var(--color-ground);
   }
 }

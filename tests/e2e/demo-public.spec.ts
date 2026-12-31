@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { DEPLOY_URL } from '../../src/app/(site)/welcome/site';
 import { cardOf, expect, homeTitle, main, openMenu, test } from './fixtures';
 import { DEMO_SCREENS, openScreen } from './screens';
@@ -37,7 +37,7 @@ test('a new visitor sees the front page, and the two ways on', async ({ page }) 
   await expect(page).toHaveURL(/:\d+\/$/);
   await expect(page).toHaveTitle('YACMS: clinic software for a small Indian clinic');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Clinic software your front desk can use on day one'
+    'Run your clinic from one simple app'
   );
   await main(page).getByRole('link', { name: 'Put it online' }).click();
   await expect(
@@ -52,20 +52,59 @@ test('a new visitor sees the front page, and the two ways on', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Try the demo as' })).toBeVisible();
 });
 
-test('every picture of the front page loads, also the one for sharing', async ({
-  page,
-}) => {
-  await page.goto('/');
-  for (const picture of await page.getByRole('img').all()) {
+const deskButton = (page: Page, name: string) =>
+  page
+    .getByRole('group', { name: 'Show the app for' })
+    .getByRole('radio', { name, exact: true });
+/** The screens of the chosen desk. Those of the others are there, but switched off. */
+const deskPictures = (page: Page) => main(page).locator('figure:not([inert])');
+
+async function expectLoaded(pictures: Locator) {
+  await expect(pictures).not.toHaveCount(0);
+  for (const picture of await pictures.all()) {
     await picture.scrollIntoViewIfNeeded();
     await expect
       .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
   }
+}
+
+test('every picture of the front page loads, also the one for sharing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const { button } of PEOPLE) {
+    await deskButton(page, button).check();
+    await expectLoaded(deskPictures(page).locator('img').filter({ visible: true }));
+  }
+  await expectLoaded(main(page).locator('img:not(figure *)'));
   const share = page.locator('meta[property="og:image"]');
   const address = await share.getAttribute('content');
   expect(address).toMatch(/^http:\/\/localhost:\d+\//);
   expect((await page.request.get(address!)).headers()['content-type']).toBe('image/jpeg');
+});
+
+test('each desk button shows the screens of that desk', async ({ page }) => {
+  await page.goto('/');
+  const figure = deskPictures(page);
+  await expect(deskButton(page, 'Owner')).toBeChecked();
+  await expect(figure).toHaveCount(1);
+  await expect(figure).toContainText('What came in today');
+  await expect(figure.getByRole('img')).toHaveCount(2);
+
+  await deskButton(page, 'Pharmacy').click();
+  await expect(figure).toHaveCount(1);
+  await expect(figure).toContainText(
+    'What runs low, what expires soon, and sales by strip or by tablet.'
+  );
+  await page.keyboard.press('ArrowRight');
+  await expect(deskButton(page, 'Lab')).toBeChecked();
+  await expect(figure).toHaveCount(1);
+  await expect(figure).toContainText('Which samples are still to be taken');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(figure.getByRole('img')).toHaveCount(1);
+  await expect(figure.getByRole('img', { name: /on a phone/ })).toBeVisible();
 });
 
 test('search engines may read the front page, and other pages still need a login', async ({

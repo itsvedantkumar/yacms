@@ -12,13 +12,13 @@ Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD),
 
 ## Doctor
 
-The patients admitted under this doctor and nobody else's, and their discharge summaries. The front desk can prepare one; only a doctor signs it, and nothing prints before that.
+The patients admitted under this doctor and nobody else's, and their discharge summaries. The front desk can prepare one; only a doctor signs it, and nothing prints before that. A signed summary stays as it is: a correction is a new version.
 
 ![A discharge summary that waits for the doctor's signature](images/doctor.png)
 
 ## Pharmacy
 
-Stock by batch with manufacturing date, expiry and MRP, sales by strip or tablet, low-stock and expiry alerts, Schedule H1 register.
+Stock by batch with manufacturing date, expiry and MRP, a new medicine and its first stock in one step, sales by strip or tablet, low-stock and expiry alerts, Schedule H1 register.
 
 ![The pharmacy's alerts: medicines running low, and batches that have expired or expire soon](images/pharmacy.png)
 
@@ -30,7 +30,7 @@ Bills, and which samples and reports are waiting.
 
 ## Owner
 
-The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab.
+The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab. Bill numbers go on when a new financial year starts.
 
 ![The owner's home screen: money collected today, pending payments, visits, and a chart of the last 14 days](images/owner.png)
 

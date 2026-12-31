@@ -135,6 +135,22 @@ export function Buttons() {
         </States>
       </Specimen>
       <Specimen
+        name="Button of the front page"
+        code="Button, large"
+        use="For the two ways on from the page that presents the app, and nowhere else."
+      >
+        <States columns="small">
+          <State label="Main">
+            <Button size="large" variant="primary">
+              Try the demo
+            </Button>
+          </State>
+          <State label="Other">
+            <Button size="large">Put it online</Button>
+          </State>
+        </States>
+      </Specimen>
+      <Specimen
         name="Button of a form"
         code="SubmitButton"
         use="As wide as the form. It goes off while saving, so a second press cannot make a second bill."
