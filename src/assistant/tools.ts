@@ -4,7 +4,7 @@ import type { Actor } from '@/auth/permissions';
 import { moneyText } from '@/components/money-text';
 import type { Db } from '@/db/client';
 import { istDate } from '@/domain/dates';
-import { NotFoundError, ValidationError } from '@/domain/errors';
+import { ValidationError } from '@/domain/errors';
 import { WEEKDAYS } from '@/domain/sittings';
 import { countUnits, formatExpiry } from '@/domain/stock';
 import {
@@ -22,7 +22,7 @@ import {
 } from '@/services/assistant-links';
 import { listServices } from '@/services/catalog';
 import { listDoctorsWithSittings } from '@/services/doctors';
-import { checkPatient, findDuplicates, findPatientByNumber } from '@/services/patients';
+import { checkPatient, findDuplicates } from '@/services/patients';
 import {
   cleanUploads,
   holdPhotos,
@@ -32,92 +32,58 @@ import {
   PHOTO_PENDING_MINUTES,
   PRESCRIPTIONS_PER_DRAFT,
 } from '@/services/photos';
-import { lookUpMedicines } from '@/services/stock';
+import { lookUpMedicines, unitsInStock } from '@/services/stock';
 import {
   type Applied,
   applyChanges,
-  ChangeRefused,
-  count,
   describeChanges,
   type Done,
-  forChange,
   type FoundPrescription,
-  isRefusal,
-  type Numbered,
-  numbered,
-  ofType,
   patientInput,
 } from './apply';
-import { AREA_WORDS, type LinkArea } from './areas';
+import { ANSWER_TOOLS } from './answers';
+import { AREA_WORDS, type LinkArea, moreAreas } from './areas';
 import {
   AREA_OF,
+  ChangeRefused,
+  count,
   countChanges,
   dayWord,
   type DraftContent,
   findMedicinesSchema,
+  forChange,
+  isRefusal,
   listDoctorsSchema,
   listPricesSchema,
+  type Numbered,
+  numbered,
+  ofType,
   prepareSchema,
   prepareSchemaFor,
-  readArguments,
   saveSchema,
 } from './changes';
 import { WHO_SAYS_YES } from './instructions';
+import { REQUEST_TOOLS } from './requests';
+import {
+  answer,
+  inLines,
+  onOneLine,
+  READ_ONLY,
+  type Tool,
+  tool,
+  type ToolContext,
+  ToolRefusal,
+  type ToolResult,
+} from './tool';
+import {
+  checkVisitChanges,
+  describeVisitChanges,
+  findPeople,
+  patientByNumber,
+  type Person,
+  visitsResult,
+} from './visit-changes';
 
-export type ToolContext = { db: Db; link: OpenedLink };
-export type ToolResult = {
-  content: { type: 'text'; text: string }[];
-  structuredContent?: Record<string, unknown>;
-  isError?: true;
-};
-
-/** The same information twice: `text` is for clients that do not read the other. */
-const answer = (
-  text: string,
-  structuredContent: Record<string, unknown>
-): ToolResult => ({
-  content: [{ type: 'text', text }],
-  structuredContent,
-});
-
-/** Ends a tool with this text for the assistant, and undoes an open transaction. */
-class ToolRefusal extends Error {}
-
-type Tool = {
-  /** The area it belongs to; the others are for every link. */
-  area?: LinkArea;
-  title: string;
-  description: string;
-  annotations: Record<string, boolean>;
-  schemaFor: (areas: LinkArea[]) => z.ZodType;
-  run: (context: ToolContext, args: unknown) => Promise<ToolResult>;
-};
-
-/** Puts the schema and the work of a tool together, so that `run` has typed arguments. */
-function tool<Schema extends z.ZodType>({
-  schema,
-  refused = '',
-  run,
-  ...rest
-}: Omit<Tool, 'schemaFor' | 'run'> & {
-  schema: Schema;
-  schemaFor?: Tool['schemaFor'];
-  /** Ends the answer to arguments that cannot be read. */
-  refused?: string;
-  run: (context: ToolContext, args: z.output<Schema>) => Promise<ToolResult>;
-}): Tool {
-  return {
-    schemaFor: () => schema,
-    ...rest,
-    async run(context, args) {
-      const read = readArguments(schema, args);
-      if ('data' in read) return run(context, read.data);
-      throw new ToolRefusal([read.problems, refused].filter(Boolean).join('\n'));
-    },
-  };
-}
-
-const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 const NOT_PREPARED = 'Nothing was prepared.';
 const NOT_SAVED = 'Nothing was saved.';
 
@@ -125,8 +91,8 @@ const TOOLS: Record<string, Tool> = {
   find_medicines: tool({
     area: 'stock',
     title: 'Find medicines',
-    description:
-      'Find medicines by any part of the name, also those no longer sold: id, name, manufacturer, and the newest batches with expiry, month of manufacture, pack size and MRP. It does not say how much is in stock. Use it before adding stock or a medicine, and use the id of what is there. At most 20 medicines and 10 batches of each.',
+    description: (areas) =>
+      `Find medicines by any part of the name, also those no longer sold: id, name, manufacturer, and the newest batches with expiry, month of manufacture, pack size and MRP. ${areas.includes('stock_counts') ? 'unitsLeft is how many units can still be sold.' : 'It does not say how much is in stock.'} Use it before adding stock or a medicine, and use the id of what is there. At most 20 medicines and 10 batches of each.`,
     annotations: READ_ONLY,
     schema: findMedicinesSchema,
     run: findMedicines,
@@ -172,6 +138,8 @@ const TOOLS: Record<string, Tool> = {
     refused: NOT_SAVED,
     run: save,
   }),
+  ...ANSWER_TOOLS,
+  ...REQUEST_TOOLS,
 };
 
 const isOpenTo = ({ area }: Tool, areas: LinkArea[]) => !area || areas.includes(area);
@@ -183,7 +151,8 @@ export function toolList(areas: LinkArea[]) {
     .map(([name, { title, description, annotations, schemaFor }]) => {
       const inputSchema = z.toJSONSchema(schemaFor(areas), { io: 'input' });
       delete inputSchema.$schema;
-      return { name, title, description, inputSchema, annotations };
+      const words = typeof description === 'string' ? description : description(areas);
+      return { name, title, description: words, inputSchema, annotations };
     });
 }
 
@@ -210,8 +179,13 @@ async function findMedicines(
   { query }: z.output<typeof findMedicinesSchema>
 ): Promise<ToolResult> {
   const found = await lookUpMedicines(db, link.actor, query);
+  const ids = found.map(({ id }) => id);
+  const left = link.areas.includes('stock_counts')
+    ? await unitsInStock(db, link.actor, ids)
+    : null;
   const list = found.map(({ id, name, manufacturer, unit, isActive, batches }) => ({
     ...{ id, name, manufacturer, unit, sold: isActive },
+    ...(left && { unitsLeft: left.get(id) ?? 0 }),
     batches: batches.map(({ batchNo, expiry, mfgDate, packSize, packMrpPaise }) => ({
       batchNo,
       expiry: formatExpiry(expiry),
@@ -220,14 +194,20 @@ async function findMedicines(
       packMrp: moneyText(packMrpPaise),
     })),
   }));
-  const lines = list.flatMap(({ id, name, manufacturer, unit, sold, batches }) => [
-    `id ${id}: ${name}, manufacturer ${manufacturer ?? 'not given'}, counted in ${unit}${sold ? '' : ', no longer sold'}`,
-    ...batches.map(
+  const lines = list.flatMap(({ id, name, manufacturer, unit, sold, ...more }) => [
+    [
+      `id ${id}: ${name}, manufacturer ${manufacturer ?? 'not given'}, counted in ${unit}`,
+      ...(more.unitsLeft === undefined
+        ? []
+        : [`${countUnits(more.unitsLeft, unit)} left`]),
+      ...(sold ? [] : ['no longer sold']),
+    ].join(', '),
+    ...more.batches.map(
       ({ batchNo, expiry, manufactured, packSize, packMrp }) =>
         `  batch ${batchNo}: made ${manufactured ?? 'not given'}, expires ${expiry}, pack of ${packSize}, MRP ${packMrp} rupees a pack`
     ),
   ]);
-  const text = lines.join('\n') || 'No medicine has this in its name.';
+  const text = inLines(lines) || 'No medicine has this in its name.';
   return answer(text, { medicines: list });
 }
 
@@ -264,7 +244,7 @@ async function listDoctors({ db, link }: ToolContext): Promise<ToolResult> {
         `  sitting id ${id}: ${day} ${start} to ${end}, at most ${maxPatients} patients`
     ),
   ]);
-  return answer(lines.join('\n') || 'There are no doctors yet.', { doctors: list });
+  return answer(inLines(lines) || 'There are no doctors yet.', { doctors: list });
 }
 
 async function listPrices(
@@ -280,8 +260,7 @@ async function listPrices(
       `id ${id}: ${name}, ${price} rupees${onList ? '' : ', no longer on the list'}`
   );
   const title = `The ${list} price list`;
-  const text =
-    lines.length > 0 ? [`${title}:`, ...lines].join('\n') : `${title} is empty.`;
+  const text = lines.length > 0 ? inLines([`${title}:`, ...lines]) : `${title} is empty.`;
   return answer(text, { list, items });
 }
 
@@ -298,6 +277,8 @@ type StoredDraft = DraftContent & {
     FoundPrescription,
     'position' | 'patientId' | 'patientNo' | 'writtenOn'
   >[];
+  /** Whose visits and details are changed. Not in a draft from before there were such. */
+  people?: Person[];
 };
 
 async function prepare(
@@ -307,7 +288,7 @@ async function prepare(
   const { supplier, changes } = content;
   assertAreas(link, content);
   const all = numbered(changes);
-  const people = ofType(all, 'patient');
+  const newPatients = ofType(all, 'patient');
   const prescriptions = ofType(all, 'prescription');
   assertPhotosFit(content);
   // Without the new patients: a rollback does not give their numbers back.
@@ -317,46 +298,60 @@ async function prepare(
   const draftId = randomUUID();
   await cleanDrafts(db);
   await cleanUploads(db);
-  const { applied, alike, found } = await refusedAs(NOT_PREPARED, async () => {
-    await checkPeople(people);
-    await checkPrescriptions(prescriptions);
-    // One transaction from the trial to the draft, so that of two calls at the same time
-    // the link does the work of one only, on one connection.
-    return db.transaction(async (tx) => {
-      await holdLink(tx, link);
-      const applied = await tryOut(tx, (trial) =>
-        applyChanges(trial, link.actor, { draftId, supplier, changes: others })
-      );
-      assertChangesSomething(applied);
-      const alike = await findLookAlikes(tx, link.actor, people);
-      const newBatches = applied.stock
-        .filter(({ isKnownBatch }) => !isKnownBatch)
-        .map(({ position }) => position);
-      const now = new Date();
-      // Before the patients are looked up: without a photo of its own a link does not
-      // learn whether a number is somebody's.
-      await holdAllPhotos(tx, link, draftId, content, now);
-      const found = await findPrescriptions(tx, link.actor, prescriptions);
-      const stored: StoredDraft = {
-        ...{ ...content, newBatches },
-        prescriptions: found.map(({ position, patientId, patientNo, writtenOn }) => ({
-          ...{ position, patientId, patientNo, writtenOn },
-        })),
-      };
-      // Before the answer: it counts how many patients the link has asked about.
-      const draft = {
-        ...{ id: draftId, content: stored, items: countChanges(changes) },
-        patients: people.length + prescriptions.length,
-        // All of them, for `save` to know who is new since. The answer has fewer.
-        lookAlikes: patientNumbers(alike),
-      };
-      await keepDraft(tx, link, draft, now);
-      return { applied, alike, found };
-    });
-  });
+  const { applied, alike, found, visitBlocks } = await refusedAs(
+    NOT_PREPARED,
+    async () => {
+      await checkPeople(newPatients);
+      await checkPrescriptions(prescriptions);
+      await checkVisitChanges(all);
+      // One transaction from the trial to the draft, so that of two calls at the same time
+      // the link does the work of one only, on one connection.
+      return db.transaction(async (tx) => {
+        await holdLink(tx, link);
+        const people = await findPeople(tx, link.actor, all);
+        const { applied, visitBlocks } = await tryOut(tx, async (trial) => {
+          const draft = { draftId, supplier, changes: others, people };
+          const applied = await applyChanges(trial, link.actor, draft);
+          const done = [others, people, applied] as const;
+          const visitBlocks = await describeVisitChanges(trial, link.actor, ...done);
+          return { applied, visitBlocks };
+        });
+        assertChangesSomething(applied);
+        const alike = await findLookAlikes(tx, link.actor, newPatients);
+        const newBatches = applied.stock
+          .filter(({ isKnownBatch }) => !isKnownBatch)
+          .map(({ position }) => position);
+        const now = new Date();
+        // Before the patients are looked up: without a photo of its own a link does not
+        // learn whether a number is somebody's.
+        await holdAllPhotos(tx, link, draftId, content, now);
+        const found = await findPrescriptions(tx, link.actor, prescriptions);
+        const stored: StoredDraft = {
+          ...{ ...content, newBatches },
+          prescriptions: found.map(({ position, patientId, patientNo, writtenOn }) => ({
+            ...{ position, patientId, patientNo, writtenOn },
+          })),
+          people: people.map(({ position, patientId, patientNo }) => ({
+            ...{ position, patientId, patientNo },
+            visitType: applied.booked.find((visit) => visit.position === position)
+              ?.visitType,
+          })),
+        };
+        // Before the answer: it counts how many patients the link has asked about.
+        const draft = {
+          ...{ id: draftId, content: stored, items: countChanges(changes) },
+          patients: newPatients.length + prescriptions.length + people.length,
+          // All of them, for `save` to know who is new since. The answer has fewer.
+          lookAlikes: patientNumbers(alike),
+        };
+        await keepDraft(tx, link, draft, now);
+        return { applied, alike, found, visitBlocks };
+      });
+    }
+  );
 
   const shown = firstLookAlikes(alike);
-  const summary = describeChanges(content, applied, shown, found);
+  const summary = describeChanges(content, applied, shown, found, visitBlocks);
   const lookAlikes = patientNumbers(shown);
   const notes = [
     `Draft id: ${draftId}. After a yes, call save with it within ${DRAFT_MINUTES} minutes.`,
@@ -395,15 +390,15 @@ async function save(
     }
     // Written by `prepare` from checked arguments.
     const content = draft.content as StoredDraft;
-    const { supplier, changes, newBatches } = content;
+    const { supplier, changes, newBatches, people = [] } = content;
     // The person may have another role by now.
     assertAreas(link, content);
     const all = numbered(changes);
     const others = all.filter(({ change }) => change.type !== 'prescription');
-    const people = ofType(all, 'patient');
-    if (people.length > 0) await lockNewPatients(tx);
+    const newPatients = ofType(all, 'patient');
+    if (newPatients.length > 0) await lockNewPatients(tx);
     // Before any of them is registered, so that they are not compared with each other.
-    const alike = await findLookAlikes(tx, link.actor, people);
+    const alike = await findLookAlikes(tx, link.actor, newPatients);
     const numbers = patientNumbers(alike);
     if (numbers.some((patientNo) => !draft.lookAlikes.includes(patientNo))) {
       throw new ToolRefusal(
@@ -417,14 +412,14 @@ async function save(
       );
     }
     const applied = await refusedAs(NOT_SAVED, () =>
-      applyChanges(tx, link.actor, { draftId, supplier, changes: others })
+      applyChanges(tx, link.actor, { draftId, supplier, changes: others, people })
     );
     const since = applied.stock.find(
       ({ position, isKnownBatch }) => isKnownBatch && newBatches.includes(position)
     );
     if (since) {
       throw new ToolRefusal(
-        `Change ${since.position} (${since.name}): this batch was added in the meantime. Call prepare again.`
+        `Change ${since.position} (${onOneLine(since.name)}): this batch was added in the meantime. Call prepare again.`
       );
     }
     const result = savedResult(
@@ -444,6 +439,11 @@ function assertAreas(
   if (billPhotos) needed.push('stock');
   const lacking = needed.find((area) => !areas.includes(area));
   if (!lacking) return;
+  if (moreAreas(actor).includes(lacking)) {
+    throw new ToolRefusal(
+      `This link cannot do that yet: ${AREA_WORDS[lacking]}. The owner can allow it in Settings, Assistants.`
+    );
+  }
   throw new ToolRefusal(
     `This link cannot add ${AREA_WORDS[lacking]}: ${actor.name} may not do that in the app.`
   );
@@ -458,7 +458,7 @@ async function refusedAs<Result>(
     return await work();
   } catch (error) {
     if (!(error instanceof ChangeRefused)) throw error;
-    throw new ToolRefusal(`${error.message} ${outcome}`);
+    throw new ToolRefusal(onOneLine(`${error.message} ${outcome}`));
   }
 }
 
@@ -482,8 +482,15 @@ async function tryOut<Result>(
   }
 }
 
-function assertChangesSomething({ medicines, doctors, prices }: Applied): void {
-  const idle = [...medicines, ...doctors, ...prices].find(({ words }) => !words);
+/** Not of patient details: "this is already so" would confirm a guessed phone number. */
+function assertChangesSomething(applied: Applied): void {
+  const { medicines, doctors, prices, daysOff } = applied;
+  const idle =
+    [...medicines, ...doctors, ...prices].find(({ words }) => !words) ??
+    daysOff.find(
+      ({ position }) =>
+        !daysOff.some((other) => other.position === position && other.isChanged)
+    );
   if (idle) throw new ChangeRefused(`Change ${idle.position}: this is already so.`);
 }
 
@@ -585,12 +592,7 @@ async function findPrescriptions(
   for (const { position, change } of prescriptions) {
     const { patientNo, photos, writtenOn = istDate() } = change;
     const patient = await forChange(position, 'prescription', async () => {
-      const patient = await findPatientByNumber(db, actor, patientNo);
-      if (!patient) {
-        throw new NotFoundError(
-          "No patient has this number. Ask the person to read it from the patient's card or a receipt."
-        );
-      }
+      const patient = await patientByNumber(db, actor, patientNo);
       // Kept in one draft, the two would show as one with its pages mixed.
       const earlier = found.find(
         (other) => other.patientId === patient.id && other.writtenOn === writtenOn
@@ -671,9 +673,11 @@ const patientNumbers = (alike: LookAlikes): string[] => [
 
 /** Of patients the number only: it is kept with the draft. */
 function savedResult(
-  { stock, medicines, doctors, prices, patients }: Applied,
+  applied: Applied,
   { billPhotos, prescriptions }: KeptPhotos
 ): SavedResult {
+  const { stock, medicines, doctors, prices, patients } = applied;
+  const visits = visitsResult(applied);
   const newWithStock = stock
     .filter(({ newMedicine }) => newMedicine !== null)
     .map(({ name, added }) => ({ name, id: added.medicineId }));
@@ -706,13 +710,14 @@ function savedResult(
         ({ patientNo, photos }) => `${patientNo} (${count(photos, 'photo')})`
       ),
     ],
+    ...visits.lines,
   ];
-  const text = [
+  const text = inLines([
     'Saved.',
     ...lines
       .filter(([, entries]) => entries.length > 0)
       .map(([title, entries]) => `${title}: ${entries.join('; ')}`),
-  ].join('\n');
+  ]);
   const idsOf = (entries: { id: number }[]) => [...new Set(entries.map(({ id }) => id))];
   return {
     text,
@@ -729,6 +734,7 @@ function savedResult(
       patients: patients.map(({ patientNo }) => ({ patientNo })),
       billPhotos,
       prescriptions,
+      ...visits.structured,
     },
   };
 }

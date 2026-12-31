@@ -5,10 +5,16 @@ import { Button } from '@/components/button';
 import { TextAreaField } from '@/components/field';
 import { textAreaClass } from '@/components/input-class';
 
-type Props = { message: string; personName: string; onClose: () => void };
+type Props = {
+  message: string;
+  personName: string;
+  /** It also answers questions. */
+  isExtended: boolean;
+  onClose: () => void;
+};
 
 /** The message with the link in it. It cannot be shown again after this. */
-export function NewLink({ message, personName, onClose }: Props) {
+export function NewLink({ message, personName, isExtended, onClose }: Props) {
   const [result, setResult] = useState('');
 
   async function copy() {
@@ -41,8 +47,9 @@ export function NewLink({ message, personName, onClose }: Props) {
         {result}
       </p>
       <p className="text-small text-quiet">
-        Whoever has this link can add to the app as {personName}. Turn it off here if it
-        gets lost.
+        Whoever has this link can add to the app as {personName}
+        {isExtended && " and read patients' names in it"}. It never makes bills or
+        payments. Turn it off here if it gets lost.
       </p>
     </div>
   );

@@ -17,7 +17,7 @@ Typing a supplier's bill, a price list or a doctor's timings into the app is slo
 ## Rejected
 
 - **A bot of the clinic's own:** the clinic would pay for and run an AI.
-- **Tick boxes per link:** one more choice, and the person's own rights already bound it.
+- **Tick boxes per link:** one more choice, and the person's own rights already bound it. Replaced by [0013](0013-answers-and-visits.md): one switch for links that also read.
 - **Approval inside the app instead of in the chat:** someone would have to open the app for every photo.
 - **A confirmation code computed from the changes instead of a stored draft:** assistants do not resend long input unchanged.
 - **Limits in Redis:** a second store for a handful of counters.

@@ -11,14 +11,15 @@ import {
   vi,
 } from 'vitest';
 import { auditHref, auditSentence } from '@/app/(app)/reports/audit/sentence';
-import { linkAreas } from '@/assistant/areas';
+import { linkAreas, moreAreas } from '@/assistant/areas';
 import type { Actor } from '@/auth/permissions';
 import * as session from '@/auth/session';
 import type { Db } from '@/db/client';
 import { assistantDrafts, assistantLinks, auditLog, users } from '@/db/schema';
-import { ForbiddenError, NotFoundError } from '@/domain/errors';
+import { ConflictError, ForbiddenError, NotFoundError } from '@/domain/errors';
 import {
   cleanDrafts,
+  countNames,
   createAssistantLink,
   finishDraft,
   holdLink,
@@ -28,6 +29,7 @@ import {
   type OpenedLink,
   openLink,
   revokeAssistantLink,
+  setLinkExtended,
   takeDraft,
 } from '@/services/assistant-links';
 import { createPatient } from '@/services/patients';
@@ -100,6 +102,31 @@ test('each role may add to the areas of its permissions, a doctor to none', () =
   ]);
 });
 
+/** What the switch gives the front desk. */
+const OF_DESK = [
+  ...['day', 'visits', 'days_off', 'patient_details', 'find_patients', 'dues'],
+];
+
+test('the switch gives each role what its permissions allow, a doctor nothing', () => {
+  expect([owner, front, pharm, lab, doctor].map((actor) => moreAreas(actor))).toEqual([
+    [...OF_DESK, 'stock_counts'],
+    OF_DESK,
+    ['day', 'find_patients', 'stock_counts'],
+    ['day', 'find_patients'],
+    [],
+  ]);
+  vi.stubEnv('REQUESTS_GITHUB_REPO', 'someone/clinic');
+  expect(moreAreas(lab)).not.toContain('requests');
+  vi.stubEnv('REQUESTS_GITHUB_TOKEN', 'key');
+  expect(moreAreas(lab)).toContain('requests');
+  expect(moreAreas(doctor)).toEqual([]);
+  vi.stubEnv('REQUESTS_GITHUB_REPO', 'someone/clinic/issues?x=');
+  expect(moreAreas(lab)).not.toContain('requests');
+  vi.stubEnv('REQUESTS_GITHUB_REPO', 'someone/clinic');
+  vi.stubEnv('DEMO_PUBLIC', '1');
+  expect(moreAreas(lab)).not.toContain('requests');
+});
+
 describe('making, listing and turning off links', () => {
   test('only the owner makes, lists and turns off links', async () => {
     const { id } = await make(pharm);
@@ -109,6 +136,7 @@ describe('making, listing and turning off links', () => {
         () => listAssistantLinks(db, actor),
         () => linkPeople(db, actor),
         () => revokeAssistantLink(db, actor, { linkId: id }),
+        () => setLinkExtended(db, actor, { linkId: id, isExtended: true }),
       ];
       for (const call of calls) await expect(call()).rejects.toThrow(ForbiddenError);
     }
@@ -173,10 +201,12 @@ describe('making, listing and turning off links', () => {
       {
         ...{ id: amit.id, fullName: 'Amit Test', role: 'pharmacy' },
         areas: ['stock', 'patients', 'prescriptions'],
+        more: ['day', 'find_patients', 'stock_counts'],
       },
       {
         ...{ id: zoya.id, fullName: 'Zoya Test', role: 'lab' },
         areas: ['patients', 'prescriptions'],
+        more: ['day', 'find_patients'],
       },
     ]);
   });
@@ -220,8 +250,9 @@ describe('making, listing and turning off links', () => {
       [off.id, 'off'],
     ]);
     expect(rows[0]).toEqual({
-      ...{ id: newest.id, label: 'New', state: 'working' },
+      ...{ id: newest.id, label: 'New', state: 'working', isExtended: false },
       areas: ['patients', 'prescriptions'],
+      more: OF_DESK,
       ...{ personName: front.name, personRole: 'front_desk' },
       ...{ createdAt: newest.createdAt, lastUsedAt: null },
     });
@@ -247,6 +278,103 @@ describe('making, listing and turning off links', () => {
     expect(await db.$count(auditLog, isRevoke)).toBe(1);
     const unknown = revokeAssistantLink(db, owner, { linkId: 999_999 });
     await expect(unknown).rejects.toThrow(new NotFoundError('Link not found.'));
+  });
+});
+
+describe('letting a link answer questions and change visits', () => {
+  const areasOf = async (token: string) => {
+    const result = await openLink(db, token);
+    if (result === null || typeof result === 'string') throw new Error(`Got ${result}`);
+    return result.link.areas;
+  };
+  const saidOf = async (linkId: number) => {
+    const { entries } = await auditTrail(db, owner, { page: 1 });
+    return entries
+      .filter(({ entityId, action }) => entityId === linkId && action !== 'login')
+      .map(auditSentence);
+  };
+
+  test('a link cannot until the owner lets it, and then until the owner stops it', async () => {
+    const link = await make(front);
+    const base = ['patients', 'prescriptions'];
+    expect(await areasOf(tokenOf(link))).toEqual(base);
+    const set = (isExtended: boolean) =>
+      setLinkExtended(db, owner, { linkId: link.id, isExtended });
+    await set(false);
+    await set(true);
+    await set(true);
+    expect(await areasOf(tokenOf(link))).toEqual([...base, ...OF_DESK]);
+    expect((await rowOf(link.id)).extendedBy).toBe(owner.id);
+    expect(await listAssistantLinks(db, owner)).toMatchObject([
+      { isExtended: true, areas: [...base, ...OF_DESK], more: OF_DESK },
+    ]);
+    await set(false);
+    expect(await areasOf(tokenOf(link))).toEqual(base);
+    expect((await rowOf(link.id)).revokedAt).toBeNull();
+    const name = `Helper for ${front.name}`;
+    // Setting what is so already is not logged.
+    expect(await saidOf(link.id)).toEqual([
+      `Stopped the assistant link ${name} from answering questions and changing visits`,
+      `Let the assistant link ${name} answer questions and change visits`,
+      `Made the assistant link ${name}`,
+    ]);
+  });
+
+  test('it can be allowed when the link is made, which the log says too', async () => {
+    const input = { userId: lab.id, label: 'Helper', isExtended: true };
+    const link = await createAssistantLink(db, owner, input);
+    expect(await areasOf(tokenOf(link))).toContain('find_patients');
+    expect(await saidOf(link.id)).toHaveLength(2);
+  });
+
+  test('with a new role it has what that role may', async () => {
+    const person = await makeActor(db, 'front_desk');
+    const link = await make(person);
+    await setLinkExtended(db, owner, { linkId: link.id, isExtended: true });
+    const become = (role: 'lab' | 'doctor') =>
+      db.update(users).set({ role }).where(eq(users.id, person.id));
+    await become('lab');
+    expect(await areasOf(tokenOf(link))).toEqual([
+      ...['patients', 'prescriptions', 'day', 'find_patients'],
+    ]);
+    await become('doctor');
+    expect(await openLink(db, tokenOf(link))).toBeNull();
+  });
+
+  test('a link that is off or does not exist cannot be allowed anything', async () => {
+    const { id } = await make(front);
+    await revokeAssistantLink(db, owner, { linkId: id });
+    const allow = (linkId: number) =>
+      setLinkExtended(db, owner, { linkId, isExtended: true });
+    await expect(allow(id)).rejects.toThrow(
+      new ConflictError('This link is turned off.')
+    );
+    await expect(allow(999_999)).rejects.toThrow(new NotFoundError('Link not found.'));
+    expect((await rowOf(id)).extendedAt).toBeNull();
+  });
+
+  test('500 names in 24 hours, one entry in the log for them', async () => {
+    const link = await opened(front);
+    const start = later(0);
+    const at = (ms: number) => new Date(start.getTime() + ms);
+    const isNames = eq(auditLog.action, 'assistant_link.names');
+    const logged = await db.$count(auditLog, isNames);
+    await countNames(db, link, 0, start);
+    expect(await db.$count(auditLog, isNames)).toBe(logged);
+    await countNames(db, link, 300, start);
+    await countNames(db, link, 199, at(HOUR));
+    const refused = countNames(db, link, 2, at(2 * HOUR));
+    await expect(refused).rejects.toThrow(
+      'This link has shown 500 names of patients in 24 hours, the most it may. Look in the app.'
+    );
+    await countNames(db, link, 1, at(2 * HOUR));
+    await expect(countNames(db, link, 1, at(DAY - 1))).rejects.toThrow('500 names');
+    expect(await db.$count(auditLog, isNames)).toBe(logged + 1);
+    // Another link counts for itself.
+    await countNames(db, await opened(front), 10, at(2 * HOUR));
+    await countNames(db, link, 500, at(DAY + 1));
+    expect(await db.$count(auditLog, isNames)).toBe(logged + 3);
+    await expect(countNames(db, link, 1, at(DAY + 2))).rejects.toThrow('500 names');
   });
 });
 

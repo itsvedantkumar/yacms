@@ -15,7 +15,7 @@ import {
   sql,
   sum,
 } from 'drizzle-orm';
-import { type LinkArea, linkAreas } from '@/assistant/areas';
+import { type LinkArea, linkAreas, moreAreas } from '@/assistant/areas';
 import { type Actor, assertCan, type Role, toActor } from '@/auth/permissions';
 import { actorColumns, isActiveDoctor, loadActor } from '@/auth/session';
 import type { Db } from '@/db/client';
@@ -28,14 +28,15 @@ import {
 } from '@/db/schema';
 import { appUrl } from '@/domain/app-url';
 import { assertNotPublicDemo } from '@/domain/demo';
-import { NotFoundError, ValidationError } from '@/domain/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { logAudit } from './audit';
 import { hashToken } from './bills/share';
 import { dropUploads } from './photos';
 
 /*
- * Private links through which the AI assistant of a member of staff adds to the app, and
- * the drafts it prepares. The rules are in docs/spec.md, section 2, "Assistant links".
+ * Private links through which the AI assistant of a member of staff adds to the app and,
+ * where the owner allows it, answers questions and changes visits; and the drafts it
+ * prepares. The rules are in docs/spec.md, section 2, "Assistant links".
  */
 
 export const LINK_IDLE_DAYS = 30;
@@ -48,6 +49,7 @@ export const PATIENTS_PER_DRAFT = 10;
 export const DRAFTS_PER_HOUR = 60;
 export const SAVED_CHANGES_PER_DAY = 500;
 export const PATIENT_CHECKS_PER_DAY = 100;
+export const NAMES_PER_DAY = 500;
 export const DRAFT_KEEP_HOURS = 24;
 
 const MAX_LABEL = 40;
@@ -67,7 +69,12 @@ export type AssistantLinkRow = {
   label: string;
   personName: string;
   personRole: Role;
+  /** All it can do now. */
   areas: LinkArea[];
+  /** Whether it also answers questions and changes visits. */
+  isExtended: boolean;
+  /** What that comes to for this person, also while it is off. */
+  more: LinkArea[];
   createdAt: Date;
   lastUsedAt: Date | null;
   state: LinkState;
@@ -88,6 +95,10 @@ function linkState(link: LinkTimes, areas: LinkArea[], now: Date): LinkState {
   return now > idleEnd(link) ? 'expired' : 'working';
 }
 
+function areasOf(person: Actor, { extendedAt }: { extendedAt: Date | null }): LinkArea[] {
+  return [...linkAreas(person), ...(extendedAt ? moreAreas(person) : [])];
+}
+
 /** Working ones first, then newest; without those off or expired for over 30 days. */
 export async function listAssistantLinks(
   db: Db,
@@ -100,12 +111,14 @@ export async function listAssistantLinks(
   );
   const isWorking = ({ state }: { state: LinkState }) => state === 'working';
   return [...rows.filter(isWorking), ...rows.filter((row) => !isWorking(row))].map(
-    ({ link, person, areas, state }) => ({
+    ({ link, person, areas, more, state }) => ({
       id: link.id,
       label: link.label,
       personName: person.fullName,
       personRole: person.role,
       areas,
+      isExtended: link.extendedAt !== null,
+      more,
       createdAt: link.createdAt,
       lastUsedAt: link.lastUsedAt,
       state,
@@ -123,6 +136,7 @@ async function loadLinks(db: Db, now: Date) {
         createdAt: assistantLinks.createdAt,
         lastUsedAt: assistantLinks.lastUsedAt,
         revokedAt: assistantLinks.revokedAt,
+        extendedAt: assistantLinks.extendedAt,
       },
       person: { ...actorColumns, isActive: users.isActive },
     })
@@ -131,8 +145,10 @@ async function loadLinks(db: Db, now: Date) {
     .leftJoin(doctors, isActiveDoctor)
     .orderBy(desc(assistantLinks.id));
   return rows.map(({ link, person }) => {
-    const areas = person.isActive ? linkAreas(toActor(person, person)) : [];
-    return { link, person, areas, state: linkState(link, areas, now) };
+    const actor = person.isActive ? toActor(person, person) : null;
+    const areas = actor ? areasOf(actor, link) : [];
+    const more = actor ? moreAreas(actor) : [];
+    return { link, person, areas, more, state: linkState(link, areas, now) };
   });
 }
 
@@ -140,7 +156,9 @@ async function loadLinks(db: Db, now: Date) {
 export async function linkPeople(
   db: Db,
   actor: Actor
-): Promise<{ id: number; fullName: string; role: Role; areas: LinkArea[] }[]> {
+): Promise<
+  { id: number; fullName: string; role: Role; areas: LinkArea[]; more: LinkArea[] }[]
+> {
   assertCan(actor, 'user.manage');
   const people = await db
     .select(actorColumns)
@@ -150,8 +168,11 @@ export async function linkPeople(
     .orderBy(asc(users.fullName), asc(users.id));
   return people.flatMap((person) => {
     const { id, fullName, role } = person;
-    const areas = linkAreas(toActor(person, person));
-    return areas.length > 0 ? [{ id, fullName, role, areas }] : [];
+    const actor = toActor(person, person);
+    const areas = linkAreas(actor);
+    return areas.length > 0
+      ? [{ id, fullName, role, areas, more: moreAreas(actor) }]
+      : [];
   });
 }
 
@@ -159,7 +180,7 @@ export async function linkPeople(
 export async function createAssistantLink(
   db: Db,
   actor: Actor,
-  input: { userId: number; label: string }
+  input: { userId: number; label: string; isExtended?: boolean }
 ): Promise<{ id: number; url: string }> {
   assertCan(actor, 'user.manage');
   assertNotPublicDemo();
@@ -185,14 +206,53 @@ export async function createAssistantLink(
     }
     const [link] = await tx
       .insert(assistantLinks)
-      .values({ tokenHash: hashToken(token), userId, label, createdBy: actor.id })
+      .values({
+        ...{ tokenHash: hashToken(token), userId, label, createdBy: actor.id },
+        ...(input.isExtended ? extendedNow(actor) : {}),
+      })
       .returning({ id: assistantLinks.id });
     await logAudit(tx, actor, 'assistant_link.create', 'assistant_link', link!.id, {
       userId,
     });
+    if (input.isExtended) {
+      await logAudit(tx, actor, 'assistant_link.extend', 'assistant_link', link!.id);
+    }
     return link!.id;
   });
   return { id, url: `${appUrl()}/api/assistant/${token}` };
+}
+
+const extendedNow = (actor: Actor) => ({
+  extendedAt: new Date(),
+  extendedBy: actor.id,
+});
+
+/** Lets a link answer questions and change visits, or stops it, from the next request on. */
+export async function setLinkExtended(
+  db: Db,
+  actor: Actor,
+  { linkId, isExtended }: { linkId: number; isExtended: boolean }
+): Promise<void> {
+  assertCan(actor, 'user.manage');
+  const { id, revokedAt, extendedAt } = assistantLinks;
+  await db.transaction(async (tx) => {
+    const isOther = isExtended ? isNull(extendedAt) : isNotNull(extendedAt);
+    const [changed] = await tx
+      .update(assistantLinks)
+      .set(isExtended ? extendedNow(actor) : { extendedAt: null, extendedBy: null })
+      .where(and(eq(id, linkId), isNull(revokedAt), isOther))
+      .returning({ id });
+    if (changed) {
+      const action = isExtended ? 'assistant_link.extend' : 'assistant_link.restrict';
+      return logAudit(tx, actor, action, 'assistant_link', linkId);
+    }
+    const [link] = await tx
+      .select({ revokedAt })
+      .from(assistantLinks)
+      .where(eq(id, linkId));
+    if (!link) throw new NotFoundError('Link not found.');
+    if (link.revokedAt) throw new ConflictError('This link is turned off.');
+  });
 }
 
 /** For good, from the next request on. Nothing changes for a link that is off already. */
@@ -246,6 +306,7 @@ export async function openLink(
       createdAt: assistantLinks.createdAt,
       lastUsedAt: assistantLinks.lastUsedAt,
       revokedAt: assistantLinks.revokedAt,
+      extendedAt: assistantLinks.extendedAt,
       clinicName: clinicSettings.clinicName,
     })
     .from(assistantLinks)
@@ -254,7 +315,7 @@ export async function openLink(
   if (!found) return null;
   const person = await loadActor(db, found.userId);
   if (!person) return null;
-  const areas = linkAreas(person);
+  const areas = areasOf(person, found);
   const state = linkState(found, areas, now);
   if (state === 'expired') return 'expired';
   if (state !== 'working') return null;
@@ -279,6 +340,42 @@ export async function openLink(
   const { id: linkId, label, clinicName } = found;
   const actor = { ...person, assistantLinkId: linkId };
   return { link: { linkId, label, actor, areas, clinicName } };
+}
+
+/**
+ * Counts the patients in an answer before it is given, or refuses it. Each counts every
+ * time it is shown, and a search that finds nobody counts as one. The first of each 24
+ * hours is in the log.
+ */
+export async function countNames(
+  db: Db,
+  { linkId, actor }: OpenedLink,
+  count: number,
+  now = new Date()
+): Promise<void> {
+  if (count === 0) return;
+  const { id, namesStart, namesCount } = assistantLinks;
+  const isNewWindow = sql`(${isNull(namesStart)} or ${lt(namesStart, before(now, DAY))})`;
+  const total = sql<number>`case when ${isNewWindow} then ${count}::int else coalesce(${namesCount}, 0) + ${count}::int end`;
+  await db.transaction(async (tx) => {
+    const [counted] = await tx
+      .update(assistantLinks)
+      .set({
+        namesStart: sql`case when ${isNewWindow} then ${sql.param(now, namesStart)} else ${namesStart} end`,
+        namesCount: total,
+      })
+      .where(and(eq(id, linkId), lte(total, NAMES_PER_DAY)))
+      .returning({ namesStart, namesCount });
+    if (!counted) {
+      throw new ValidationError(
+        `This link has shown ${NAMES_PER_DAY} names of patients in 24 hours, the most it may. Look in the app.`
+      );
+    }
+    const isFirst =
+      counted.namesCount === count && counted.namesStart?.getTime() === now.getTime();
+    if (!isFirst) return;
+    await logAudit(tx, actor, 'assistant_link.names', 'assistant_link', linkId);
+  });
 }
 
 /*

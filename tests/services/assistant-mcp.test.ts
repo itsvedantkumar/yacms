@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { asc, eq, gt, type SQL, sql } from 'drizzle-orm';
-import { NextRequest } from 'next/server';
 import {
   afterAll,
   afterEach,
@@ -11,7 +10,6 @@ import {
   test,
   vi,
 } from 'vitest';
-import * as pathRoute from '@/app/api/assistant/[token]/route';
 import * as headerRoute from '@/app/api/assistant/route';
 import type { Actor } from '@/auth/permissions';
 import { getDb } from '@/db/client';
@@ -32,9 +30,22 @@ import {
 } from '@/db/schema';
 import { WEEKDAYS } from '@/domain/sittings';
 import { GST_RATES } from '@/domain/stock';
-import { createAssistantLink, revokeAssistantLink } from '@/services/assistant-links';
+import { revokeAssistantLink } from '@/services/assistant-links';
 import { createPatient } from '@/services/patients';
 import { receiveStock } from '@/services/stock';
+import {
+  type Answer,
+  call,
+  linkFor as makeLink,
+  type ListedTool,
+  prepare,
+  refusal,
+  rpc,
+  save,
+  type Send,
+  send,
+  type Sent,
+} from '../helpers/assistant';
 import { createTestDb, type TestDb } from '../helpers/db';
 import {
   makeActor,
@@ -76,97 +87,7 @@ afterAll(() => testDb.close());
 
 // Talking to the endpoint as an assistant does
 
-type Send = {
-  method?: 'GET' | 'POST';
-  body?: unknown;
-  raw?: string;
-  headers?: Record<string, string>;
-  /** The token goes into the `Authorization` header instead of the address. */
-  isBearer?: boolean;
-};
-
-type ListedTool = {
-  name: string;
-  annotations: Record<string, boolean>;
-  inputSchema: {
-    type: string;
-    properties: Record<
-      string,
-      { items?: { oneOf: { properties: { type: { const: string } } }[] } }
-    >;
-    additionalProperties: boolean;
-  };
-};
-type AnswerData = Record<string, unknown> & { draft: string; summary: string };
-/** Of `result` and `error` one is there, and of `result` what the method answers. */
-type Reply = {
-  error: { code: number; message: string };
-  result: {
-    protocolVersion: string;
-    instructions: string;
-    tools: ListedTool[];
-    content: { text: string }[];
-    isError?: true;
-    structuredContent: AnswerData;
-  };
-};
-type Sent = { status: number; response: Response; text: string; json: Reply };
-
-async function send(
-  token: string,
-  { method = 'POST', isBearer, ...rest }: Send = {}
-): Promise<Sent> {
-  const body = method === 'GET' ? undefined : (rest.raw ?? JSON.stringify(rest.body));
-  const headers = new Headers(
-    method === 'GET' ? {} : { 'content-type': 'application/json' }
-  );
-  if (isBearer) headers.set('authorization', `Bearer ${token}`);
-  for (const [name, value] of Object.entries(rest.headers ?? {}))
-    headers.set(name, value);
-  const url = `http://localhost:3000/api/assistant${isBearer ? '' : `/${token}`}`;
-  const request = new NextRequest(url, { method, headers, body });
-  const response = isBearer
-    ? await headerRoute[method](request)
-    : await pathRoute[method](request, { params: Promise.resolve({ token }) });
-  const text = await response.text();
-  const isJson = response.headers.get('content-type')?.startsWith('application/json');
-  const { status } = response;
-  return { status, response, text, json: JSON.parse(isJson ? text : '{}') };
-}
-
-const rpc = (token: string, method: string, params?: unknown, options: Send = {}) =>
-  send(token, { ...options, body: { jsonrpc: '2.0', id: 7, method, params } });
-
-type Answer = { text: string; isError?: true; data: AnswerData };
-
-async function call(token: string, name: string, args: unknown = {}): Promise<Answer> {
-  const { status, text, json } = await rpc(token, 'tools/call', {
-    name,
-    arguments: args,
-  });
-  expect(status, text).toBe(200);
-  const { content, isError, structuredContent } = json.result;
-  return { text: content[0]!.text, isError, data: structuredContent };
-}
-/** What a tool says when it refuses. */
-async function refusal(token: string, name: string, args: unknown): Promise<string> {
-  const { text, isError, data } = await call(token, name, args);
-  expect(isError, text).toBe(true);
-  expect(data).toBeUndefined();
-  return text;
-}
-async function prepare(token: string, changes: unknown[], supplier?: string) {
-  const answer = await call(token, 'prepare', { changes, supplier });
-  expect(answer.isError, answer.text).toBeUndefined();
-  return answer.data;
-}
-const save = (token: string, draft: string, addLookAlikes?: boolean) =>
-  call(token, 'save', { draft, addLookAlikes });
-
-async function linkFor(person: Actor, label = 'Helper') {
-  const { id, url } = await createAssistantLink(db, owner, { userId: person.id, label });
-  return { id, token: url.split('/').at(-1)! };
-}
+const linkFor = (person: Actor, label?: string) => makeLink(db, owner, person, { label });
 const tokenFor = async (person: Actor) => (await linkFor(person)).token;
 
 /** What needs several connections at once, and would wait for ever on the one of PGlite. */
@@ -605,6 +526,26 @@ describe('what a link is offered', () => {
     expect(desk).toContain('\n2. Call prepare with all changes.');
   });
 
+  test('without the switch a link hears nothing of questions, visits or patients to find', async () => {
+    const about = async (isExtended: boolean) => {
+      const { token } = await makeLink(db, owner, owner, { isExtended });
+      return (await send(token, { method: 'GET' })).text;
+    };
+    const [plain, more] = [await about(false), await about(true)];
+    expect(plain).toContain(
+      'add or change: medicines and stock, doctors and their timings, price lists, new patients, prescription photos. Nothing else. It cannot make or change bills or payments, reads nothing of a patient but the name,'
+    );
+    const refused = '- You cannot look patients up or change them.';
+    expect(plain).toContain(refused);
+    expect(plain).not.toMatch(/answer questions|find_patients|day_summary|list_sittings/);
+    expect(more).toContain(
+      "prescription photos, visits, doctors' days off, corrections of patient details. You can answer questions about: the day's numbers, visits, finding patients, pending payments, what is in stock. Nothing else."
+    );
+    expect(more).toContain('Never save on a schedule.');
+    expect(more).not.toContain(refused);
+    expect(more).not.toContain('Requests for the app');
+  });
+
   test('a tool or a change outside the areas is refused, also after a change of role', async () => {
     const token = await tokenFor(pharm);
     for (const name of ['list_doctors', 'list_prices']) {
@@ -1002,7 +943,7 @@ New patients
       'Change 1, packMrp: must be an amount in rupees, such as 125.50.',
       'Change 1, packs: Invalid input: expected int, received number',
       'Change 2: give either medicineId or newMedicine, and not both.',
-      'Change 3, type: must be one of stock, medicine, doctor, price, patient, prescription.',
+      'Change 3, type: must be one of stock, medicine, doctor, price, patient, prescription, visit, move_visit, cancel_visit, day_off, patient_details.',
       'Change 4, list: is needed for a new one.',
       'Change 4, price: is needed for a new one.',
       'Change 5, sex: Invalid option: expected one of "male"|"female"|"other"',

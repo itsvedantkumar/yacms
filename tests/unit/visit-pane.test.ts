@@ -13,7 +13,7 @@ const visit: Visit = {
     ...{ dob: '1990-01-01', phone: '9811111111' },
     ...{ createdAt: new Date(), welcomedAt: null },
   },
-  ...{ canAskReview: false, reviewAskedAt: null },
+  ...{ canAskReview: false, reviewAskedAt: null, viaAssistant: false },
   feePaise: 50_000,
   bill: null,
 };

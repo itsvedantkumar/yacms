@@ -18,6 +18,7 @@ import { photoRoom } from '@/services/photos';
 import { SettingsTabs } from '../settings-tabs';
 import { turnOffLink } from './actions';
 import { AddLink, AddLinkButton } from './add-link-button';
+import { LinkMore } from './link-more';
 
 export const metadata: Metadata = { title: 'Assistants' };
 
@@ -43,7 +44,7 @@ const COLUMNS: Column<AssistantLinkRow>[] = [
     header: 'For',
     cell: ({ personName, personRole }) => (
       <>
-        <span className="md:whitespace-nowrap">{personName}</span>
+        <span className="xl:whitespace-nowrap">{personName}</span>
         <div className="text-small text-quiet first-letter:uppercase">
           {ROLE_LABELS[personRole]}
         </div>
@@ -51,15 +52,27 @@ const COLUMNS: Column<AssistantLinkRow>[] = [
     ),
   },
   {
-    header: 'Can add',
+    header: 'Can do',
     isLong: true,
     cell: ({ areas }) =>
       areas.length > 0 && <div className="first-letter:uppercase">{inWords(areas)}</div>,
   },
   {
+    header: 'Questions and visits',
+    // On a phone the box needs some room below the words above it.
+    className: 'phone:items-center phone:pt-2 phone:pb-1',
+    cell: ({ id, label, personName, isExtended, more, state }) =>
+      state === 'working' && (
+        <LinkMore
+          {...{ linkId: id, label, personName, isExtended, more: inWords(more) }}
+          seesDues={more.includes('dues')}
+        />
+      ),
+  },
+  {
     header: 'Last used',
     cell: ({ lastUsedAt }) => (
-      <span className="whitespace-nowrap">
+      <span className="xl:whitespace-nowrap">
         {lastUsedAt ? formatDateTime(lastUsedAt) : 'Never'}
       </span>
     ),
@@ -104,8 +117,9 @@ export default async function AssistantsPage() {
   const hasLinks = links.length > 0;
   return (
     <AddLink
-      people={people.map(({ id, fullName, role, areas }) => ({
+      people={people.map(({ id, fullName, role, areas, more }) => ({
         ...{ id, fullName, role: ROLE_LABELS[role], canAdd: inWords(areas) },
+        ...{ more: inWords(more), canChangeVisits: more.includes('visits') },
       }))}
     >
       <Page
@@ -119,9 +133,10 @@ export default async function AssistantsPage() {
           note={`Photos kept: ${room.count}, using ${megabytes(room.usedBytes)} MB of ${megabytes(room.roomBytes)} MB`}
           more={
             <p className="max-w-form py-2 text-small text-pretty text-quiet">
-              A link stops working after 30 days without use. It cannot read bills or
-              payments. It learns a patient&apos;s name only when it is given their number
-              with a prescription.
+              A link stops working after 30 days without use. It never makes or changes
+              bills or payments. It reads patients&apos; names and what they owe only
+              where questions are allowed. Without that it learns a name only when it is
+              given the patient&apos;s number with a prescription.
             </p>
           }
           columns={COLUMNS}
@@ -133,7 +148,8 @@ export default async function AssistantsPage() {
                 A link lets one person&apos;s AI assistant add medicines, stock, doctors,
                 prices and new patients, and keep photos of suppliers&apos; bills and
                 prescriptions. You send it a photo, a voice note, a video or a message,
-                and it asks before it saves.
+                and it asks before it saves. Where you allow it, it also answers questions
+                and changes visits. It never makes bills or payments.
               </p>
             </EmptyState>
           }

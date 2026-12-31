@@ -287,6 +287,10 @@ export const appointments = pgTable(
     status: appointmentStatus('status').notNull(),
     billId: integer('bill_id').references((): AnyPgColumn => bills.id),
     reviewAskedAt: timestamptz('review_asked_at'),
+    /** Set when an assistant booked or moved it. */
+    assistantLinkId: integer('assistant_link_id').references(
+      (): AnyPgColumn => assistantLinks.id
+    ),
     createdBy: createdBy(),
     createdAt: createdAt(),
     cancelledBy: integer('cancelled_by').references(() => users.id),
@@ -671,6 +675,12 @@ export const assistantLinks = pgTable(
     /** Start and number of the requests in the present ten minutes. */
     windowStart: timestamptz('window_start'),
     windowCount: integer('window_count').notNull().default(0),
+    /** Since when it also answers questions and changes visits. Null: it does not. */
+    extendedAt: timestamptz('extended_at'),
+    extendedBy: integer('extended_by').references(() => users.id),
+    /** Start of the present 24 hours, and how many names of patients it showed in them. */
+    namesStart: timestamptz('names_start'),
+    namesCount: integer('names_count'),
   },
   (t) => [index('assistant_links_user_idx').on(t.userId)]
 );
