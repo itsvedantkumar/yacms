@@ -3,7 +3,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/button';
-import { FieldGrid, SelectField, TextField } from '@/components/field';
+import { SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { DISCHARGE_TYPE_LABELS } from '@/components/format';
 import { Panel } from '@/components/panel';
@@ -107,7 +107,7 @@ export function SummaryForm(props: Props) {
           }
         >
           <Panel title="At discharge" className="space-y-5">
-            <FieldGrid>
+            <div className="sm:w-1/2 sm:pr-1.5">
               <TextField
                 label="Date of discharge"
                 type="date"
@@ -115,24 +115,24 @@ export function SummaryForm(props: Props) {
                 onChange={({ target }) => change({ dischargeDate: target.value || null })}
                 error={errors.dischargeDate}
               />
-              <SelectField
-                label="Discharge type"
-                value={typed.dischargeType ?? ''}
-                onChange={({ target }) =>
-                  change({ dischargeType: target.value as DischargeType })
-                }
-                error={errors.dischargeType}
-              >
-                <option value="" disabled>
-                  Choose
+            </div>
+            <SelectField
+              label="Discharge type"
+              value={typed.dischargeType ?? ''}
+              onChange={({ target }) =>
+                change({ dischargeType: target.value as DischargeType })
+              }
+              error={errors.dischargeType}
+            >
+              <option value="" disabled>
+                Choose
+              </option>
+              {Object.entries(DISCHARGE_TYPE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
-                {Object.entries(DISCHARGE_TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </SelectField>
-            </FieldGrid>
+              ))}
+            </SelectField>
             <div className="space-y-3">
               <p className="text-small text-quiet">
                 Vitals: leave empty what was not measured.
