@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
@@ -9,8 +10,12 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts', 'tests/services/**/*.test.ts'],
     globalSetup: ['tests/helpers/global-setup.ts'],
     setupFiles: ['tests/helpers/setup.ts'],
-    // Hashing passwords is slow on purpose; a busy build machine needs more than 5 s.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // Vitest leaves one core free. Vercel's build machine has two, so it would run one
+    // file at a time there.
+    maxWorkers: Math.max(2, availableParallelism() - 1),
+    pool: 'threads',
+    // Hashing passwords is slow on purpose, and on that machine two files share the time.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { signIn } from '@/auth/login';
+import { hashPassword } from '@/auth/password';
 import type { Db } from '@/db/client';
 import { auditLog, loginAttempts, sessions, users } from '@/db/schema';
 import { insertUser, resetPassword, setActive } from '@/services/users';
 import { createTestDb, type TestDb } from '../helpers/db';
+import { makeUser } from '../helpers/fixtures';
 
 const PASSWORD = 'correct horse 1';
 const WRONG = 'Wrong username or password.';
@@ -14,6 +16,7 @@ const LOCKED =
 
 let testDb: TestDb;
 let db: Db;
+let passwordHash: string;
 let userNo = 0;
 let username: string;
 let userId: number;
@@ -22,6 +25,7 @@ let ip: string;
 beforeAll(async () => {
   testDb = await createTestDb();
   db = testDb.db;
+  passwordHash = await hashPassword(PASSWORD);
 });
 afterAll(() => testDb.close());
 
@@ -29,8 +33,8 @@ beforeEach(async () => {
   userNo += 1;
   username = `staff${userNo}`;
   ip = `10.0.0.${userNo}`;
-  const input = { username, fullName: 'Staff', role: 'lab', password: PASSWORD } as const;
-  userId = await insertUser(db, null, input);
+  const user = { username, fullName: 'Staff', role: 'lab', passwordHash } as const;
+  ({ id: userId } = await makeUser(db, { ...user, mustChangePassword: true }));
 });
 afterEach(() => {
   vi.useRealTimers();

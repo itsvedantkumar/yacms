@@ -41,7 +41,7 @@ To run the tests on a real Postgres (the only way to check what happens when two
 
 ## Deploying
 
-Vercel runs `npm run vercel-build` (see `vercel.json`): checks, database migrations, demo data (only when the demo settings are on), then the build. If a step fails, that build is not released.
+Vercel runs `npm run vercel-build` (see `vercel.json`): checks, database migrations, demo data (only when the demo settings are on), then the build. If a step fails, that build is not released. A release leaves the checks out only when its files are exactly those of a pull request whose own build on Vercel passed them; it asks GitHub, and in any doubt it runs them. A private copy always runs them, because GitHub does not show it without a login.
 
 A database on another computer is always reached encrypted, with its certificate checked; add `sslmode=disable` to its address only on a private network.
 

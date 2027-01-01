@@ -1,3 +1,5 @@
+import crypto, { type ScryptOptions } from 'node:crypto';
+
 // The suite also runs inside the Vercel build, where these are set: the database
 // ones point at the real database, the others change URLs, cookies and checks.
 for (const name of [
@@ -23,3 +25,30 @@ for (const name of [
 ]) {
   delete process.env[name];
 }
+
+// Working out the key of a password is slow on purpose, and a test file asks for the same
+// one again and again. Each different key is still made once per file, by the real scrypt
+// at its real cost; after that the file gets a copy.
+const { scrypt } = crypto;
+const keys = new Map<string, Promise<Buffer>>();
+Object.assign(crypto, {
+  scrypt(
+    password: string,
+    salt: Buffer,
+    length: number,
+    options: ScryptOptions,
+    done: (error: Error | null, key?: Buffer) => void
+  ) {
+    const id = JSON.stringify([password, salt.toString('base64'), length, options]);
+    let key = keys.get(id);
+    if (!key) {
+      const { promise, resolve, reject } = Promise.withResolvers<Buffer>();
+      scrypt(password, salt, length, options, (error, made) =>
+        error ? reject(error) : resolve(made)
+      );
+      keys.set(id, promise);
+      key = promise;
+    }
+    key.then((made) => done(null, Buffer.from(made)), done);
+  },
+});

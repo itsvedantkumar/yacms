@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { signIn } from '@/auth/login';
+import { hashPassword } from '@/auth/password';
 import type { Actor } from '@/auth/permissions';
 import { loadActor } from '@/auth/session';
 import type { Db } from '@/db/client';
@@ -33,6 +34,7 @@ import {
   makeAdmission,
   makeDoctor,
   makePatient,
+  makeUser,
   updateSettings,
 } from '../helpers/fixtures';
 
@@ -63,6 +65,7 @@ let desk: Actor;
 let doctor: Actor;
 let otherDoctor: Actor;
 let signingOwner: Actor;
+let passwordHash: string;
 let username: string;
 let userNo = 0;
 let admissionId: number;
@@ -72,6 +75,7 @@ beforeAll(async () => {
   db = testDb.db;
   owner = await makeActor(db, 'owner');
   desk = await makeActor(db, 'front_desk');
+  passwordHash = await hashPassword(PASSWORD);
 });
 afterAll(() => testDb.close());
 
@@ -81,9 +85,8 @@ async function makeSigner(role: 'doctor' | 'owner', name: string): Promise<Actor
   });
   userNo += 1;
   username = `signer${userNo}`;
-  const id = await insertUser(db, null, {
-    ...{ username, role, doctorId, fullName: `Login of ${name}`, password: PASSWORD },
-    mustChangePassword: false,
+  const { id } = await makeUser(db, {
+    ...{ username, role, doctorId, fullName: `Login of ${name}`, passwordHash },
   });
   return (await loadActor(db, id))!;
 }
