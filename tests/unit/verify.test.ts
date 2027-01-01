@@ -23,8 +23,9 @@ let root: string;
 /** The last commit of pull request 7. */
 let head: string;
 
+const IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'];
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+  execFileSync('git', [...IDENTITY.flatMap((setting) => ['-c', setting]), ...args], {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -76,6 +77,19 @@ test.each([
 });
 
 test.each([
+  ['changed', 'file.txt'],
+  ['new', 'new.txt'],
+])(
+  'not checked, and nobody asked: a %s file that is in no commit',
+  async (_name, file) => {
+    writeFileSync(path.join(root, file), 'unchecked');
+    const fetch = answer([GREEN]);
+    expect(await alreadyChecked({ env: ENV, root, remote, fetch })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  }
+);
+
+test.each([
   ['a preview', { VERCEL_ENV: 'preview' }],
   ['a computer of one’s own', { VERCEL_ENV: undefined }],
   ['no owner', { VERCEL_GIT_REPO_OWNER: undefined }],
@@ -112,9 +126,12 @@ test.each([
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-test('the script runs every check when in doubt, and fails when they fail', () => {
+test.each([
+  ['fail', 'exit 7', 7],
+  ['are killed', 'kill -KILL $$', 1],
+])('in doubt the script runs every check, and fails when they %s', (_name, end, code) => {
   const bin = mkdtempSync(path.join(dir, 'bin-'));
-  writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\necho "$@"\nexit 7\n', { mode: 0o755 });
+  writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\necho "$@"\n${end}\n`, { mode: 0o755 });
   const { stdout, status } = spawnSync(
     process.execPath,
     ['--import', 'tsx', 'scripts/verify.ts'],
@@ -123,5 +140,5 @@ test('the script runs every check when in doubt, and fails when they fail', () =
       encoding: 'utf8',
     }
   );
-  expect({ stdout, status }).toEqual({ stdout: 'run check\n', status: 7 });
+  expect({ stdout, status }).toEqual({ stdout: 'run check\n', status: code });
 });

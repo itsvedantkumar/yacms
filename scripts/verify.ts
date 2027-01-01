@@ -43,7 +43,7 @@ export async function alreadyChecked({
   try {
     const title = git('log', '-1', '--format=%s');
     const number = [...title.matchAll(/#(\d+)/g)].at(-1)?.[1];
-    if (!number) return null;
+    if (!number || git('status', '--porcelain')) return null;
 
     const from = remote ?? `https://github.com/${owner}/${slug}.git`;
     git('fetch', '--quiet', '--depth=1', from, `refs/pull/${number}/head`);
