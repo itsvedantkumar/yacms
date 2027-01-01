@@ -54,6 +54,12 @@ export const stockKind = pgEnum('stock_kind', [
 ]);
 
 export const photoKind = pgEnum('photo_kind', ['supplier_bill', 'prescription']);
+export const dischargeType = pgEnum('discharge_type', [
+  'routine',
+  'lama',
+  'dopr',
+  'referred',
+]);
 
 export const patientUhidSeq = pgSequence('patient_uhid_seq');
 
@@ -465,6 +471,8 @@ export const dischargeSummaries = pgTable(
     /** Goes up with every save, so that two people cannot undo each other's. */
     revision: integer('revision').notNull().default(1),
     dischargeDate: date('discharge_date'),
+    /** Null in a draft, and in what was signed before there was one. */
+    dischargeType: dischargeType('discharge_type'),
     vitals: jsonb('vitals').$type<Vitals>().notNull(),
     diagnosis: text('diagnosis').notNull(),
     treatment: text('treatment').notNull(),

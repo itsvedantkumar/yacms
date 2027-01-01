@@ -3,14 +3,19 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/button';
-import { TextField } from '@/components/field';
+import { FieldGrid, SelectField, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
+import { DISCHARGE_TYPE_LABELS } from '@/components/format';
 import { Panel } from '@/components/panel';
 import { Split } from '@/components/split';
 import { SubmitButton } from '@/components/submit-button';
 import { useForm } from '@/components/use-form';
 import { istDate } from '@/domain/dates';
-import { signingProblems, type SummaryContent } from '@/domain/summary';
+import {
+  type DischargeType,
+  signingProblems,
+  type SummaryContent,
+} from '@/domain/summary';
 import { SavedNote } from '../../../settings/saved-note';
 import { saveDraft } from './actions';
 import { GrowingField } from './growing-field';
@@ -102,7 +107,7 @@ export function SummaryForm(props: Props) {
           }
         >
           <Panel title="At discharge" className="space-y-5">
-            <div className="sm:w-1/2 sm:pr-1.5">
+            <FieldGrid>
               <TextField
                 label="Date of discharge"
                 type="date"
@@ -110,7 +115,24 @@ export function SummaryForm(props: Props) {
                 onChange={({ target }) => change({ dischargeDate: target.value || null })}
                 error={errors.dischargeDate}
               />
-            </div>
+              <SelectField
+                label="Discharge type"
+                value={typed.dischargeType ?? ''}
+                onChange={({ target }) =>
+                  change({ dischargeType: target.value as DischargeType })
+                }
+                error={errors.dischargeType}
+              >
+                <option value="" disabled>
+                  Choose
+                </option>
+                {Object.entries(DISCHARGE_TYPE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </SelectField>
+            </FieldGrid>
             <div className="space-y-3">
               <p className="text-small text-quiet">
                 Vitals: leave empty what was not measured.

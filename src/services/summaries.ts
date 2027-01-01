@@ -327,11 +327,13 @@ export async function reopenSummary(
         `Only ${signed.signerName} or an owner can correct this summary.`
       );
     }
-    const { dischargeDate, vitals, diagnosis, treatment, medicines, followUp } = signed;
+    const { dischargeDate, dischargeType, vitals, diagnosis, treatment } = signed;
+    const { medicines, followUp } = signed;
     const version = signed.version + 1;
     await tx.insert(dischargeSummaries).values({
       ...{ admissionId, version, createdBy: actor.id, updatedBy: actor.id },
-      ...{ dischargeDate, vitals, diagnosis, treatment, medicines, followUp },
+      ...{ dischargeDate, dischargeType, vitals, diagnosis, treatment },
+      ...{ medicines, followUp },
       // Goes on counting, so that a page opened before the signature cannot save here.
       revision: signed.revision + 1,
     });
@@ -481,6 +483,7 @@ async function startOf(db: Db, { dischargedAt }: Stay): Promise<SummaryContent> 
     .from(clinicSettings);
   return {
     dischargeDate: dischargedAt && istDate(dischargedAt),
+    dischargeType: null,
     vitals: {},
     diagnosis: texts!.diagnosis ?? '',
     treatment: texts!.treatment ?? '',
@@ -490,11 +493,14 @@ async function startOf(db: Db, { dischargedAt }: Stay): Promise<SummaryContent> 
 }
 
 function contentOf(summary: Summary, { dischargedAt }: Stay): SummaryContent {
-  const { vitals, diagnosis, treatment, medicines, followUp } = summary;
+  const { dischargeType, vitals, diagnosis, treatment, medicines, followUp } = summary;
   // A draft is often written before the patient is discharged.
   const day = dischargedAt && istDate(dischargedAt);
   const dischargeDate = summary.dischargeDate ?? day;
-  return { dischargeDate, vitals, diagnosis, treatment, medicines, followUp };
+  return {
+    ...{ dischargeDate, dischargeType, vitals, diagnosis, treatment },
+    ...{ medicines, followUp },
+  };
 }
 
 function signatureOf(summary: Summary): Signature | null {

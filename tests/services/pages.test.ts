@@ -28,6 +28,7 @@ import {
   admissions,
   assistantLinks,
   bills,
+  dischargeSummaries,
   medicines,
   patients,
 } from '@/db/schema';
@@ -338,6 +339,7 @@ test('every sheet says whose it is, and the last words stand with the total', as
 
 const SUMMARY: SummaryContent = {
   dischargeDate: istDate(),
+  dischargeType: 'dopr',
   vitals: { bp: '120/80', temperature: '98.4 F' },
   diagnosis: 'Dengue <b>fever</b>\nDiabetes',
   treatment: 'IV fluids',
@@ -396,7 +398,7 @@ test('a summary is a paper once it is signed, and only then', async () => {
   const today = formatDay(istDate());
   for (const part of [
     `Patient ${patient.name} Patient ID ${patient.uhid}`,
-    `Admitted on ${today} Discharged on ${today} Doctor Dr Paper One, MBBS, MD`,
+    `Admitted on ${today} Discharged on ${today} Discharge type DOPR - Discharge on Patient Request Doctor Dr Paper One, MBBS, MD`,
     'Vitals at discharge Temperature 98.4 F BP (mmHg) 120/80 Diagnosis',
     'Dengue &lt;b&gt;fever&lt;/b&gt; Diabetes',
     'Treatment given IV fluids Medicines to take home Medicine Dose When For how long',
@@ -423,6 +425,18 @@ test('the paper says in words that there is no medicine, and leaves out empty vi
   const text = textOf(await htmlOf(SummaryPage, front, admissionId));
   expect(text).toContain('Medicines to take home None Follow-up');
   expect(text).not.toContain('Vitals');
+});
+
+test('a summary signed before there was a discharge type prints without one', async () => {
+  const { admissionId, signIt } = await stayOfSigner('Dr Paper Old');
+  await signIt(null);
+  await db
+    .update(dischargeSummaries)
+    .set({ dischargeType: null })
+    .where(eq(dischargeSummaries.admissionId, admissionId));
+  const text = textOf(await htmlOf(SummaryPage, front, admissionId));
+  expect(text).toContain(`Discharged on ${formatDay(istDate())} Doctor Dr Paper Old`);
+  expect(text).not.toContain('Discharge type');
 });
 
 test('the age on a summary is that of the day the patient went home', async () => {

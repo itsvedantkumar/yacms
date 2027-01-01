@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react';
 import { Facts, PaperFooter, PaperSheet, SellerHeader } from '@/components/document';
-import { ageAndSex, formatDateTime, formatDay } from '@/components/format';
+import {
+  ageAndSex,
+  DISCHARGE_TYPE_LABELS,
+  formatDateTime,
+  formatDay,
+} from '@/components/format';
 import { istDate } from '@/domain/dates';
 import type { TakeHomeMedicine } from '@/domain/summary';
 import type { Signature, SummaryView } from '@/services/summaries';
@@ -47,6 +52,10 @@ export function SummaryPaper({
           content.dischargeDate !== null && {
             label: 'Discharged on',
             value: formatDay(content.dischargeDate),
+          },
+          content.dischargeType !== null && {
+            label: 'Discharge type',
+            value: DISCHARGE_TYPE_LABELS[content.dischargeType],
           },
           { label: 'Doctor', value: withQualification(doctor.name, qualification) },
         ]}

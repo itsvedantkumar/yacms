@@ -15,8 +15,12 @@ export type TakeHomeMedicine = {
   days: string;
 };
 
+/** How the patient left. The words for each are in `format.ts`. */
+export type DischargeType = 'routine' | 'lama' | 'dopr' | 'referred';
+
 export type SummaryContent = {
   dischargeDate: string | null;
+  dischargeType: DischargeType | null;
   vitals: Vitals;
   diagnosis: string;
   treatment: string;
@@ -56,6 +60,7 @@ export function checkContent(content: SummaryContent): SummaryContent {
   }
   return {
     dischargeDate: content.dischargeDate,
+    dischargeType: content.dischargeType,
     vitals,
     diagnosis: checkText(content.diagnosis, MAX_TEXT, 'diagnosis'),
     treatment: checkText(content.treatment, MAX_TEXT, 'treatment'),
@@ -94,7 +99,13 @@ export function checkDraft(content: SummaryContent, admittedOn: string): Summary
   return checkContent(content);
 }
 
-const NEEDED = ['dischargeDate', 'diagnosis', 'treatment', 'followUp'] as const;
+const NEEDED = [
+  'dischargeDate',
+  'dischargeType',
+  'diagnosis',
+  'treatment',
+  'followUp',
+] as const;
 
 /** What a doctor must still fill in before signing. Vitals and medicines may stay empty. */
 export function missingForSigning(content: SummaryContent): (typeof NEEDED)[number][] {
@@ -103,6 +114,7 @@ export function missingForSigning(content: SummaryContent): (typeof NEEDED)[numb
 
 const MISSING = {
   dischargeDate: 'Enter the date of discharge.',
+  dischargeType: 'Choose the discharge type.',
   diagnosis: 'Write the diagnosis.',
   treatment: 'Write the treatment given.',
   followUp: 'Write the follow-up.',

@@ -212,6 +212,10 @@ test('a discharge summary is signed whole or not at all, one row per version', a
     'discharge_summaries_admission_version_unique',
     db.insert(dischargeSummaries).values({ ...summary, version: 2 })
   );
+  const unknown = { ...summary, version: 3, dischargeType: 'absconded' as never };
+  await expect(db.insert(dischargeSummaries).values(unknown)).rejects.toMatchObject({
+    cause: { message: expect.stringContaining('enum discharge_type') },
+  });
 });
 
 test('a new database has the one clinic settings row, and refuses a second', async () => {

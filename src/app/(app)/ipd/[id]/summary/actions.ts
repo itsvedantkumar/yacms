@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { authedAction } from '@/auth/action';
 import { clientInfo } from '@/auth/client-info';
+import { dischargeType } from '@/db/schema';
 import { idSchema } from '@/domain/form-schemas';
 import { reopenSummary, saveSummaryDraft, signSummary } from '@/services/summaries';
 
@@ -13,6 +14,8 @@ const draftSchema = z.object({
   admissionId: idSchema,
   revision: z.number().int().positive().nullable(),
   dischargeDate: z.iso.date('Enter the date of discharge.').nullable(),
+  // No message of its own: a form from before this box is asked to reload.
+  dischargeType: z.enum(dischargeType.enumValues).nullable(),
   vitals: z.object({
     temperature: z.string().optional(),
     pulse: z.string().optional(),
