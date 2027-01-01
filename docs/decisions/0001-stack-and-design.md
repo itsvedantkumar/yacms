@@ -9,7 +9,7 @@ Date: 2026-12-23. Status: accepted.
 - **PGlite**, Postgres running inside the Node process, serves local development and tests. No Docker is needed and the Vercel build can run the whole suite. It has one connection, so CI runs the suite again on a real Postgres to prove the concurrency rules.
 - **Login is hand-written**: users and sessions tables, scrypt hashes, an HttpOnly cookie.
 - **Money is integer paise.** The server reads prices from the database and works out every total.
-- **The Vercel build is the deploy gate**: typecheck, lint, format check, tests, then migrations, then `next build`. Migrations run before the new code is live, so schema changes only add.
+- **The Vercel build is the deploy gate**: typecheck, lint, format check, tests, then migrations, then `next build`. A release of files that already passed skips the checks ([0015](0015-same-files-checked-once.md)). Migrations run before the new code is live, so schema changes only add.
 
 ## Rejected
 
