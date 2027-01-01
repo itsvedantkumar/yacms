@@ -50,6 +50,7 @@ const NOT_LINKED = 'Your login is not linked to a doctor.';
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 const CONTENT: SummaryContent = {
   dischargeDate: istDate(daysAgo(1)),
+  dischargeType: 'lama',
   vitals: { bp: '120/80' },
   diagnosis: 'Secret dengue',
   treatment: 'Secret fluids',
@@ -168,6 +169,7 @@ test('a new summary starts with the day of discharge and the texts of the clinic
   expect(start).toMatchObject({ version: 1, revision: null, signature: null });
   expect(start.content).toEqual({
     dischargeDate: '2026-12-25',
+    dischargeType: null,
     vitals: {},
     diagnosis: 'Final diagnosis:',
     treatment: '',
@@ -432,6 +434,7 @@ test('what is missing or cannot be true is not signed, and costs no try', async 
     ['dischargeDate', null],
     ['dischargeDate', istDate(daysAgo(-1))],
     ['dischargeDate', istDate(daysAgo(6))],
+    ['dischargeType', null],
     ['diagnosis', ' '],
     ['treatment', ''],
     ['followUp', '\n'],
@@ -631,6 +634,34 @@ test('a correction is a new version to sign, and the signed one is kept', async 
     ['summary.reopen', { version: 2 }],
     ['summary.sign', { version: 2 }],
   ]);
+});
+
+test('a draft is saved without the discharge type, and a correction keeps the one that was signed', async () => {
+  await save(desk, null, { dischargeType: null });
+  expect((await read(desk)).content.dischargeType).toBeNull();
+  await sign(doctor, 1, { dischargeType: 'referred' });
+  await reopenSummary(db, doctor, { admissionId });
+  expect(await read(doctor)).toMatchObject({
+    ...{ version: 2, signature: null, content: { dischargeType: 'referred' } },
+  });
+});
+
+test('a summary signed before there was a discharge type stays as it is, and its correction needs one', async () => {
+  await sign(doctor, null);
+  await db
+    .update(dischargeSummaries)
+    .set({ dischargeType: null })
+    .where(eq(dischargeSummaries.admissionId, admissionId));
+  expect(await read(desk)).toMatchObject({
+    ...{ signature: { name: 'Dr Asha' }, content: { dischargeType: null } },
+  });
+  await reopenSummary(db, doctor, { admissionId });
+  const { revision } = await read(doctor);
+  await expect(sign(doctor, revision, { dischargeType: null })).rejects.toThrow(
+    refusedAt('dischargeType')
+  );
+  await sign(doctor, revision, { dischargeType: 'routine' });
+  expect((await read(desk, 1)).content.dischargeType).toBeNull();
 });
 
 test('only the signer and an owner open it again, and only once', async () => {

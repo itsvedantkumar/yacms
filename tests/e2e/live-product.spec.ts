@@ -1819,6 +1819,9 @@ test('doctor', async ({ clinic }) => {
       );
       const form = counter.page;
       await form.getByLabel('Date of discharge').fill(inDays(0));
+      await form
+        .getByLabel('Discharge type')
+        .selectOption({ label: 'Routine discharge' });
       await form.getByLabel('BP (mmHg)').fill('120/80');
       await form.getByLabel('Diagnosis').fill(`Smoke fever ${clinic.tag}`);
       await form.getByLabel('Treatment given').fill('IV fluids\nPlatelets watched');

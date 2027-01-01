@@ -7,6 +7,7 @@ import { expectGoodScreen } from './shoot';
 
 const PASSWORD = USERS.doctor.password;
 const today = istDate();
+const TYPE = 'LAMA - Leave Against Medical Advice';
 
 /** Admits someone new under the doctor who can sign in, and ends on the stay. */
 async function admit(page: Page, name: string): Promise<string> {
@@ -33,11 +34,12 @@ const printButton = (page: Page) => page.getByRole('button', { name: 'Print' });
 const paper = (page: Page) => page.locator('[data-paper]');
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Sign this summary' });
 
-async function fillIn(page: Page, diagnosis: string) {
+async function fillIn(page: Page, diagnosis: string, type: string | null = TYPE) {
   await page.getByLabel('Date of discharge').fill(today);
   await page.getByLabel('Diagnosis').fill(diagnosis);
   await page.getByLabel('Treatment given').fill('IV fluids\nPlatelets watched');
   await page.getByLabel('Follow-up').fill('After 5 days');
+  if (type) await page.getByLabel('Discharge type').selectOption({ label: type });
 }
 async function saveDraft(page: Page) {
   await saveButton(page).click();
@@ -63,6 +65,13 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
   await expect(main(desk).getByText('Not started', { exact: true })).toBeVisible();
   await main(desk).getByRole('link', { name: 'Write summary' }).click();
 
+  await expect(desk.getByLabel('Discharge type').locator('option')).toHaveText([
+    'Choose',
+    'Routine discharge',
+    'LAMA - Leave Against Medical Advice',
+    'DOPR - Discharge on Patient Request',
+    'Referred to higher centre',
+  ]);
   await desk.getByLabel('BP (mmHg)').fill('120/80');
   await fillIn(desk, 'Dengue fever');
   await desk.getByRole('button', { name: 'Add a medicine' }).click();
@@ -134,7 +143,7 @@ test('the desk writes, the doctor signs, and then it is a paper', async ({
     'Dengue fever',
     'Platelets watched',
     'After 5 days',
-    `Discharged on${formatDay(today)}`,
+    `Discharged on${formatDay(today)}Discharge type${TYPE}`,
     'Signed by Dr Test One, MBBS, MD',
     'Reg. no. MMC 12345',
   ]) {
@@ -167,9 +176,19 @@ test('a signed summary is corrected in a new version, which has to be signed', a
   // What is missing is marked before anyone is asked for a password.
   await signButton(doctor).click();
   await expect(doctor.getByText('Write the diagnosis.')).toBeVisible();
+  const typeMissing = doctor.getByText('Choose the discharge type.');
+  await expect(typeMissing).toBeVisible();
   await expect(doctor.getByLabel('Date of discharge')).toBeFocused();
   await expect(dialogOf(doctor)).toHaveCount(0);
-  await fillIn(doctor, 'Fever');
+  await fillIn(doctor, 'Fever', null);
+  await signButton(doctor).click();
+  await expect(typeMissing).toBeVisible();
+  await expect(doctor.getByText('Write the diagnosis.')).toHaveCount(0);
+  const type = doctor.getByLabel('Discharge type');
+  await expect(type).toBeFocused();
+  await expect(dialogOf(doctor)).toHaveCount(0);
+  await expectGoodScreen(doctor, 'summary-type-missing');
+  await type.selectOption({ label: 'Referred to higher centre' });
   await signButton(doctor).click();
   await expect(dialogOf(doctor)).toContainText(
     'No medicines to take home are written down.'
@@ -185,6 +204,7 @@ test('a signed summary is corrected in a new version, which has to be signed', a
   await expect(question).toContainText('The signed summary is kept.');
   await question.getByRole('button', { name: 'Correct summary' }).click();
   await expect(owner.getByLabel('Diagnosis')).toHaveValue('Fever');
+  await expect(owner.getByLabel('Discharge type')).toHaveValue('referred');
   await expect(printButton(owner)).toHaveCount(0);
   await expect(signButton(owner)).toHaveCount(0);
   await owner.getByLabel('Diagnosis').fill('Dengue fever');
@@ -198,6 +218,7 @@ test('a signed summary is corrected in a new version, which has to be signed', a
   await expect(doctor.getByLabel('Diagnosis')).toHaveValue('Dengue fever');
   await sign(doctor);
   await expect(paper(doctor)).toContainText('Corrected summary, version 2');
+  await expect(paper(doctor)).toContainText('Discharge typeReferred to higher centre');
   await main(doctor).getByRole('link', { name: 'Version 1' }).click();
   await expect(paper(doctor)).toContainText('Replaced by a corrected version');
   await expect(paper(doctor)).not.toContainText('Dengue');

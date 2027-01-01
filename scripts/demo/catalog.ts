@@ -405,6 +405,7 @@ export const STAYS: DemoStay[] = [
     discharged: 3,
     deposit: 5000,
     summary: {
+      dischargeType: 'routine',
       vitals: {
         temperature: '98.4 °F',
         pulse: '76',
@@ -442,6 +443,7 @@ export const STAYS: DemoStay[] = [
     discharged: null,
     deposit: 8000,
     summary: {
+      dischargeType: 'routine',
       vitals: {
         temperature: '98.6 °F',
         pulse: '80',

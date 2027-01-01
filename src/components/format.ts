@@ -1,6 +1,7 @@
 import type { Role } from '@/auth/permissions';
 import type { patients } from '@/db/schema';
 import { ageLabel, istDate } from '@/domain/dates';
+import type { DischargeType } from '@/domain/summary';
 import type { BillType } from '@/services/bills/insert';
 import type { PaymentMode } from '@/services/bills/money';
 
@@ -34,6 +35,13 @@ export const SEX_LABELS: Record<Patient['sex'], string> = {
   male: 'Male',
   female: 'Female',
   other: 'Other',
+};
+/** In the order of the form. */
+export const DISCHARGE_TYPE_LABELS: Record<DischargeType, string> = {
+  routine: 'Routine discharge',
+  lama: 'LAMA - Leave Against Medical Advice',
+  dopr: 'DOPR - Discharge on Patient Request',
+  referred: 'Referred to higher centre',
 };
 
 /** `34 y, Female`, today or on the day a paper is about. */

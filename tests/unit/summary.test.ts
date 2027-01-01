@@ -9,6 +9,7 @@ import {
 
 const FULL: SummaryContent = {
   dischargeDate: '2026-12-27',
+  dischargeType: 'routine',
   vitals: { temperature: '98.4 F', bp: '120/80' },
   diagnosis: 'Fever',
   treatment: 'IV fluids',
@@ -26,6 +27,7 @@ describe('what is saved of a summary', () => {
     expect(
       checkContent({
         dischargeDate: null,
+        dischargeType: null,
         vitals: { temperature: ' 98.4 F ', pulse: '  ' },
         diagnosis: ' Fever\n',
         treatment: '  ',
@@ -37,6 +39,7 @@ describe('what is saved of a summary', () => {
       })
     ).toEqual({
       dischargeDate: null,
+      dischargeType: null,
       vitals: { temperature: '98.4 F' },
       diagnosis: 'Fever',
       treatment: '',
@@ -89,16 +92,18 @@ describe('what is saved of a summary', () => {
   });
 });
 
-test('signing needs the date, the diagnosis, the treatment and the follow-up', () => {
+test('signing needs the date, the type, the diagnosis, the treatment and the follow-up', () => {
   expect(missingForSigning(FULL)).toEqual([]);
   // Many patients go home without medicines, and vitals are not always taken.
   expect(missingForSigning({ ...FULL, vitals: {}, medicines: [] })).toEqual([]);
   expect(
     missingForSigning({
       ...FULL,
-      ...{ dischargeDate: null, diagnosis: '', treatment: ' ', followUp: '' },
+      ...{ dischargeDate: null, dischargeType: null },
+      ...{ diagnosis: '', treatment: ' ', followUp: '' },
     })
-  ).toEqual(['dischargeDate', 'diagnosis', 'treatment', 'followUp']);
+  ).toEqual(['dischargeDate', 'dischargeType', 'diagnosis', 'treatment', 'followUp']);
+  expect(missingForSigning({ ...FULL, dischargeType: null })).toEqual(['dischargeType']);
   expect(missingForSigning({ ...FULL, treatment: '' })).toEqual(['treatment']);
 });
 
@@ -108,9 +113,13 @@ const problems = (content: Partial<SummaryContent>, today = '2026-12-27') =>
 test('every box that stops the signature is named at once', () => {
   expect(problems({})).toEqual({});
   expect(
-    problems({ dischargeDate: null, diagnosis: '', treatment: '', followUp: '' })
+    problems({
+      ...{ dischargeDate: null, dischargeType: null },
+      ...{ diagnosis: '', treatment: '', followUp: '' },
+    })
   ).toEqual({
     dischargeDate: 'Enter the date of discharge.',
+    dischargeType: 'Choose the discharge type.',
     diagnosis: 'Write the diagnosis.',
     treatment: 'Write the treatment given.',
     followUp: 'Write the follow-up.',

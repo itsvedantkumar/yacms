@@ -56,6 +56,7 @@ const inDays = (days: number) => istDate(new Date(Date.now() + days * 86_400_000
 
 /** Long enough to show what the words do on the paper. */
 const SUMMARY = {
+  dischargeType: 'routine' as const,
   vitals: {
     ...{ temperature: '98.4 °F', pulse: '78', bp: '122/80' },
     ...{ respiratoryRate: '16', spo2: '98 on room air' },

@@ -78,6 +78,13 @@
       "when": 1798712186082,
       "tag": "0010_assistant_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798815135240,
+      "tag": "0011_discharge_type",
+      "breakpoints": true
     }
   ]
 }
