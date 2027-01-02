@@ -296,6 +296,32 @@ async function runningMoney(
   };
 }
 
+/**
+ * What each stay comes to: the total of its final bill, or the total so far of an open one.
+ * A building block for other services, which check the permission.
+ */
+export async function stayTotals(
+  db: Db,
+  ids: number[]
+): Promise<Map<number, { paise: number; isFinal: boolean }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: admissions.id, finalPaise: bills.totalPaise })
+    .from(admissions)
+    .leftJoin(bills, eq(bills.id, admissions.finalBillId))
+    .where(inArray(admissions.id, ids));
+  const openIds = rows.filter((row) => row.finalPaise === null).map((row) => row.id);
+  const moneyOf = openIds.length > 0 ? await runningMoney(db, openIds) : null;
+  return new Map(
+    rows.map(({ id, finalPaise }) => [
+      id,
+      finalPaise === null
+        ? { paise: moneyOf!(id).totalPaise, isFinal: false }
+        : { paise: finalPaise, isFinal: true },
+    ])
+  );
+}
+
 const sumOf = (value: ReturnType<typeof sql>) =>
   sql<number>`sum(${value})`.mapWith(Number);
 

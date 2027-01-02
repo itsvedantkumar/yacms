@@ -14,6 +14,7 @@ import {
   clinicSettings,
   loginAttempts,
   patients,
+  payoutHeads,
   sessions,
   users,
 } from '@/db/schema';
@@ -267,6 +268,11 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   const reviewUrl = 'https://example.com/review';
   expect(settings).toMatchObject({ clinicName, pharmacyName, uhidPrefix, reviewUrl });
   expect(JSON.stringify(settings)).not.toMatch(/Rude|27AAPFU0939F1ZV/);
+  // A migration made these, and the reset erases every table.
+  const headNames = async () =>
+    (await db.select().from(payoutHeads).orderBy(payoutHeads.id)).map(({ name }) => name);
+  const firstHeads = ['Surgeon', 'Anaesthetist', 'Instrument rental'];
+  expect(await headNames()).toEqual(firstHeads);
 
   // A visitor signs the summary that waits for the doctor, without a password.
   const doctor = await actorOf('doctor');
@@ -278,11 +284,13 @@ test('a reset erases what visitors left and makes the demo again', async () => {
   expect((await listSummaryWork(db, doctor)).toSign).toEqual([]);
 
   // The next build does it again, on what this one left.
+  await db.insert(payoutHeads).values({ name: 'Rude head' });
   await createPatient(db, await actorOf('front_desk'), {
     ...{ name: 'Rude Word', sex: 'other', birth: { years: 30 } },
   });
   expect(await resetDemo(db, passwords, now)).toEqual(first);
   expect(await db.$count(patients, eq(patients.name, 'Rude Word'))).toBe(0);
+  expect(await headNames()).toEqual(firstHeads);
   const again = await listSummaryWork(db, await actorOf('doctor'));
   expect([again.toSign.length, again.signed.length]).toEqual([1, 1]);
   for (const role of ROLES) await expect(enter(role)).resolves.toBeTruthy();

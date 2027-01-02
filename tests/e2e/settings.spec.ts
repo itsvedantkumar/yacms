@@ -216,6 +216,64 @@ test('a price list is filled with the keyboard and changed in place', async ({
   await expectNoSidewaysScroll(page);
 });
 
+// The three heads that every clinic starts with belong to `payout.spec.ts`.
+test('the owner adds a payout head, changes it, removes it and puts it back', async ({
+  page,
+  unique,
+}) => {
+  const head = unique('Implant');
+  const renamed = unique('Implant set');
+  await page.goto('/settings/payout-heads');
+  const add = page.getByRole('button', { name: 'Add', exact: true });
+  const name = page.getByLabel('Name');
+  const tick = page.getByRole('checkbox', {
+    name: 'Pick a doctor from the doctors list',
+  });
+  await add.click();
+  await expect(name).toHaveAccessibleDescription('Enter the name.');
+  await name.fill(head);
+  await tick.check();
+  await name.press('Enter');
+  await expect(page.getByText(`Added ${head}.`)).toBeVisible();
+  await expect(rowOf(page, head)).toContainText('Picks a doctor');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
+  await expect(tick).not.toBeChecked();
+
+  await name.fill(head.toUpperCase());
+  await add.click();
+  await expect(name).toHaveAccessibleDescription('This is already on the list.');
+
+  await page.getByRole('button', { name: `Change ${head}` }).click();
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Go back' });
+  await expect(row.getByLabel('Name')).toBeFocused();
+  await expect(row.getByLabel('Name')).toHaveValue(head);
+  await expectAccessible(page);
+  await expectOnScale(page);
+  await expectNoSidewaysScroll(page);
+  await row.getByLabel('Name').fill(renamed);
+  await row.getByRole('checkbox').uncheck();
+  await row.getByRole('button', { name: 'Save' }).click();
+  await expect(rowOf(page, renamed)).toBeVisible();
+  await expect(rowOf(page, renamed)).not.toContainText('Picks a doctor');
+
+  await page.getByRole('button', { name: `Change ${renamed}` }).click();
+  await row.getByRole('button', { name: 'Remove' }).click();
+  const putBack = rowOf(page, renamed).getByRole('button', { name: 'Put back' });
+  await expect(putBack).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await name.fill(renamed);
+  await add.click();
+  await expect(name).toHaveAccessibleDescription(
+    'This was removed. Put it back instead.'
+  );
+
+  await putBack.click();
+  await expect(page.getByRole('button', { name: `Change ${renamed}` })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: `Change ${renamed}` })).toBeVisible();
+});
+
 test('new staff must choose their own password at the first sign-in', async ({
   page,
   openAs,
@@ -536,6 +594,7 @@ test('the tabs lead to every part of the settings', async ({ page }) => {
   for (const [tab, title] of [
     ['Doctors', 'Doctors'],
     ['Price lists', 'Price lists'],
+    ['Payout heads', 'Payout heads'],
     ['Staff', 'Staff logins'],
     ['Assistants', 'Assistants'],
     ['Clinic', 'Clinic details'],
@@ -558,6 +617,8 @@ test('nobody but the owner opens the settings', async ({ openAs }) => {
     await page.goto('/settings/staff');
     await expect(page.getByRole('heading', { name: 'Not allowed' })).toBeVisible();
     await page.goto('/settings/clinic');
+    await expect(page.getByRole('heading', { name: 'Not allowed' })).toBeVisible();
+    await page.goto('/settings/payout-heads');
     await expect(page.getByRole('heading', { name: 'Not allowed' })).toBeVisible();
   }
 });

@@ -23,6 +23,8 @@ The source is `src/db/schema.ts`; migrations are in `drizzle/`. Money columns ar
 | `stock_movements`     | Every change in stock: received, sold, returned by cancellation, corrected                                                                                                                                                                                                                         |
 | `admissions`          | An IPD stay: patient, doctor, room, attendant, admitted or discharged, final bill                                                                                                                                                                                                                  |
 | `admission_charges`   | Charges added during a stay; a removed charge stays, with who and why                                                                                                                                                                                                                              |
+| `payout_heads`        | What a payout split can name, such as the surgeon, and whether it picks a doctor; a removed one stays                                                                                                                                                                                              |
+| `payout_split_rows`   | How the money of a stay is shared out, for the screens only: head, doctor, amount, who saved it and when                                                                                                                                                                                           |
 | `discharge_summaries` | A stay's summary, one row per version: its text, discharge type, vitals and medicines, who signed, and the patient, doctor and clinic as they were then                                                                                                                                            |
 | `bills`               | One bill: number, type, patient, totals, amount paid, issued or cancelled                                                                                                                                                                                                                          |
 | `bill_items`          | Bill lines, with price, discount, tax, batch and doctor share as they were then, and when a line was added later                                                                                                                                                                                   |
@@ -52,6 +54,9 @@ erDiagram
   doctors ||--o{ admissions : admits
   admissions ||--o{ admission_charges : has
   services |o--o{ admission_charges : prices
+  admissions ||--o{ payout_split_rows : "shared out in"
+  payout_heads ||--o{ payout_split_rows : names
+  doctors |o--o{ payout_split_rows : "paid by"
   appointments |o--o{ bills : "billed by"
   admissions |o--o{ bills : "account and final bill"
   bills ||--o{ bill_items : lists

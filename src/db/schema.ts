@@ -459,6 +459,43 @@ export const admissionCharges = pgTable(
   ]
 );
 
+/** What a payout split can name, such as the surgeon. The first three come with a migration. */
+export const payoutHeads = pgTable(
+  'payout_heads',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    picksDoctor: boolean('picks_doctor').notNull().default(false),
+    isActive: isActive(),
+  },
+  (t) => [uniqueIndex('payout_heads_name').on(sql`lower(${t.name})`)]
+);
+
+/**
+ * How the money of a stay is shared out, for the screens only: no paper, link or report may
+ * read it. All rows of a stay are saved together, so each says who saved the split and when.
+ */
+export const payoutSplitRows = pgTable(
+  'payout_split_rows',
+  {
+    id: id(),
+    admissionId: integer('admission_id')
+      .notNull()
+      .references(() => admissions.id),
+    headId: integer('head_id')
+      .notNull()
+      .references(() => payoutHeads.id),
+    doctorId: integer('doctor_id').references(() => doctors.id),
+    amountPaise: paise('amount_paise'),
+    createdBy: createdBy(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    rule('payout_split_rows_amount', sql`${t.amountPaise} > 0`),
+    index('payout_split_rows_admission_idx').on(t.admissionId),
+  ]
+);
+
 /** The highest version is the one in use. A signed one is never changed again. */
 export const dischargeSummaries = pgTable(
   'discharge_summaries',

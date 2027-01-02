@@ -55,6 +55,7 @@ export const ROUTES = {
   '/settings/doctors': 'settings.manage',
   '/settings/doctors/[id]': 'settings.manage',
   '/settings/services': 'settings.manage',
+  '/settings/payout-heads': 'settings.manage',
   '/settings/staff': 'user.manage',
   '/settings/assistants': 'user.manage',
 } as const satisfies Record<string, Permission | null>;

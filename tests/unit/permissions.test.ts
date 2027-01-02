@@ -47,6 +47,8 @@ const TABLE: Record<Permission, [boolean, boolean, boolean, boolean]> = {
   'user.manage': [false, false, false, false],
   'audit.read': [false, false, false, false],
   'photo.remove': [false, false, false, false],
+  'payout.enter': [true, false, false, false],
+  'payout.change': [false, false, false, false],
 };
 const ROWS = Object.entries(TABLE) as [Permission, (typeof TABLE)[Permission]][];
 /** What the owner can keep to himself, typed out by hand. */

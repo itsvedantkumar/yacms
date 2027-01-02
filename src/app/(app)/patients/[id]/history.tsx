@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { type Actor, can } from '@/auth/permissions';
 import { Avatar } from '@/components/avatar';
 import { linkButtonClass, linkClass } from '@/components/button';
-import { DataTable } from '@/components/data-table';
+import { type Column, DataTable } from '@/components/data-table';
 import { EmptyState } from '@/components/empty-state';
 import { BILL_TYPE_LABELS, formatDay, formatTime } from '@/components/format';
 import { Panel } from '@/components/panel';
@@ -13,7 +13,9 @@ import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { BillRow } from '@/services/bills';
 import type { AdmissionRow, VisitRow } from '@/services/patient-history';
+import type { PayoutSplit } from '@/services/payouts';
 import type { PhotoFacts } from '@/services/photos';
+import { PayoutRows } from '../../ipd/payout-rows';
 import { FeeBadge, VISIT_TYPE_LABELS } from '../../opd/visit-facts';
 
 type Props = {
@@ -26,6 +28,8 @@ type Props = {
   visits: VisitRow[];
   bills: BillRow[];
   admissions: AdmissionRow[];
+  /** By admission. Null without any, and for those who may not see them. */
+  payouts: { splits: Map<number, PayoutSplit>; clinicName: string } | null;
   /** How many of each to show. */
   shown: number;
 };
@@ -39,6 +43,7 @@ export function History({
   visits,
   bills,
   admissions,
+  payouts,
   shown,
 }: Props) {
   const seesAll = can(actor, 'statement.read');
@@ -109,7 +114,11 @@ export function History({
         />
       )}
       {admissions.length > 0 && (
-        <Admissions admissions={admissions} canOpen={can(actor, 'admission.manage')} />
+        <Admissions
+          admissions={admissions}
+          payouts={payouts}
+          canOpen={can(actor, 'admission.manage')}
+        />
       )}
     </>
   );
@@ -243,11 +252,9 @@ function Bills({ bills, more }: { bills: BillRow[]; more: ReactNode }) {
 
 function Admissions({
   admissions,
+  payouts,
   canOpen,
-}: {
-  admissions: AdmissionRow[];
-  canOpen: boolean;
-}) {
+}: Pick<Props, 'admissions' | 'payouts'> & { canOpen: boolean }) {
   return (
     <DataTable
       title="Admissions"
@@ -283,7 +290,22 @@ function Admissions({
             </>
           ),
         },
+        ...(payouts ? [payoutColumn(payouts)] : []),
       ]}
     />
   );
 }
+
+const payoutColumn = ({
+  splits,
+  clinicName,
+}: NonNullable<Props['payouts']>): Column<AdmissionRow> => ({
+  header: 'Payout split',
+  isLong: true,
+  // With room for a name beside its amount.
+  className: 'wide:w-64 print:hidden',
+  cell: ({ id }) => {
+    const split = splits.get(id);
+    return split && <PayoutRows split={split} clinicName={clinicName} />;
+  },
+});

@@ -19,6 +19,9 @@ import { WholeNumbers } from '@/components/whole-numbers';
 import { getDb } from '@/db/client';
 import { formatINR } from '@/domain/money';
 import { type BillView, getBill, hasShareLinks } from '@/services/bills';
+import { getClinicName } from '@/services/clinic-name';
+import { payoutSplits } from '@/services/payouts';
+import { PayoutNote, PayoutRows } from '../../ipd/payout-rows';
 import { BillPane } from '../bill-pane';
 import { cancelThisBill } from './actions';
 
@@ -48,6 +51,14 @@ export default async function BillPage({ params, searchParams }: Props) {
   const { bill } = view;
   const { pay } = await searchParams;
   const mayReverse = can(actor, 'money.reverse');
+  // Of the stay: once its final bill is cancelled, it is no longer about this bill.
+  const { admissionId } = bill;
+  const split =
+    bill.type === 'ipd' &&
+    bill.status === 'issued' &&
+    admissionId !== null &&
+    can(actor, 'payout.enter') &&
+    (await payoutSplits(db, actor, [admissionId])).get(admissionId);
   return (
     <Page
       title={`Bill ${bill.billNo}`}
@@ -76,6 +87,14 @@ export default async function BillPage({ params, searchParams }: Props) {
         <About view={view} />
         <Items items={view.items} />
         <Payments payments={view.payments} mayCorrect={mayReverse} />
+        {split && (
+          <div className="print:hidden">
+            <Panel title="Payout split" className="space-y-1">
+              <PayoutRows split={split} clinicName={await getClinicName(db)} />
+              <PayoutNote split={split} canChange={can(actor, 'payout.change')} />
+            </Panel>
+          </div>
+        )}
       </Split>
     </Page>
   );

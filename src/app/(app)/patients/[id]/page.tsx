@@ -16,12 +16,14 @@ import { isPublicDemo } from '@/domain/demo';
 import { squareCode } from '@/domain/square-code';
 import { listBills } from '@/services/bills';
 import { listServices } from '@/services/catalog';
+import { getClinicName } from '@/services/clinic-name';
 import {
   type AdmissionRow,
   patientAdmissions,
   patientVisits,
 } from '@/services/patient-history';
 import { getPatient, mayWelcome, type Patient } from '@/services/patients';
+import { payoutSplits } from '@/services/payouts';
 import { patientPrescriptions } from '@/services/photos';
 import { AddPrescription } from './add-prescription';
 import { History, Visits } from './history';
@@ -59,6 +61,13 @@ export default async function PatientPage({ params, searchParams }: Props) {
     unpaid.length > 0 && can(actor, 'bill.create.opd')
       ? await listServices(db, actor, 'opd', { activeOnly: true })
       : null;
+  const splits = can(actor, 'payout.enter')
+    ? await payoutSplits(
+        db,
+        actor,
+        admissions.map(({ id }) => id)
+      )
+    : null;
   const stay = admissions.find((admission) => admission.status === 'admitted');
   return (
     <Page
@@ -120,6 +129,11 @@ export default async function PatientPage({ params, searchParams }: Props) {
           visits={visits}
           bills={bills}
           admissions={admissions}
+          payouts={
+            splits && splits.size > 0
+              ? { splits, clinicName: await getClinicName(db) }
+              : null
+          }
           shown={shown}
         />
       </Split>

@@ -240,6 +240,12 @@ test('the copy has every row and every column', { timeout: 60_000 }, async () =>
     // The seed leaves these two to the visitors.
     await db.update(schema.patients).set({ welcomedAt: new Date() });
     await db.update(schema.appointments).set({ reviewAskedAt: new Date() });
+    // A new database has the first heads already, here with one that is not in the source.
+    await db
+      .update(schema.payoutHeads)
+      .set({ isActive: false })
+      .where(eq(schema.payoutHeads.name, 'Anaesthetist'));
+    await target.db.insert(schema.payoutHeads).values({ name: 'Left over' });
     await target.db.transaction((tx) => copyRows(db, tx));
 
     for (const table of TABLES) {

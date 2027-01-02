@@ -92,6 +92,13 @@
       "when": 1798902639631,
       "tag": "0012_bill_items_added",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798904718601,
+      "tag": "0013_payout_split",
+      "breakpoints": true
     }
   ]
 }

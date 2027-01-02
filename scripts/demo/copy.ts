@@ -14,6 +14,7 @@ const TABLES: PgTable[] = [
   schema.patients,
   schema.photos,
   schema.services,
+  schema.payoutHeads,
   schema.medicines,
   schema.medicineBatches,
   schema.numberSeries,
@@ -24,6 +25,7 @@ const TABLES: PgTable[] = [
   schema.billItems,
   schema.payments,
   schema.admissionCharges,
+  schema.payoutSplitRows,
   schema.stockMovements,
   schema.auditLog,
 ];
@@ -38,6 +40,8 @@ const LATER = [
  * table is one statement, however many rows it has. `target` is a transaction.
  */
 export async function copyRows(source: Db, target: Db): Promise<void> {
+  // A migration fills this table. An unused clinic has no split that points at it yet.
+  await target.delete(schema.payoutHeads);
   for (const table of TABLES) {
     const rows = await readRows(source, table);
     const leftOut = LATER.filter((later) => later.table === table).map((l) => l.column);

@@ -532,7 +532,7 @@ async function lastSaid(count: number) {
 const ABOUT: Record<string, string> = {
   ...{ login: 'user', setup: 'user', settings: 'clinic_settings' },
   ...{ share_link: 'bill', charge: 'admission_charge', summary: 'admission' },
-  stock: 'batch',
+  ...{ stock: 'batch', payout_split: 'admission' },
 };
 
 test('the log has plain words for a record that is gone, and no link to it', async () => {
@@ -542,7 +542,7 @@ test('the log has plain words for a record that is gone, and no link to it', asy
     ...{ amountPaise: 10_000, totalPaise: 10_000, pricePaise: 10_000, mode: 'cash' },
     ...{ fromMode: 'upi', role: 'lab', fields: ['phone'], from: {}, to: {}, count: 2 },
     ...{ batchNo: 'B1', units: 900, qtyDelta: 900, packSize: 10, packMrpPaise: 5_000 },
-    version: 2,
+    ...{ version: 2, fromPaise: 10_000 },
   };
   const said: Record<string, string> = {};
   for (const action of Object.keys(SENTENCES)) {
