@@ -100,7 +100,7 @@ test('the desk shares out the bill of a stay, and no more than the bill', async 
   expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
   await expectOnScale(page);
   await page.emulateMedia({ media: 'print' });
-  await expect(page.locator('dialog')).toBeHidden();
+  await expect(page.locator('dialog[open]')).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
 
   // What was typed and given up is gone, and nothing of it was saved.
