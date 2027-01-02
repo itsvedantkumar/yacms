@@ -421,6 +421,36 @@ test('front desk', async ({ clinic }) => {
     await expect(desk.row(dev.name)).toContainText('Paid');
   });
 
+  await clinic.job('add an item to the paid visit', desk, async () => {
+    await openDoctorDay(desk, doctor.name);
+    const pane = await openVisit(desk, dev);
+    const bill = pane.getByRole('link', { name: /^OPD\// });
+    const billNo = await bill.innerText();
+    await expectMoney(clinic, till, { Cash: 250 }, async () => {
+      await pane.getByRole('button', { name: 'Add item' }).click();
+      const dialog = desk.dialog(`Add item for ${dev.name}`);
+      await dialog.getByRole('button', { name: 'Add other item' }).click();
+      const item = dialog.getByRole('group', { name: 'Other item 1' });
+      await item.getByLabel('Amount').fill('0');
+      await dialog.getByRole('button', { name: 'Save bill, collect nothing' }).click();
+      await expect(item.getByText('Write what it is.')).toBeVisible();
+      await expect(item.getByText('Enter an amount above zero.')).toBeVisible();
+      await item.getByRole('textbox', { name: 'Other item' }).fill('Dressing');
+      await item.getByLabel('Amount').fill('250');
+      await dialog.getByRole('button', { name: 'Collect ₹250' }).dblclick();
+      await expect(amountOf(desk, 'Total')).toHaveText('₹750');
+      await expect(amountOf(desk, 'Paid')).toHaveText('₹750');
+      await expect(amountOf(desk, 'Balance due')).toHaveText('₹0');
+    });
+    await expect(bill).toHaveText(billNo);
+    await expect(pane.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
+    const paper = await openPaper(desk);
+    await expect(paper).toContainText(billNo);
+    await expect(paper).toContainText('Dressing');
+    await expect(paper).toContainText('₹750');
+    await expect(paper.getByText(/^Paid by Cash/)).toHaveCount(2);
+  });
+
   await clinic.job('ask a patient of today for a Google review', desk, async () => {
     await openDoctorDay(desk, doctor.name);
     const pane = await openVisit(desk, dev);

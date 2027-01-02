@@ -60,7 +60,7 @@ An owner who also signs for a doctor gets "Summaries to sign" on Home when a dra
 
 ## Collect
 
-Every fee and every balance is taken in one window, opened by "Collect" in a row (Home, OPD, Pending payments) or "Collect ₹600" on a pane, a patient or a bill. It has the name, the amount, the mode (Cash first) and one button. "Discount, part payment or change" opens the rest in the same window. A message then says what was collected and has "Print bill".
+Every fee and every balance is taken in one window, opened by "Collect" in a row (Home, OPD, Pending payments) or "Collect ₹600" on a pane, a patient or a bill. It has the name, the amount, the mode (Cash first) and one button. "Discount, part payment or change" opens the rest in the same window. A message then says what was collected and has "Print bill". "Add item" on the pane of a visit with a bill opens the same window to put more on that bill, until 7 days after the visit.
 
 ## Lists with a pane
 
@@ -68,7 +68,7 @@ On OPD (`/opd?visit=`) and Pending payments (`/dues?bill=`) a chosen row opens i
 
 A bill looks the same in both panes and on its own page (`/bills/[id]`): the patient, the bill number with its status, Total, Paid, Balance due, the next step in blue ("Collect", else "Print"), then "Print", "Send bill on WhatsApp" and "Copy link", and last what is rarely needed or takes something away. In the panes the bill number opens the bill.
 
-- **OPD:** above the list are the date with "Show", "Back to today" (on another day), the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee with "Collect" or the bill, "Move visit" and cancelling.
+- **OPD:** above the list are the date with "Show", "Back to today" (on another day), the doctors of that day and, from today on, "Mark doctor away" (or "Undo, doctor is here"). A sitting with a booked visit has "Print list". The pane shows the patient, the fee with "Collect" or the bill with "Add item", "Move visit" and cancelling.
 - **Pending payments:** bills with a balance, oldest first, with "Download CSV". The pane shows the bill and takes the payment.
 
 ## Tabs

@@ -49,6 +49,8 @@ type Detail = {
   /** Of a new bill. */
   discountPaise?: number;
   paidPaise?: number;
+  /** Of items added to a bill. */
+  addedPaise?: number;
   /** Of a payment that is a deposit. */
   admissionId?: number | null;
   /** How many charges were added again. */

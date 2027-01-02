@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { computeBill, type BillLine } from '@/domain/billing';
+import {
+  addToBill,
+  type BillLine,
+  canAddItems,
+  computeBill,
+  type ComputedBill,
+} from '@/domain/billing';
 import { ValidationError } from '@/domain/errors';
 
 const line = (grossPaise: number, extra: Partial<BillLine> = {}): BillLine => ({
@@ -97,6 +103,44 @@ describe('tax', () => {
   test('is zero on an untaxed bill whatever the line rate', () => {
     const bill = computeBill([line(10500, { gstRateBp: 500 })], 0, false);
     expect(bill).toMatchObject({ taxablePaise: 10500, taxPaise: 0 });
+  });
+});
+
+describe('more lines on a bill that is made', () => {
+  test.each([
+    ['whole rupees', [line(50_000)], [line(25_000), line(10_000)], false],
+    ['two halves of a rupee', [line(100_50)], [line(100_50)], false],
+    ['tax', [line(10_555, { gstRateBp: 500 })], [line(20_033), line(7_77)], true],
+  ])('come to the same as one bill of all of them: %s', (_, before, more, taxed) => {
+    const sumsOf = (bill: ComputedBill) => ({ ...bill, lines: [] });
+    const made = computeBill(before, 0, taxed);
+    expect(sumsOf(addToBill(made, more, taxed))).toEqual(
+      sumsOf(computeBill([...before, ...more], 0, taxed))
+    );
+  });
+
+  test('have the round off worked out again, not added up', () => {
+    const made = computeBill([line(100_50)], 0, false);
+    expect(made.roundOffPaise).toBe(50);
+    expect(addToBill(made, [line(100_50)], false)).toMatchObject({
+      totalPaise: 20_100,
+      roundOffPaise: 0,
+    });
+  });
+
+  test('leave the discount where it is and get none', () => {
+    const made = computeBill([line(50_000)], 10_000, false);
+    const bill = addToBill(made, [line(20_000)], false);
+    expect(bill).toMatchObject({ discountPaise: 10_000, totalPaise: 60_000 });
+    expect(bill.lines.map((l) => l.discountPaise)).toEqual([0]);
+  });
+
+  test.each([
+    ['2026-12-22', true],
+    ['2026-12-30', true],
+    ['2026-12-31', false],
+  ])('for a visit on 2026-12-23 they can be added on %s: %s', (today, expected) => {
+    expect(canAddItems('2026-12-23', today)).toBe(expected);
   });
 });
 

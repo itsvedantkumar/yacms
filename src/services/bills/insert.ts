@@ -212,10 +212,10 @@ async function takeInAdmission(
   }
 }
 
-function documentTitle(
+export function documentTitle(
   type: BillType,
   sellerGstin: string | null,
-  lines: PreparedLine[]
+  lines: { gstRateBp: number }[]
 ): string {
   if (!sellerGstin) return type === 'pharmacy' ? 'Cash Memo' : 'Bill cum Receipt';
   const taxedLines = lines.filter((line) => line.gstRateBp > 0).length;

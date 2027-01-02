@@ -1,3 +1,4 @@
+import { addDays } from './dates';
 import { ValidationError } from './errors';
 
 export type BillLine = {
@@ -23,6 +24,7 @@ export type ComputedBill = {
   roundOffPaise: number;
   totalPaise: number;
 };
+export type BillSums = Omit<ComputedBill, 'lines'>;
 
 /**
  * Works out discount, tax and total. Prices include tax, so tax is taken out of
@@ -68,6 +70,35 @@ export function computeBill(
   bill.roundOffPaise = bill.totalPaise - amountSum;
   return bill;
 }
+
+/**
+ * More lines on a bill that is made. The lines it has keep their discount and the new ones
+ * get none; the round off is worked out again for the whole bill.
+ */
+export function addToBill(
+  bill: BillSums,
+  lines: BillLine[],
+  taxed: boolean
+): ComputedBill {
+  const added = computeBill(lines, 0, taxed);
+  const amountSum =
+    bill.totalPaise - bill.roundOffPaise + added.totalPaise - added.roundOffPaise;
+  const totalPaise = Math.round(amountSum / 100) * 100;
+  return {
+    lines: added.lines,
+    subtotalPaise: bill.subtotalPaise + added.subtotalPaise,
+    discountPaise: bill.discountPaise,
+    taxablePaise: bill.taxablePaise + added.taxablePaise,
+    taxPaise: bill.taxPaise + added.taxPaise,
+    roundOffPaise: totalPaise - amountSum,
+    totalPaise,
+  };
+}
+
+/** Items go on the bill of a visit until this many days after its day. */
+export const ITEM_DAYS = 7;
+export const canAddItems = (visitDate: string, today: string) =>
+  today <= addDays(visitDate, ITEM_DAYS);
 
 /** Pro rata by gross; leftover paise go to the largest fractions, earlier line first. */
 function shareDiscount(lines: BillLine[], discountPaise: number): number[] {

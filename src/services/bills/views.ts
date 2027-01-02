@@ -59,7 +59,10 @@ export const correctedFrom = sql<PaymentMode | null>`(
 export type BillView = {
   /** `balancePaise` below zero is money to give back. */
   bill: Bill & { balancePaise: number };
-  /** `date` is the day of the charge or bill behind a line of a final bill. */
+  /**
+   * `date` is the day of the charge or bill behind a line of a final bill, or of a line
+   * that was added on a later day than the bill.
+   */
   items: (Item & { date: string | null })[];
   payments: (typeof payments.$inferSelect & {
     receivedByName: string;
@@ -162,12 +165,18 @@ export async function loadBill(db: Db, billId: number): Promise<BillView> {
         : null,
     items: itemRows.map(({ item, linkedAt }) => ({
       ...item,
-      date: linkedAt ? istDate(linkedAt) : (chargeDays.get(item.id) ?? null),
+      date: linkedAt
+        ? istDate(linkedAt)
+        : (chargeDays.get(item.id) ?? laterDay(bill, item)),
     })),
     payments: paymentRows.map(({ payment, ...more }) => ({ ...payment, ...more })),
     seller: await loadSeller(db, bill),
   };
 }
+
+/** The day of a line that was added on a later day than the bill. */
+const laterDay = (bill: Bill, { addedAt }: Item) =>
+  addedAt && istDate(addedAt) !== istDate(bill.createdAt) ? istDate(addedAt) : null;
 
 /**
  * The day of the charge behind each line of a final bill. A line does not say which charge

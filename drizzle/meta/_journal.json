@@ -85,6 +85,13 @@
       "when": 1798815135240,
       "tag": "0011_discharge_type",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798902639631,
+      "tag": "0012_bill_items_added",
+      "breakpoints": true
     }
   ]
 }

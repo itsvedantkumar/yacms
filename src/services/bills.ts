@@ -1,4 +1,5 @@
 /** Bills and money. The rules are in docs/spec.md, sections 2 and 4. */
+export { addBillLines, type AddLinesInput } from './bills/add-lines';
 export { cancelBill } from './bills/cancel';
 export { correctPaymentMode } from './bills/correct-mode';
 export { createBill, type CreateBillInput, type LineInput } from './bills/create';

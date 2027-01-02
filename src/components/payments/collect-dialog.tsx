@@ -2,14 +2,18 @@
 
 import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
-import { collectVisitFee } from '@/app/(app)/opd/actions';
+import { addVisitItems, collectVisitFee } from '@/app/(app)/opd/actions';
 import { useVisitFee } from '@/app/(app)/opd/fee-fields';
+import { itemLines, NO_ITEMS, toBillLines } from '@/app/(app)/opd/items';
 import { ItemsFields } from '@/app/(app)/opd/items-fields';
 import { VISIT_TYPE_LABELS } from '@/app/(app)/opd/visit-facts';
+import { addToBill, type BillSums } from '@/domain/billing';
 import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
 import type { PaymentMode } from '@/services/bills/money';
+import type { BillView } from '@/services/bills/views';
 import type { Service } from '@/services/catalog';
+import { AmountLine } from '../amount-line';
 import { BillSummary } from '../bill-summary';
 import { Button, TextButton } from '../button';
 import { ChoiceCards } from '../choice-cards';
@@ -30,11 +34,21 @@ import { useToast } from '../toast';
 import { useForm, useRequestId } from '../use-form';
 import { takePayment } from './actions';
 
-/** The fee of a visit without a bill, which is then written, or what is left of a bill. */
+/**
+ * The fee of a visit without a bill, which is then written, more items on the bill it has,
+ * or what is left of a bill.
+ */
 export type ToCollect =
   | {
       visit: Pick<Visit, 'id' | 'visitType' | 'feePaise'> & { doctorId: number };
       /** What can be added to the fee. */
+      services: Service[];
+    }
+  | {
+      /** The bill of a visit, made already: more items on it. */
+      bill: Pick<BillView['bill'], 'id' | 'paidPaise' | keyof BillSums>;
+      /** Who gets the fee of a service that is a doctor's fee. */
+      doctorId: number;
       services: Service[];
     }
   | { billId: number; duePaise: number };
@@ -79,8 +93,9 @@ export function CollectButton({
     () => true,
     () => false
   );
-  const duePaise = 'visit' in what ? what.visit.feePaise : what.duePaise;
-  const isFree = duePaise === 0;
+  const isAdding = 'bill' in what;
+  const duePaise = dueOf(what);
+  const addsItem = isAdding || duePaise === 0;
   const withAmount = `Collect ${formatINR(duePaise)}`;
 
   function close() {
@@ -104,7 +119,7 @@ export function CollectButton({
         size={size}
         className={className}
         aria-label={
-          isFree
+          addsItem
             ? `Add item for ${name}`
             : size === 'little'
               ? `${withAmount} from ${name}`
@@ -112,7 +127,7 @@ export function CollectButton({
         }
         onClick={() => setIsOpen(true)}
       >
-        {isFree ? 'Add item' : size === 'little' ? 'Collect' : withAmount}
+        {addsItem ? 'Add item' : size === 'little' ? 'Collect' : withAmount}
       </Button>
       {isOpen && isInBrowser && (
         <Dialog
@@ -120,7 +135,9 @@ export function CollectButton({
           titleLook="quiet"
           title={
             <>
-              <span className="sr-only">Collect from </span>
+              <span className="sr-only">
+                {isAdding ? 'Add item for ' : 'Collect from '}
+              </span>
               {name}
             </>
           }
@@ -128,6 +145,8 @@ export function CollectButton({
         >
           {'visit' in what ? (
             <VisitForm name={name} {...what} onDone={onDone} />
+          ) : isAdding ? (
+            <AddForm name={name} {...what} onDone={onDone} />
           ) : (
             <BillForm name={name} {...what} onDone={onDone} />
           )}
@@ -139,15 +158,16 @@ export function CollectButton({
 
 const noChanges = () => () => {};
 
+function dueOf(what: ToCollect): number {
+  if ('visit' in what) return what.visit.feePaise;
+  if ('bill' in what) return what.bill.totalPaise - what.bill.paidPaise;
+  return what.duePaise;
+}
+
 type FormProps<Kind> = Extract<ToCollect, Kind> & { name: string; onDone: () => void };
 
 /** Writes the bill of a visit and takes its fee: both are saved or neither. */
-function VisitForm({
-  name,
-  visit,
-  services,
-  onDone,
-}: FormProps<{ services: Service[] }>) {
+function VisitForm({ name, visit, services, onDone }: FormProps<{ visit: unknown }>) {
   const say = useSayCollected(name);
   const fee = useVisitFee(
     services,
@@ -202,6 +222,67 @@ function VisitForm({
         {(bill.discountPaise > 0 || fee.lines.length > 0) && (
           <div className="border-t border-line pt-4">
             <BillSummary bill={bill} label="Fee to collect" />
+          </div>
+        )}
+      </Money>
+    </form>
+  );
+}
+
+/** Puts more items on a bill that is made and takes what they cost: both or neither. */
+function AddForm({
+  name,
+  bill,
+  doctorId,
+  services,
+  onDone,
+}: FormProps<{ bill: unknown }>) {
+  const say = useSayCollected(name);
+  const requestId = useRequestId();
+  const [items, setItems] = useState(NO_ITEMS);
+  const [payments, setPayments] = useState(ONE_PAYMENT);
+  const lines = itemLines(items, services, doctorId);
+  const next = addToBill(bill, toBillLines(lines.map((line) => line.paise)), false);
+  const owedPaise = bill.totalPaise - bill.paidPaise;
+  const duePaise = next.totalPaise - bill.paidPaise;
+  const sent = paymentsInput(payments, duePaise);
+  const form = useForm(addVisitItems, {
+    getInput: () => ({
+      billId: bill.id,
+      requestId,
+      lines: lines.map((line) => line.input),
+      payments: sent,
+    }),
+    onDone: (data) => {
+      say(data!.taken, bill.id);
+      onDone();
+    },
+  });
+  return (
+    <form onSubmit={form.onSubmit}>
+      <Money
+        duePaise={duePaise}
+        payments={payments}
+        onPayments={setPayments}
+        sent={sent}
+        errors={form.errors}
+        more="Part payment"
+        startsWithMore
+        // The balance alone is taken with the button for it.
+        canSend={lines.length > 0}
+        isPending={form.isPending}
+        error={<FormError state={form.state} />}
+      >
+        <ItemsFields
+          services={services}
+          value={items}
+          onChange={setItems}
+          errors={form.errors}
+        />
+        {owedPaise > 0 && lines.length > 0 && (
+          <div className="border-t border-line pt-4">
+            <AmountLine label="Balance due" paise={owedPaise} />
+            <AmountLine label="Items added" paise={duePaise - owedPaise} />
           </div>
         )}
       </Money>

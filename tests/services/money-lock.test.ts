@@ -15,6 +15,7 @@ import {
 } from '@/services/admissions';
 import { bookVisit, collectFee } from '@/services/appointments';
 import {
+  addBillLines,
   cancelBill,
   correctPaymentMode,
   createBill,
@@ -129,6 +130,19 @@ const WAYS: [name: string, desks: Desk[], run: (actor: Actor) => Promise<unknown
     ['front_desk'],
     async (actor) =>
       collectFee(db, actor, { appointmentId: await bookOnly(), ...form(), lines: [] }),
+  ],
+  [
+    'items on the bill of a visit',
+    ['front_desk'],
+    async (actor) => {
+      const { id } = await makePatient(db, { createdBy: owner.id });
+      const fee = { ...form(), lines: [] };
+      const { billId } = await bookVisit(db, owner, { ...visit(), patientId: id, fee });
+      return addBillLines(db, actor, {
+        ...{ requestId: randomUUID(), billId: billId! },
+        ...{ lines: LINES.opd(), payments: cash(1_000) },
+      });
+    },
   ],
   [
     'a sale',

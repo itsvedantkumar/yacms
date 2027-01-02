@@ -61,6 +61,8 @@ const NO_ITEM = {
   doctorId: null,
   shareBp: null,
   linkedBillId: null,
+  addedAt: null,
+  requestId: null,
   date: null,
 };
 function item(

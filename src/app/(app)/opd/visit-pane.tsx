@@ -5,6 +5,7 @@ import { Notice } from '@/components/notice';
 import { ReviewButton, ReviewCodeButton } from '@/components/patients/message-buttons';
 import { CollectButton } from '@/components/payments/collect-dialog';
 import { StatusBadge } from '@/components/status-badge';
+import { canAddItems } from '@/domain/billing';
 import { istDate } from '@/domain/dates';
 import { formatINR } from '@/domain/money';
 import type { Visit } from '@/services/appointments';
@@ -42,6 +43,8 @@ export function VisitPane({
   const isCancelled = visit.status === 'cancelled';
   const isOver = visit.date < today;
   const mustCall = isAway && !isCancelled;
+  const canAdd =
+    !mustCall && can(actor, 'bill.create.opd') && canAddItems(visit.date, today);
   const about = (
     <>
       <p>
@@ -87,6 +90,19 @@ export function VisitPane({
           notice={notice}
           mustCall={mustCall}
         >
+          {canAdd && (
+            <CollectButton
+              name={patient.name}
+              variant="secondary"
+              what={{
+                bill: sumsOf(bill.bill),
+                doctorId: visit.doctor.id,
+                services: bill.bill.taxed
+                  ? services.filter(({ gstRateBp }) => gstRateBp === 0)
+                  : services,
+              }}
+            />
+          )}
           {changes}
         </BillPane>
       ) : (
@@ -126,6 +142,21 @@ export function VisitPane({
     </section>
   );
 }
+
+/** Only what the window needs: the rest of the bill does not go to the browser. */
+const sumsOf = ({
+  id,
+  paidPaise,
+  subtotalPaise,
+  discountPaise,
+  taxablePaise,
+  taxPaise,
+  roundOffPaise,
+  totalPaise,
+}: BillView['bill']) => ({
+  ...{ id, paidPaise, subtotalPaise, discountPaise },
+  ...{ taxablePaise, taxPaise, roundOffPaise, totalPaise },
+});
 
 /** Without the form, for staff who may not bill. */
 function FeeToCome({ feePaise }: Pick<Visit, 'feePaise'>) {

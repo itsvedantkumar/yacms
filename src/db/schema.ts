@@ -604,9 +604,14 @@ export const billItems = pgTable(
     /** The doctor's share when the bill was made. */
     shareBp: integer('share_bp'),
     linkedBillId: integer('linked_bill_id').references(() => bills.id),
+    /** When the line was added, for one that came after the bill was made. */
+    addedAt: timestamptz('added_at'),
+    /** Of the form that added it. All lines of one addition share it. */
+    requestId: uuid('request_id'),
   },
   (t) => [
     index('bill_items_bill_idx').on(t.billId),
+    index('bill_items_request_idx').on(t.requestId),
     ...notNegative('bill_items', {
       unit_price_paise: t.unitPricePaise,
       gross_paise: t.grossPaise,

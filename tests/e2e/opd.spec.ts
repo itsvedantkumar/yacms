@@ -65,11 +65,11 @@ async function collect(page: Page, name: string, rupees: number, isPart = false)
 const QUIET_DAY = inDays(3);
 
 /** Books without the fee; ends on "Visit booked". Returns the id of the visit. */
-async function bookOnly(page: Page, name: string): Promise<string> {
+async function bookOnly(page: Page, name: string, day = QUIET_DAY): Promise<string> {
   await page.goto('/opd/new');
   await registerPatient(page, name);
   await chooseDoctor(page, 'Dr Test Two');
-  await page.getByLabel('Date').selectOption(QUIET_DAY);
+  await page.getByLabel('Date').selectOption(day);
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(booked(page)).toBeVisible();
   await expect(main(page)).toBeFocused();
@@ -615,6 +615,49 @@ test('the fee is collected beside the list, which shows it at once', async ({
   await page.goBack();
   await expect(pane).toBeHidden();
   await expect(row).toBeVisible();
+});
+
+test('an item is added to the bill of a paid visit', async ({ page, unique }) => {
+  const name = unique('Dressed');
+  // The other tests take all 20 places of the quiet day but two.
+  await bookOnly(page, name, inDays(4));
+  await page.getByRole('link', { name: 'See the OPD list' }).click();
+  const pane = await openVisit(page, name);
+  await pane.getByRole('button', { name: 'Collect ₹500' }).click();
+  await collect(page, name, 500);
+  const link = pane.getByRole('link', { name: /^OPD\// });
+  const billNo = await link.innerText();
+  const bill = (await link.getAttribute('href'))!;
+
+  await pane.getByRole('button', { name: 'Add item' }).click();
+  const dialog = page.getByRole('dialog', { name: `Add item for ${name}` });
+  await expect(dialog.getByRole('button', { name: /^(Collect|Save)/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Add other item' }).click();
+  const item = dialog.getByRole('group', { name: 'Other item 1' });
+  await item.getByLabel('Amount').fill('0');
+  await dialog.getByRole('button', { name: 'Save bill, collect nothing' }).click();
+  await expect(item.getByText('Write what it is.')).toBeVisible();
+  await expect(item.getByText('Enter an amount above zero.')).toBeVisible();
+  await expect(pane).toContainText('₹500');
+
+  await item.getByRole('textbox', { name: 'Other item' }).fill('Dressing');
+  await item.getByLabel('Amount').fill('250');
+  await expectNoSidewaysScroll(page);
+  await dialog.getByRole('button', { name: 'Collect ₹250', exact: true }).click();
+  await expect(said(page)).toContainText(`₹250 collected from ${name}, Cash.`);
+  await expect(dialog).toBeHidden();
+  await expect(pane).toContainText('₹750');
+  await expect(link).toHaveText(billNo);
+  await expect(pane.getByRole('button', { name: /^Collect/ })).toHaveCount(0);
+
+  await page.goto(`${bill}/print`);
+  const paper = page.getByRole('article');
+  await expect(paper).toContainText(billNo);
+  await expect(paper).toContainText('Consultation, Dr Test Two');
+  await expect(paper).toContainText('Dressing');
+  await expect(paper).toContainText('₹750');
+  await expect(paper.getByText(/^Paid by Cash/)).toHaveCount(2);
+  await expect(paper).toContainText(/Balance due\s*₹0/);
 });
 
 test('the cursor stays in the box that brings the payment back', async ({

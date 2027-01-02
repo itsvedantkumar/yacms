@@ -20,6 +20,12 @@ export function istDayRange(isoDate: string): { start: Date; end: Date } {
   return { start, end: new Date(start.getTime() + DAY_MS) };
 }
 
+export function addDays(isoDate: string, days: number): string {
+  const date = new Date(isoDate);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 /** Completed years (`34 y`), or completed months under one year (`7 m`). */
 export function ageLabel(dob: string, on: string = istDate()): string {
   const born = parts(dob);

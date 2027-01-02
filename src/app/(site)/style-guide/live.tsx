@@ -20,7 +20,8 @@ import { SearchResults } from '@/components/search-box';
 import { SegmentChoice } from '@/components/segments';
 import { ToastProvider, useToast } from '@/components/toast';
 import { OUTDATED_PAGE } from '@/domain/outdated-page';
-import { ASHA, PATIENTS } from './samples';
+import type { Service } from '@/services/catalog';
+import { ASHA, BILL, PATIENTS } from './samples';
 import { State, States } from './specimen';
 
 /* The parts that need the browser. Nothing in here is ever sent or saved. */
@@ -114,6 +115,18 @@ export function SearchStates() {
   );
 }
 
+const SERVICE = {
+  dept: 'opd',
+  gstRateBp: 0,
+  sac: null,
+  isDoctorFee: false,
+  isActive: true,
+} as const;
+const SERVICES: Service[] = [
+  { ...SERVICE, id: 1, name: 'Dressing', pricePaise: 50_000 },
+  { ...SERVICE, id: 2, name: 'Injection', pricePaise: 10_000 },
+];
+
 export function CollectDemo() {
   return (
     <ToastProvider>
@@ -142,6 +155,14 @@ function CollectStates() {
         </State>
         <State label="In a row, beside the amount">
           <CollectButton key={round} {...collect} size="little" variant="soft" />
+        </State>
+        <State label="More items on a bill">
+          <CollectButton
+            key={round}
+            name={ASHA.name}
+            variant="secondary"
+            what={{ bill: BILL.bill, doctorId: 1, services: SERVICES }}
+          />
         </State>
       </States>
     </div>

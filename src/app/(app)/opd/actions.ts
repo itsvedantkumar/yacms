@@ -21,7 +21,7 @@ import {
   moveVisit,
   setDoctorAway,
 } from '@/services/appointments';
-import { createBill } from '@/services/bills';
+import { addBillLines, createBill } from '@/services/bills';
 import { AMOUNT_ERROR, DESCRIPTION_ERROR, NO_LINES_ERROR, QTY_ERROR } from './items';
 
 const chosenIdSchema = (message: string) =>
@@ -84,6 +84,21 @@ export const collectVisitFee = authedAction(
     const { billId } = await collectFee(db, actor, { ...input, discountPaise: discount });
     refresh();
     return { data: { billId, taken: await takenForMessage(db, { billId }) } };
+  }
+);
+
+export const addVisitItems = authedAction(
+  'bill.create.opd',
+  z.object({
+    billId: idSchema,
+    requestId: requestIdSchema,
+    lines: z.array(lineSchema).min(1, NO_LINES_ERROR),
+    payments: z.array(paymentSchema),
+  }),
+  async ({ db, actor, input }) => {
+    const { billId, taken } = await addBillLines(db, actor, input);
+    refresh();
+    return { data: { billId, taken } };
   }
 );
 
