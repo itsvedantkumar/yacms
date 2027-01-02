@@ -2090,6 +2090,7 @@ test('everyone', async ({ clinic }) => {
     '/settings/doctors',
     '/settings/doctors/1',
     '/settings/services',
+    '/settings/payout-heads',
     '/settings/staff',
     '/settings/assistants',
   ];

@@ -330,6 +330,12 @@ export const SCREENS: Screen[] = [
     path: '/settings/services',
   },
   {
+    name: 'settings-payout-heads',
+    route: '/settings/payout-heads',
+    role: 'owner',
+    path: '/settings/payout-heads',
+  },
+  {
     name: 'settings-staff',
     route: '/settings/staff',
     role: 'owner',

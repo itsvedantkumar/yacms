@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { saveClinic } from '@/app/(app)/settings/clinic/actions';
+import {
+  addPayoutHead,
+  changePayoutHead,
+  changePayoutHeadActive,
+} from '@/app/(app)/settings/payout-heads/actions';
 import type { Actor, Role } from '@/auth/permissions';
 import type { Db } from '@/db/client';
 import { appointments, auditLog, clinicSettings } from '@/db/schema';
@@ -27,6 +32,7 @@ import {
   updateDoctor,
   updateSitting,
 } from '@/services/doctors';
+import { listPayoutHeads } from '@/services/payouts';
 import {
   type ClinicDetails,
   getMessageSettings,
@@ -542,6 +548,91 @@ test('the name of another item on the list cannot be taken over', async () => {
     pricePaise: 100,
   });
   await expect(renaming).rejects.toMatchObject({ field: 'name' });
+});
+
+/** What the browser sends: a box that is not ticked is left out. */
+function headForm(name: string, picksDoctor: boolean, headId?: number): FormData {
+  const form = new FormData();
+  form.set('name', name);
+  if (picksDoctor) form.set('picksDoctor', 'on');
+  if (headId !== undefined) form.set('headId', String(headId));
+  return form;
+}
+
+const findHead = async (name: string) =>
+  (await listPayoutHeads(db, owner)).find((head) => head.name === name);
+
+test('a payout head is added, changed, removed and put back from its forms', async () => {
+  const none = { ok: false };
+  const added = await addPayoutHead(none, headForm('  Implant ', true));
+  expect(added).toEqual({ ok: true, data: { name: 'Implant' } });
+  const { id: headId, ...implant } = (await findHead('Implant'))!;
+  expect(implant).toEqual({ name: 'Implant', picksDoctor: true, isActive: true });
+  const logged = { userId: owner.id, entityId: headId };
+  expect(await lastAudit()).toMatchObject({ ...logged, action: 'payout_head.create' });
+
+  const changed = await changePayoutHead(none, headForm('Implants', false, headId));
+  expect(changed).toEqual({ ok: true });
+  expect(await findHead('Implants')).toMatchObject({ id: headId, picksDoctor: false });
+  expect(await lastAudit()).toMatchObject({ ...logged, action: 'payout_head.update' });
+
+  const isOnList = { ok: false, fieldErrors: { name: 'This is already on the list.' } };
+  expect(await addPayoutHead(none, headForm('IMPLANTS', false))).toMatchObject(isOnList);
+
+  await changePayoutHeadActive(none, { headId, isActive: false });
+  expect(await findHead('Implants')).toMatchObject({ isActive: false });
+  expect(await lastAudit()).toMatchObject({
+    ...logged,
+    action: 'payout_head.deactivate',
+  });
+  expect(await addPayoutHead(none, headForm('implants', false))).toMatchObject({
+    fieldErrors: { name: 'This was removed. Put it back instead.' },
+  });
+
+  await changePayoutHeadActive(none, { headId, isActive: true });
+  expect(await findHead('Implants')).toMatchObject({ isActive: true });
+  expect(await lastAudit()).toMatchObject({ ...logged, action: 'payout_head.activate' });
+});
+
+test('a payout head needs a name of at most 40 characters', async () => {
+  const before = await listPayoutHeads(db, owner);
+  const headId = before[0]!.id;
+  for (const [name, message] of [
+    ['  ', 'Enter the name.'],
+    ['x'.repeat(41), 'Use at most 40 characters.'],
+  ] as const) {
+    const refused = { ok: false, fieldErrors: { name: message } };
+    const adding = await addPayoutHead({ ok: false }, headForm(name, false));
+    expect(adding).toMatchObject(refused);
+    const changing = await changePayoutHead({ ok: false }, headForm(name, false, headId));
+    expect(changing).toMatchObject(refused);
+  }
+  expect(await listPayoutHeads(db, owner)).toEqual(before);
+  const longest = 'x'.repeat(40);
+  expect(await addPayoutHead({ ok: false }, headForm(longest, false))).toMatchObject({
+    ok: true,
+  });
+});
+
+test('the forms of the payout heads are refused to everyone but the owner', async () => {
+  const before = await listPayoutHeads(db, owner);
+  const headId = before[0]!.id;
+  const { message } = new ForbiddenError();
+  try {
+    for (const role of ['front_desk', 'pharmacy', 'lab', 'doctor'] as const) {
+      request.actor = await makeActor(db, role);
+      for (const answer of [
+        await addPayoutHead({ ok: false }, headForm('Mine', false)),
+        await changePayoutHead({ ok: false }, headForm('Mine', false, headId)),
+        await changePayoutHeadActive({ ok: false }, { headId, isActive: false }),
+      ]) {
+        expect(answer).toEqual({ ok: false, message });
+      }
+    }
+  } finally {
+    request.actor = owner;
+  }
+  expect(await listPayoutHeads(db, owner)).toEqual(before);
 });
 
 test('missing records are reported as not found', async () => {
