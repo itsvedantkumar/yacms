@@ -21,7 +21,9 @@ import {
 } from '@/services/admissions';
 import { type BillView, getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
+import { getClinicName } from '@/services/clinic-name';
 import { listDoctors } from '@/services/doctors';
+import { listPayoutHeads, payoutSplits } from '@/services/payouts';
 import { getSummary, type SummaryView } from '@/services/summaries';
 import type { PatientSummary } from '@/services/bills/views';
 import { BillCard } from '../../bills/bill-pane';
@@ -31,6 +33,7 @@ import { Charges } from './charges';
 import { EditStay } from './edit-stay';
 import { AccountBills, Payments } from './lists';
 import { BalanceHead, MONEY_ID, MoneyLink } from './money-link';
+import { Payout } from './payout';
 import { RepeatCharges } from './repeat-charges';
 import { StayFacts } from './stay-facts';
 
@@ -47,10 +50,15 @@ export default async function StayPage({ params }: Props) {
   const services = isOpen
     ? await listServices(db, actor, 'ipd', { activeOnly: true })
     : [];
-  const doctors = isOpen ? await listDoctors(db, actor) : [];
+  const doctors = await listDoctors(db, actor);
   const last = isOpen ? await lastDayCharges(db, actor, admission.id) : null;
   const bill = finalBill && (await getBill(db, actor, finalBill.id)).bill;
   const summary = await getSummary(db, actor, admission.id);
+  const payout = can(actor, 'payout.enter') && {
+    split: (await payoutSplits(db, actor, [admission.id])).get(admission.id),
+    heads: await listPayoutHeads(db, actor),
+    clinicName: await getClinicName(db),
+  };
   return (
     <Page
       title={patient.name}
@@ -66,11 +74,25 @@ export default async function StayPage({ params }: Props) {
       <Split
         mode="stack"
         pane={
-          bill ? (
-            <FinalBill bill={bill} name={patient.name} actor={actor} />
-          ) : (
-            <RunningBill view={view} actor={actor} />
-          )
+          <>
+            {bill ? (
+              <FinalBill bill={bill} name={patient.name} actor={actor} />
+            ) : (
+              <RunningBill view={view} actor={actor} />
+            )}
+            {payout && (
+              <Payout
+                actor={actor}
+                admissionId={admission.id}
+                total={{
+                  paise: (bill ?? view.running).totalPaise,
+                  isFinal: bill !== null,
+                }}
+                doctors={doctors}
+                {...payout}
+              />
+            )}
+          </>
         }
       >
         <MoneyLink balancePaise={(bill ?? view).balancePaise} isOpen={isOpen} />

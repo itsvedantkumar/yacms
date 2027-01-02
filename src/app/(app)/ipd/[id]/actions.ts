@@ -11,6 +11,7 @@ import {
   repeatCharges,
   updateStay,
 } from '@/services/admissions';
+import { removePayoutSplit, savePayoutSplit } from '@/services/payouts';
 import { staySchema } from '../stay-schema';
 
 const chargeSchema = z.discriminatedUnion('kind', [
@@ -71,6 +72,38 @@ export const removeThisCharge = authedAction(
   z.object({ chargeId: idSchema, reason: reasonSchema }),
   async ({ db, actor, input }) => {
     await removeCharge(db, actor, input);
+    refresh();
+  }
+);
+
+const payoutRowSchema = z
+  .object({
+    headId: z.coerce.number().int().positive('Choose the head.'),
+    doctorId: idSchema.optional(),
+    amount: rupeesSchema,
+  })
+  .transform(({ amount, ...rest }) => ({ ...rest, amountPaise: amount }));
+
+export const savePayout = authedAction(
+  'payout.enter',
+  z.object({
+    admissionId: idSchema,
+    rows: z
+      .array(payoutRowSchema)
+      .min(1, 'Add at least one row.')
+      .max(20, 'Use at most 20 rows.'),
+  }),
+  async ({ db, actor, input }) => {
+    await savePayoutSplit(db, actor, input);
+    refresh();
+  }
+);
+
+export const removePayout = authedAction(
+  'payout.change',
+  z.object({ admissionId: idSchema }),
+  async ({ db, actor, input }) => {
+    await removePayoutSplit(db, actor, input);
     refresh();
   }
 );

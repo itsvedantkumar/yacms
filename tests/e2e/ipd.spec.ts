@@ -2,31 +2,9 @@ import type { Locator, Page } from '@playwright/test';
 import { formatDay } from '../../src/components/format';
 import { istDate } from '../../src/domain/dates';
 import { expect, expectNoSidewaysScroll, test } from './fixtures';
+import { addCharge, admit, amountOf } from './stays';
 
 test.use({ role: 'front_desk' });
-
-/** The amount next to a label in the money box, such as "Balance due". */
-const amountOf = (page: Page, label: string) =>
-  page.locator(`main p:has(> span:text-is("${label}"))`).locator('span').last();
-
-/** Registers someone on the "Admit patient" screen and ends on the new stay. */
-async function admit(page: Page, name: string) {
-  await page.goto('/ipd/new');
-  await page.getByRole('combobox', { name: 'Patient', exact: true }).fill(name);
-  await expect(page.getByText(/^No patient found/)).toBeVisible();
-  await page.getByRole('button', { name: 'Register new patient' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Register new patient' });
-  // The name searched for is there already.
-  await expect(dialog.getByRole('radio', { name: 'Male', exact: true })).toBeFocused();
-  await dialog.getByText('Female', { exact: true }).click();
-  await dialog.getByLabel('Age in years').fill('61');
-  await dialog.getByRole('button', { name: 'Register patient' }).click();
-  await expect(dialog).toBeHidden();
-  await page.getByLabel('Doctor').selectOption({ label: 'Dr Test Two, Paediatrics' });
-  await page.getByLabel('Room or bed').fill('Room 5');
-  await page.getByRole('button', { name: 'Admit patient' }).click();
-  await expect(page.getByRole('heading', { name })).toBeVisible();
-}
 
 /** The line above the charges of each day, with their sum; the latest day comes first. */
 const daySums = (page: Page) =>
@@ -34,15 +12,6 @@ const daySums = (page: Page) =>
     .getByRole('table', { name: 'Charges' })
     .getByRole('row')
     .filter({ has: page.getByRole('rowheader') });
-
-async function addCharge(page: Page, service: RegExp, qty = '1') {
-  const services = page.getByLabel('Service');
-  const option = services.locator('option').filter({ hasText: service });
-  await services.selectOption((await option.getAttribute('value'))!);
-  await page.getByLabel('Quantity').fill(qty);
-  await page.getByLabel('Quantity').press('Enter');
-  await expect(page.getByText(/^Added: /)).toBeVisible();
-}
 
 async function takeDeposit(page: Page, rupees: string) {
   await page.getByRole('button', { name: 'Take deposit' }).click();
