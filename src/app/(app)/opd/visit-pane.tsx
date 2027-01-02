@@ -2,7 +2,7 @@ import { type Actor, can } from '@/auth/permissions';
 import { LinkButton } from '@/components/button';
 import { formatClock, formatDateTime, formatTime } from '@/components/format';
 import { Notice } from '@/components/notice';
-import { ReviewButton } from '@/components/patients/message-buttons';
+import { ReviewButton, ReviewCodeButton } from '@/components/patients/message-buttons';
 import { CollectButton } from '@/components/payments/collect-dialog';
 import { StatusBadge } from '@/components/status-badge';
 import { istDate } from '@/domain/dates';
@@ -24,10 +24,20 @@ type Props = {
   services: Service[];
   today: string;
   isAway: boolean;
+  /** The saved review link, drawn. `null` without one. */
+  reviewCode: { size: number; path: string } | null;
 };
 
 /** One visit: who it is, its fee or its bill, and what else can be done with it. */
-export function VisitPane({ actor, visit, bill, services, today, isAway }: Props) {
+export function VisitPane({
+  actor,
+  visit,
+  bill,
+  services,
+  today,
+  isAway,
+  reviewCode,
+}: Props) {
   const { patient } = visit;
   const isCancelled = visit.status === 'cancelled';
   const isOver = visit.date < today;
@@ -55,7 +65,7 @@ export function VisitPane({ actor, visit, bill, services, today, isAway }: Props
   );
   const changes = !isCancelled && (
     <>
-      {!mustCall && <Review visit={visit} today={today} />}
+      {!mustCall && <Review visit={visit} today={today} reviewCode={reviewCode} />}
       {!isOver && (
         <LinkButton
           href={`/opd/${visit.id}/move`}
@@ -127,13 +137,24 @@ function FeeToCome({ feePaise }: Pick<Visit, 'feePaise'>) {
   );
 }
 
-function Review({ visit, today }: Pick<Props, 'visit' | 'today'>) {
+function Review({
+  visit,
+  today,
+  reviewCode,
+}: Pick<Props, 'visit' | 'today' | 'reviewCode'>) {
   const { id, canAskReview, reviewAskedAt } = visit;
-  if (!reviewAskedAt) return canAskReview && <ReviewButton visitId={id} />;
-  const isToday = istDate(reviewAskedAt) === today;
+  const isToday = reviewAskedAt && istDate(reviewAskedAt) === today;
   return (
-    <p className="basis-full text-small text-quiet tabular-nums">
-      Review asked {isToday ? formatClock(reviewAskedAt) : formatDateTime(reviewAskedAt)}
-    </p>
+    <>
+      {reviewAskedAt ? (
+        <p className="basis-full text-small text-quiet tabular-nums">
+          Review asked{' '}
+          {isToday ? formatClock(reviewAskedAt) : formatDateTime(reviewAskedAt)}
+        </p>
+      ) : (
+        canAskReview && <ReviewButton visitId={id} />
+      )}
+      {canAskReview && reviewCode && <ReviewCodeButton code={reviewCode} />}
+    </>
   );
 }

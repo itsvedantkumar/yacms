@@ -1,4 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
+import jsqr from 'jsqr';
+import sharp from 'sharp';
+import { expectAccessible } from './checks';
 import { cardOf, expect, expectNoSidewaysScroll, main, test } from './fixtures';
 
 test.use({ role: 'front_desk' });
@@ -165,6 +168,44 @@ test('a patient seen today is asked for a review with the saved link', async ({
   await expect(main(page).getByText(/^Review asked \d+:\d\d [ap]m$/)).toBeVisible();
   await expect(button(page, ASK)).toHaveCount(0);
   await expect(page.locator(`a[href*="${LINK}"]`)).toHaveCount(0);
+});
+
+test('the review code holds the saved link and asks nothing', async ({
+  page,
+  unique,
+}) => {
+  test.slow();
+  await register(page, unique('Scan'), randomPhone());
+  await bookToday(page);
+  const id = new URL(page.url()).searchParams.get('booked')!;
+  await page.goto(`/opd?visit=${id}`);
+
+  await button(page, 'Show review code').click();
+  const window = page.getByRole('dialog', { name: 'Scan to write a Google review' });
+  await expect(window).toBeVisible();
+  const code = window.getByRole('img', { name: 'Code for a Google review' });
+  // As a camera sees it, with the white around it.
+  const box = (await code.boundingBox())!;
+  const clip = {
+    ...{ x: box.x - 16, y: box.y - 16 },
+    ...{ width: box.width + 32, height: box.height + 32 },
+  };
+  const { data, info } = await sharp(await page.screenshot({ clip }))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const read = jsqr(new Uint8ClampedArray(data), info.width, info.height)?.data;
+  expect(read).toBe(LINK);
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await expect(page.locator(`a[href*="${LINK}"]`)).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(window).toBeHidden();
+  await expect(button(page, ASK)).toBeVisible();
+  await page.reload();
+  await expect(button(page, ASK)).toBeVisible();
+  await expect(main(page).getByText(/^Review asked/)).toHaveCount(0);
 });
 
 test('a visit that is cancelled or to come is not asked about', async ({

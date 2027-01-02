@@ -17,6 +17,7 @@ import { FieldError, TextField } from '@/components/field';
 import { FormError } from '@/components/form-error';
 import { formatDay } from '@/components/format';
 import { Notice } from '@/components/notice';
+import { SquareCode } from '@/components/square-code';
 import { SubmitButton } from '@/components/submit-button';
 import { useToast } from '@/components/toast';
 import { useIsHydrated } from '@/components/use-early-input';
@@ -372,15 +373,11 @@ function Code({
 
   return (
     <div ref={ref} className="flex items-center gap-5 handheld:hidden">
-      <svg
-        viewBox={`0 0 ${code.size} ${code.size}`}
-        role="img"
-        aria-label="Code for the phone's camera"
-        shapeRendering="crispEdges"
+      <SquareCode
+        code={code}
+        label="Code for the phone's camera"
         className="size-44 shrink-0"
-      >
-        <path d={code.path} />
-      </svg>
+      />
       <div>
         <p className="font-semibold">Take it with a phone</p>
         <p className="mt-1 text-quiet">

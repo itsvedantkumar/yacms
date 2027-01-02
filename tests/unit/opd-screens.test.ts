@@ -63,7 +63,7 @@ const paneOf = (shown: Visit) =>
   renderToStaticMarkup(
     VisitPane({
       ...{ actor: front, visit: shown, bill: null, services: [] },
-      ...{ today: date, isAway: false },
+      ...{ today: date, isAway: false, reviewCode: null },
     })
   );
 const bookedPage = (shown: Visit, actor = front) =>

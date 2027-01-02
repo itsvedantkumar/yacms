@@ -427,6 +427,8 @@ test('front desk', async ({ clinic }) => {
     const ask = pane.getByRole('button', { name: WORDS.askForReview });
     // Only where the owner has saved the link.
     await expect(ask).toHaveCount(details.reviewLink ? 1 : 0);
+    const show = pane.getByRole('button', { name: WORDS.showReviewCode });
+    await expect(show).toHaveCount(details.reviewLink ? 1 : 0);
     if (!details.reviewLink) return;
     const { to, text } = await whatsAppMessage(desk, ask);
     expect(to).toBe(`91${dev.phone}`);
@@ -436,6 +438,11 @@ test('front desk', async ({ clinic }) => {
     await page.reload();
     await expect(pane.getByText(/^Review asked \d+:\d\d [ap]m$/)).toBeVisible();
     await expect(ask).toHaveCount(0);
+    await show.click();
+    const code = page.getByRole('dialog', { name: 'Scan to write a Google review' });
+    await expect(code.getByRole('img')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(code).toBeHidden();
   });
 
   await clinic.job('print the list of a sitting', desk, async () => {

@@ -53,6 +53,7 @@ Who owns what, and how each part fails:
 **Messages to patients**
 - A patient with a phone number, registered in the last 7 days and not yet welcomed, has "Send welcome on WhatsApp" on the patient page and on the visit-booked screen.
 - A visit dated today or earlier that is not cancelled, of a patient with a phone number, has "Ask for a Google review" when a review link is saved; afterwards it says "Review asked".
+- Such a visit also has "Show review code", before and after the request: a window with the saved review link as a square code for the patient's phone. Showing it records nothing.
 - The buttons record that the message was opened (and in the audit log) and return a `wa.me` address with the text typed in. A person sends it in WhatsApp; the app cannot tell whether that happened.
 - The owner may write other texts in Settings, at most 600 characters; `{name}`, `{patient_id}`, `{clinic}`, `{phone}` and `{link}` are filled in. A review text needs `{link}`. A text that uses `{phone}` needs the clinic's phone number; the built-in welcome leaves the number out without one. The review link starts with `https://`.
 
