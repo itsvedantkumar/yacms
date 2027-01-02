@@ -18,13 +18,14 @@ const visit: Visit = {
   bill: null,
 };
 const front: Actor = { id: 1, role: 'front_desk', name: 'Meera' };
+const NO_CODE = null as { size: number; path: string } | null;
 const paneOf = (
   shown: Visit,
-  { today = visit.date, isAway = false, actor = front } = {}
-) =>
-  renderToStaticMarkup(
-    VisitPane({ actor, visit: shown, bill: null, services: [], today, isAway })
-  );
+  { today = visit.date, isAway = false, actor = front, reviewCode = NO_CODE } = {}
+) => {
+  const more = { bill: null, services: [], reviewCode };
+  return renderToStaticMarkup(VisitPane({ actor, visit: shown, today, isAway, ...more }));
+};
 const paneOn = (today: string, isAway: boolean) => paneOf(visit, { today, isAway });
 
 test('a visit can be moved until its day is over', () => {
@@ -78,4 +79,20 @@ test('a review is asked for once, and not while the patient has to be called', (
   // The next day the time alone would be read as that of today.
   const later = paneOf({ ...seen, reviewAskedAt }, { today: '2026-12-24' });
   expect(later).toContain('Review asked 23 Dec 2026, 4:05 pm');
+});
+
+test('the review code is offered with the request and stays after it', () => {
+  const CODE = 'Show review code';
+  const reviewCode = { size: 2, path: 'M0 0h1v1h-1z' };
+  const seen = { ...visit, canAskReview: true };
+  expect(paneOf(seen, { reviewCode })).toContain(CODE);
+
+  const reviewAskedAt = new Date('2026-12-23T10:35:00Z');
+  const asked = paneOf({ ...seen, reviewAskedAt }, { reviewCode });
+  expect(asked).toContain('Review asked 4:05 pm');
+  expect(asked).toContain(CODE);
+
+  expect(paneOf(visit, { reviewCode })).not.toContain(CODE);
+  expect(paneOf(seen)).not.toContain(CODE);
+  expect(paneOf(seen, { reviewCode, isAway: true })).not.toContain(CODE);
 });

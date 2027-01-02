@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import type { ActionState } from '@/auth/action';
+import { Button } from '../button';
+import { Dialog } from '../dialog';
+import { SquareCode } from '../square-code';
 import { sendAction } from '../use-form';
 import { WhatsAppButton } from '../whatsapp-button';
 import { askForReview, welcomePatient } from './actions';
@@ -31,6 +34,34 @@ export function ReviewButton({ visitId }: { visitId: number }) {
       label="Ask for a Google review"
       getAddress={() => sendAction(askForReview, { visitId })}
     />
+  );
+}
+
+/** The saved review link for the patient's own phone. Showing it records nothing. */
+export function ReviewCodeButton({ code }: { code: { size: number; path: string } }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <Button className="basis-full" onClick={() => setIsOpen(true)}>
+        Show review code
+      </Button>
+      {isOpen && (
+        <Dialog
+          title="Scan to write a Google review"
+          isNarrow
+          onClose={() => setIsOpen(false)}
+        >
+          <SquareCode
+            code={code}
+            label="Code for a Google review"
+            className="mx-auto size-64 max-w-full"
+          />
+          <p className="mt-4 text-center text-quiet">
+            The patient points a phone&apos;s camera at this code.
+          </p>
+        </Dialog>
+      )}
+    </>
   );
 }
 

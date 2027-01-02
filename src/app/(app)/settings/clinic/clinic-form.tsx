@@ -110,7 +110,7 @@ export function ClinicForm({ settings }: { settings: ClinicDetails }) {
         <TextField
           label="Google review link"
           optional
-          hint="Without it, nobody is asked for a review."
+          hint='From Google Business Profile, "Ask for reviews". Without it, nobody is asked for a review.'
           placeholder="https://"
           inputMode="url"
           autoCapitalize="none"

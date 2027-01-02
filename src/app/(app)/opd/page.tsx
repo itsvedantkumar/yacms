@@ -9,9 +9,11 @@ import { Split } from '@/components/split';
 import { StartButton } from '@/components/start-button';
 import { getDb } from '@/db/client';
 import { istDate } from '@/domain/dates';
+import { squareCode } from '@/domain/square-code';
 import { getVisit, listOpd, type OpdDoctor } from '@/services/appointments';
 import { getBill } from '@/services/bills';
 import { listServices } from '@/services/catalog';
+import { getMessageSettings } from '@/services/settings';
 import { dayLabel } from './day-label';
 import { DoctorDay } from './doctor-day';
 import { DoctorStrip } from './doctor-strip';
@@ -73,9 +75,10 @@ export default async function OpdPage({ searchParams }: Props) {
     );
   }
   const visit = findVisit(doctor, params.visit);
-  const [services, bill] = await Promise.all([
+  const [services, bill, clinic] = await Promise.all([
     mayBill ? listServices(db, actor, 'opd', { activeOnly: true }) : null,
     visit?.bill ? getBill(db, actor, visit.bill.id) : null,
+    visit?.canAskReview ? getMessageSettings(db) : null,
   ]);
   const isPast = date < today;
   return (
@@ -101,6 +104,7 @@ export default async function OpdPage({ searchParams }: Props) {
               services={services ?? []}
               today={today}
               isAway={doctor.isAway}
+              reviewCode={clinic?.reviewUrl ? squareCode(clinic.reviewUrl) : null}
             />
           )
         }

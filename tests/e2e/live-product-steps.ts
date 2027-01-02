@@ -38,6 +38,7 @@ export const WORDS = {
   sendBill: 'Send bill on WhatsApp',
   welcome: 'Send welcome on WhatsApp',
   askForReview: 'Ask for a Google review',
+  showReviewCode: 'Show review code',
 };
 
 /** What the owner has written in the settings and patients read in their messages. */
