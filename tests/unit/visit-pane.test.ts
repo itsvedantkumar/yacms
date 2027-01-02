@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { VisitPane } from '@/app/(app)/opd/visit-pane';
+import { BILL } from '@/app/(site)/style-guide/samples';
 import type { Actor } from '@/auth/permissions';
 import type { Visit } from '@/services/appointments';
+import type { BillView } from '@/services/bills';
 
 const visit: Visit = {
   ...{ id: 7, sittingId: 1, date: '2026-12-23', startTime: '10:00:00', tokenNo: 3 },
@@ -21,9 +23,15 @@ const front: Actor = { id: 1, role: 'front_desk', name: 'Meera' };
 const NO_CODE = null as { size: number; path: string } | null;
 const paneOf = (
   shown: Visit,
-  { today = visit.date, isAway = false, actor = front, reviewCode = NO_CODE } = {}
+  {
+    today = visit.date,
+    isAway = false,
+    actor = front,
+    bill = null as BillView | null,
+    reviewCode = NO_CODE,
+  } = {}
 ) => {
-  const more = { bill: null, services: [], reviewCode };
+  const more = { bill, services: [], reviewCode };
   return renderToStaticMarkup(VisitPane({ actor, visit: shown, today, isAway, ...more }));
 };
 const paneOn = (today: string, isAway: boolean) => paneOf(visit, { today, isAway });
@@ -63,6 +71,20 @@ test('who may not bill sees that the fee is still to come, and no form for it', 
     expect(paneOf(visit, { actor })).toContain('Collect ₹500');
     expect(paneOf(visit, { actor })).not.toContain(TAKES_FEE);
   }
+});
+
+test('items go on the bill of a visit until 7 days after its day', () => {
+  const ADD = 'aria-label="Add item for Asha"';
+  const billed = { ...visit, bill: BILL.bill };
+  const paneWithBill = (options: Parameters<typeof paneOf>[1] = {}) =>
+    paneOf(billed, { bill: BILL, ...options });
+  expect(paneWithBill()).toContain(ADD);
+  expect(paneWithBill({ today: '2026-12-30' })).toContain(ADD);
+  expect(paneWithBill({ today: '2026-12-31' })).not.toContain(ADD);
+  expect(paneWithBill({ actor: { ...front, staffBilling: false } })).not.toContain(ADD);
+  expect(paneWithBill({ isAway: true })).not.toContain(ADD);
+  // Before there is a bill, items are added while the fee is collected.
+  expect(paneOf(visit)).not.toContain(ADD);
 });
 
 test('a review is asked for once, and not while the patient has to be called', () => {

@@ -184,6 +184,39 @@ test.describe('the front desk', () => {
     await expect(owner.getByRole('heading', { name: 'Visit booked' })).toBeVisible();
   });
 
+  test('adds nothing to the bill of a visit', async ({
+    page,
+    openAs,
+    handOver,
+    unique,
+  }) => {
+    const name = unique('Esha');
+    const owner = await openAs('owner');
+    await fillVisit(owner, name);
+    await owner.getByRole('button', { name: 'Collect the fee now' }).click();
+    await owner.getByRole('button', { name: 'Book and collect fee' }).click();
+    await expect(owner.getByRole('heading', { name: 'Visit booked' })).toBeVisible();
+    const visit = `/opd?visit=${new URL(owner.url()).searchParams.get('booked')}`;
+    const paneOn = (screen: Page) =>
+      screen.getByRole('region', { name: `Visit of ${name}` });
+
+    await owner.goto(visit);
+    await paneOn(owner).getByRole('button', { name: 'Add item' }).click();
+    const dialog = owner.getByRole('dialog', { name: `Add item for ${name}` });
+    await dialog.getByRole('button', { name: 'Add other item' }).click();
+    const item = dialog.getByRole('group', { name: 'Other item 1' });
+    await item.getByRole('textbox', { name: 'Other item' }).fill('Dressing');
+    await item.getByLabel('Amount').fill('250');
+    await handOver(owner, 'front_desk');
+    await dialog.getByRole('button', { name: 'Collect ₹250' }).click();
+    await expect(dialog.getByText(REFUSED)).toBeVisible();
+
+    await page.goto(visit);
+    await expect(paneOn(page).getByRole('link', { name: /^OPD\// })).toBeVisible();
+    await expect(amountOf(page, 'Total')).toHaveText('₹500');
+    await expect(paneOn(page).getByRole('button', { name: 'Add item' })).toHaveCount(0);
+  });
+
   test('makes no bill without a visit', async ({ page, openAs, handOver, unique }) => {
     await page.goto('/opd');
     await expect(page.getByLabel('Date')).toBeVisible();
