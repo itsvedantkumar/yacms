@@ -6,7 +6,7 @@ Everyone has a login of their own and sees only what their job needs, on a phone
 
 ## Front desk
 
-Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD), receipts to print or send on WhatsApp (those of a stay on a quarter of an A4 sheet), pending payments, one statement per patient. A welcome message and a request for a Google review are prepared for WhatsApp; a person sends them. Photos of prescriptions are kept with the patient: a phone reads a code on the computer's screen and takes the photo.
+Patients with their own ID, doctors' OPD sittings with tokens, admissions (IPD), receipts to print or send on WhatsApp (those of a stay on a quarter of an A4 sheet), pending payments, one statement per patient. For a stay the desk notes how its money is shared out, such as to the surgeon and the anaesthetist; this is never printed. A welcome message and a request for a Google review are prepared for WhatsApp; a person sends them. Photos of prescriptions are kept with the patient: a phone reads a code on the computer's screen and takes the photo.
 
 ![Booking a visit: the patient, the doctor and the sitting at the left, the token and the fee to collect at the right](images/opd-visit.png)
 
@@ -30,7 +30,7 @@ Bills, and which samples and reports are waiting.
 
 ## Owner
 
-The day in numbers, day-end collection with a cash count, each doctor's share, price lists, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab. Bill numbers go on when a new financial year starts.
+The day in numbers, day-end collection with a cash count, each doctor's share, price lists, changes to the payout split of a stay, staff logins, and a log of every bill, payment, cancellation and refund. One switch, and only the owner makes bills and takes payments in OPD, pharmacy and lab. Bill numbers go on when a new financial year starts.
 
 ![The owner's home screen: money collected today, pending payments, visits, and a chart of the last 14 days](images/owner.png)
 

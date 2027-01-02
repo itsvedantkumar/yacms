@@ -84,7 +84,7 @@ Who owns what, and how each part fails:
 - The rows are measured against the whole bill of the stay: "Total so far" while the patient is admitted, the total of the final bill after discharge, and the total so far again once the owner cancels that bill. Rows that add up to more are refused: `The rows add up to ₹X. That is more than the bill of ₹Y.` (`the total so far` for an open stay).
 - A later change of the bill is never held up: the clinic's part follows. When the rows have become more than the bill, the split says `The rows are ₹X more than the bill. The owner must correct the split.`
 - Owner and front desk (`payout.enter`) see it and enter it, before or after discharge. Once saved, only the owner changes or removes it (`payout.change`); anyone else is told `Only the owner can change a saved payout split.` After the owner removed it, it can be entered again. Pharmacy, lab and doctor logins never see it.
-- It shows under the money on the stay's page, on the page of the final bill and beside each admission on the patient's page, with who saved it and when.
+- It shows under the money on the stay's page, on the page of the final bill and beside each admission on the patient's page. The first two also say who saved it and when.
 
 **Discharge summary**
 - One per admission: date of discharge, discharge type (routine discharge, LAMA, DOPR or referred to higher centre), vitals (temperature, pulse, BP, respiratory rate, SpO2), diagnosis, treatment given, medicines to take home (name, dose, when, for how long; at most 30) and follow-up. A new one starts with the owner's texts from Settings.

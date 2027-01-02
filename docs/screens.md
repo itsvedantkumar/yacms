@@ -73,11 +73,11 @@ A bill looks the same in both panes and on its own page (`/bills/[id]`): the pat
 
 ## Tabs
 
-| Section  | Tabs                                            | On                                                                              |
-| -------- | ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| Pharmacy | Alerts, Medicines, Bills, H1 register           | `/pharmacy`, medicines, one medicine, one delivery, pharmacy bills, H1 register |
-| Lab      | Samples and reports, Lab bills                  | `/lab`, `/lab/bills`                                                            |
-| Settings | Clinic, Doctors, Price lists, Staff, Assistants | every settings screen                                                           |
+| Section  | Tabs                                                          | On                                                                              |
+| -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Pharmacy | Alerts, Medicines, Bills, H1 register                         | `/pharmacy`, medicines, one medicine, one delivery, pharmacy bills, H1 register |
+| Lab      | Samples and reports, Lab bills                                | `/lab`, `/lab/bills`                                                            |
+| Settings | Clinic, Doctors, Price lists, Payout heads, Staff, Assistants | every settings screen                                                           |
 
 The front desk gets no Pharmacy or Lab tabs, as it sees only the bills.
 
@@ -110,29 +110,29 @@ In the OPD list a visit booked or moved through a link says "Booked or moved by 
 
 ## Patients
 
-| Route                 | Who may open it | Its one job                                                                                                                                                                                                         |
-| --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/patients`           | all but doctor  | Newest patients, or all that the search found                                                                                                                                                                       |
-| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                                                  |
-| `/patients/[id]`      | all but doctor  | Balance, prescription photos with "Add prescription", the rest of the history, details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
-| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                                                             |
+| Route                 | Who may open it | Its one job                                                                                                                                                                                                                                                                    |
+| --------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/patients`           | all but doctor  | Newest patients, or all that the search found                                                                                                                                                                                                                                  |
+| `/patients/new`       | all but doctor  | Register a patient                                                                                                                                                                                                                                                             |
+| `/patients/[id]`      | all but doctor  | Balance, prescription photos with "Add prescription", the rest of the history (owner and front desk also see the payout split of a stay), details; New visit, Admit or Open IPD stay, New sale, New lab bill, Statement, by role; "Send welcome on WhatsApp" for a new patient |
+| `/patients/[id]/edit` | front desk      | Correct patient details                                                                                                                                                                                                                                                        |
 
 ## Front desk
 
-| Route                      | Who may open it           | Its one job                                                                                                                                                              |
-| -------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                                                                                                                   |
-| `/opd/new`                 | front desk                | Book a visit and collect the fee ("Book visit" only, where only the owner bills); the booked screen offers the welcome message                                           |
-| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                                                                                                        |
-| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                                                                                                       |
-| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                                                                                                        |
-| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees "To pay" and "Deposit left", each only if someone has an amount there, a "Summary" column, recent discharges and "Admit patient" |
-| `/ipd/new`                 | front desk                | Admit a patient                                                                                                                                                          |
-| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; "To pay so far" or "Deposit left", "Discharge" beside, and a "Discharge summary" card                                        |
-| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                                                                                                                   |
-| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                                                                                                        |
-| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                                                                                                                |
-| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                                                                                                               |
+| Route                      | Who may open it           | Its one job                                                                                                                                                                      |
+| -------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/opd`                     | front desk                | OPD by day: doctors, tokens, fees; a visit in the pane                                                                                                                           |
+| `/opd/new`                 | front desk                | Book a visit and collect the fee ("Book visit" only, where only the owner bills); the booked screen offers the welcome message                                                   |
+| `/opd/bill/new`            | front desk                | Bill OPD services without a visit                                                                                                                                                |
+| `/opd/[id]/move`           | front desk                | Move a visit to another sitting of the same doctor                                                                                                                               |
+| `/opd/sittings/[id]/print` | front desk                | Printable token list of a sitting                                                                                                                                                |
+| `/ipd`                     | front desk, pharmacy, lab | Admitted patients; front desk also sees "To pay" and "Deposit left", each only if someone has an amount there, a "Summary" column, recent discharges and "Admit patient"         |
+| `/ipd/new`                 | front desk                | Admit a patient                                                                                                                                                                  |
+| `/ipd/[id]`                | front desk                | One stay: charges, account bills, payments; "To pay so far" or "Deposit left", "Discharge" beside; under the money the "Payout split", never printed; a "Discharge summary" card |
+| `/ipd/[id]/interim`        | front desk                | Printable running bill                                                                                                                                                           |
+| `/ipd/[id]/discharge`      | front desk                | Discharge and make the final bill                                                                                                                                                |
+| `/dues`                    | front desk                | Bills with a balance; payment in the pane                                                                                                                                        |
+| `/statement/[patientId]`   | front desk                | Everything one patient was billed and paid                                                                                                                                       |
 
 ## Pharmacy
 
@@ -166,6 +166,7 @@ In the OPD list a visit booked or moved through a link says "Booked or moved by 
 | `/settings/doctors`      | owner           | Doctors; "Add doctor"                                                                                                             |
 | `/settings/doctors/[id]` | owner           | One doctor's sittings, fees and share; at the end "Remove doctor"                                                                 |
 | `/settings/services`     | owner           | Price lists: OPD, IPD, Lab tests                                                                                                  |
+| `/settings/payout-heads` | owner           | What a payout split can name; add, change, remove, put back                                                                       |
 | `/settings/staff`        | owner           | "Bills and payments" panel (who may bill); staff logins; "Add staff"; a new login shows the steps to pass on                      |
 | `/settings/assistants`   | owner           | Assistant links: who has one, make one, turn one off, allow questions and visits; how many photos are kept and the room they take |
 
