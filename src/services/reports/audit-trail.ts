@@ -15,6 +15,7 @@ import {
   medicines,
   patients,
   payments,
+  payoutHeads,
   services,
   stockMovements,
   users,
@@ -53,8 +54,12 @@ type Detail = {
   addedPaise?: number;
   /** Of a payment that is a deposit. */
   admissionId?: number | null;
-  /** How many charges were added again. */
+  /** How many charges were added again, or rows a payout split has. */
   count?: number;
+  /** Of a payout split: its rows, and the sum and the rows before a change. */
+  rows?: PayoutRow[];
+  fromPaise?: number;
+  fromRows?: PayoutRow[];
   /** Of a discharge summary. */
   version?: number;
   /** Of a login: the doctor it signs for. */
@@ -66,6 +71,7 @@ type Detail = {
   /** Whether the staff may make bills from then on. */
   staffBilling?: boolean;
 } & MedicineRules;
+type PayoutRow = { headId: number; doctorId: number | null; amountPaise: number };
 type MedicineRules = { scheduleH1?: boolean; gstRateBp?: number; isActive?: boolean };
 
 /** The log outlives its records: what was read from one that is gone is null. */
@@ -139,7 +145,7 @@ export async function auditTrail(
       signsFor: signer.name,
       subject: sql<string | null>`coalesce(${bills.billNo}, ${payments.receiptNo},
         ${admissionCharges.description}, ${patients.uhid}, ${staff.fullName},
-        ${doctors.name}, ${services.name}, ${medicines.name},
+        ${doctors.name}, ${services.name}, ${medicines.name}, ${payoutHeads.name},
         ${aboutLink.label} || ' for ' || ${linkPerson.fullName})`,
       reason: sql<string | null>`coalesce(${auditLog.detail} ->> 'reason',
         ${bills.cancelReason}, ${payments.reason},
@@ -178,6 +184,7 @@ export async function auditTrail(
       or(isAbout('doctor', doctors.id), eq(doctors.id, doctorSittings.doctorId))
     )
     .leftJoin(services, isAbout('service', services.id))
+    .leftJoin(payoutHeads, isAbout('payout_head', payoutHeads.id))
     .leftJoin(medicineBatches, isAbout('batch', medicineBatches.id))
     .leftJoin(
       medicines,

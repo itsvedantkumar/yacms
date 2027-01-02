@@ -108,6 +108,12 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     `Added ${count} ${count === 1 ? 'charge' : 'charges'} of the last day again to admission ${ipNo}`,
   'charge.remove': ({ subject, detail, ipNo }) =>
     `Removed the charge ${subject} of ${amount(detail.amountPaise)} from admission ${ipNo}`,
+  'payout_split.create': ({ ipNo, detail: { amountPaise, count } }) =>
+    `Entered the payout split of admission ${ipNo}: ${amount(amountPaise)} in ${count} ${count === 1 ? 'row' : 'rows'}`,
+  'payout_split.update': ({ ipNo, detail: { fromPaise, amountPaise } }) =>
+    `Changed the payout split of admission ${ipNo} from ${amount(fromPaise)} to ${amount(amountPaise)}`,
+  'payout_split.remove': ({ ipNo, detail }) =>
+    `Removed the payout split of admission ${ipNo} of ${amount(detail.fromPaise)}`,
   'summary.create': ({ ipNo }) => `Started the discharge summary of admission ${ipNo}`,
   'summary.sign': ({ ipNo, detail: { version = 1 } }) =>
     `Signed the discharge summary of admission ${ipNo}${version > 1 ? `, version ${version}` : ''}`,
@@ -189,6 +195,10 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     `Changed ${subject} on the price list, now ${amount(detail.pricePaise)}`,
   'service.activate': ({ subject }) => `Put ${subject} back on the price list`,
   'service.deactivate': ({ subject }) => `Took ${subject} off the price list`,
+  'payout_head.create': ({ subject }) => `Added ${subject} to the payout heads`,
+  'payout_head.update': ({ subject }) => `Changed the payout head ${subject}`,
+  'payout_head.activate': ({ subject }) => `Put ${subject} back on the payout heads`,
+  'payout_head.deactivate': ({ subject }) => `Took ${subject} off the payout heads`,
 };
 
 const REMOVED = 'a removed record';

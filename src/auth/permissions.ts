@@ -61,6 +61,8 @@ const DESKS = {
   'user.manage': [],
   'audit.read': [],
   'photo.remove': [],
+  'payout.enter': ['front_desk'],
+  'payout.change': [],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof DESKS;

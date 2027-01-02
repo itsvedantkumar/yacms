@@ -9,9 +9,11 @@ import { assistantLinks, auditLog, doctorLeaves } from '@/db/schema';
 import { istDate } from '@/domain/dates';
 import { WEEKDAYS } from '@/domain/sittings';
 import { formatExpiry } from '@/domain/stock';
+import { addCharge, admitPatient } from '@/services/admissions';
 import { listOpd, openSittings } from '@/services/appointments';
 import { createBill, refundPayment } from '@/services/bills';
 import { dues, duesTotal, visitsAround } from '@/services/patient-history';
+import { listPayoutHeads, savePayoutSplit } from '@/services/payouts';
 import { dayEnd } from '@/services/reports';
 import { expiringSoon, lowStock } from '@/services/stock';
 import { call, linkFor, prepare, refusal, rpc, save } from '../helpers/assistant';
@@ -158,6 +160,18 @@ beforeAll(async () => {
   await makeAdmission(db, {
     ...{ patientId: meena.id, doctorId: doctor.id, createdBy: front.id },
   });
+  const tara = await patient('TST-000201', 'Tara Stay');
+  const { admissionId } = await admitPatient(db, front, {
+    ...{ patientId: tara.id, doctorId: doctor.id },
+  });
+  await addCharge(db, front, {
+    ...{ admissionId, description: 'Operation', amountPaise: 4_500_000 },
+  });
+  const [surgeon] = await listPayoutHeads(db, front);
+  await savePayoutSplit(db, front, {
+    admissionId,
+    rows: [{ headId: surgeon!.id, doctorId: doctor.id, amountPaise: 1_234_500 }],
+  });
 
   Object.assign(ids, {
     ...{ sitting: sitting.id, awaySitting: awaySitting.id },
@@ -246,7 +260,7 @@ describe('day_summary', () => {
       // 500 for Asha's visit and 300 of Ravi's bill; Meena's doctor is away.
       visits: { booked: 2, toCollect: '800' },
       pending: { bills: 2, total: '359.50' },
-      admittedNow: 1,
+      admittedNow: 2,
     });
     expect(data.bills).toHaveLength(3);
     expect(text).toContain('Collected from everyone: 340.50 rupees');
@@ -272,7 +286,7 @@ describe('day_summary', () => {
       collected: { total: '300', cash: '300', upi: '0', refunded: '0' },
       bills: [{ type: 'opd', count: 1, total: '500' }],
       visits: { booked: 2, toCollect: '800' },
-      ...{ pending: { bills: 2, total: '359.50' }, admittedNow: 1 },
+      ...{ pending: { bills: 2, total: '359.50' }, admittedNow: 2 },
     });
     expect(text).toContain(`\nBills made by ${front.name} only, opd: 1, 500 rupees\n`);
     expect(data).not.toHaveProperty('staff');
@@ -283,7 +297,7 @@ describe('day_summary', () => {
       [tokens.lab, lab.name, '40.50'],
     ] as const) {
       const { data } = await call(token, 'day_summary');
-      expect(data).toMatchObject({ whose, collected: { total }, admittedNow: 1 });
+      expect(data).toMatchObject({ whose, collected: { total }, admittedNow: 2 });
       expect(Object.keys(data)).toEqual([
         ...['today', 'date', 'whose', 'collected', 'bills', 'admittedNow'],
       ]);
@@ -498,7 +512,7 @@ describe('find_patients', () => {
       const { data } = await call(tokens.front, 'find_patients', { query });
       return (data.patients as { patientNo: string }[]).map(({ patientNo }) => patientNo);
     };
-    const all = ['TST-000101', 'TST-000103', 'TST-000102'];
+    const all = ['TST-000101', 'TST-000103', 'TST-000102', 'TST-000201'];
     for (const query of ['98', '981234567', '98123456789', '98 1', '+91 98123', '%%']) {
       expect(await found(query), query).toEqual([]);
     }
@@ -579,7 +593,7 @@ test('stock_alerts has what the Pharmacy screen has', async () => {
 });
 
 describe('what the owner refused', () => {
-  test('no answer has a phone, address, guardian, birth date or share', async () => {
+  test('no answer has a phone, address, guardian, birth date, share or payout split', async () => {
     const calls: [string, unknown][] = [
       ...ANSWERS.filter((name) => name !== 'find_patients').map(
         (name): [string, unknown] => [name, {}]
@@ -588,7 +602,11 @@ describe('what the owner refused', () => {
         ...(['find_patients', { query }] as const),
       ]),
     ];
-    const forbidden = [...Object.values(PLANTED), String(SHARE_BP), '61.37', '1961'];
+    const forbidden = [
+      ...[...Object.values(PLANTED), String(SHARE_BP), '61.37', '1961'],
+      // Of the payout split: as shown, as an assistant would write it, and in paise.
+      ...['12,345', '12345', '1234500', 'Surgeon'],
+    ];
     let answered = 0;
     for (const token of Object.values(tokens)) {
       const names = await namesOf(token);
@@ -597,7 +615,9 @@ describe('what the owner refused', () => {
         const { text, json } = await rpc(token, 'tools/call', { name, arguments: args });
         expect(json.result.isError, text).toBeUndefined();
         for (const secret of forbidden) expect(text, name).not.toContain(secret);
-        expect(text).not.toMatch(/"(phone|address|guardian\w*|dob|age|sex|share\w*)"/i);
+        expect(text).not.toMatch(
+          /"(phone|address|guardian\w*|dob|age|sex|share\w*|payout\w*)"/i
+        );
         answered += 1;
       }
     }
