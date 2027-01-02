@@ -480,7 +480,7 @@ test('an owner who signs is named beside the doctor of the stay', async () => {
   expect(text).not.toContain('Reg. no. MMC 77');
 });
 
-test('a paper that is being corrected, or was, says so', async () => {
+test('a replaced paper says so, a corrected one does not', async () => {
   const { signer, admissionId, signIt } = await stayOfSigner('Dr Paper Five');
   const first = () => htmlOf(SummaryPage, front, admissionId, { version: '1' });
   await signIt(null);
@@ -495,7 +495,7 @@ test('a paper that is being corrected, or was, says so', async () => {
 
   await signIt(2, { diagnosis: 'Malaria' });
   const second = textOf(await htmlOf(SummaryPage, front, admissionId));
-  expect(second).toContain('Corrected summary, version 2');
+  expect(second).not.toContain('Corrected summary');
   expect(second).toContain('Malaria');
   const old = await first();
   expect(textOf(old)).toContain('Replaced by a corrected version');

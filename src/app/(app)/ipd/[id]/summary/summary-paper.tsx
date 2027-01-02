@@ -24,7 +24,7 @@ export function SummaryPaper({
   signature: Signature;
   printedBy: string;
 }) {
-  const { admission, patient, doctor, version, content, replacedBy, seller } = view;
+  const { admission, patient, doctor, content, replacedBy, seller } = view;
   const about = { patient, paper: `Discharge summary, ${admission.ipNo}` };
   const vitals = VITAL_LABELS.filter(({ name }) => content.vitals[name]);
   // The same person must not have two qualifications on one paper.
@@ -32,11 +32,9 @@ export function SummaryPaper({
   return (
     <PaperSheet size="full" about={about}>
       <SellerHeader seller={seller} title="Discharge summary" />
-      {(replacedBy || version > 1) && (
+      {replacedBy && (
         <p className="mt-4 border border-black px-3 py-2 text-paper-strong font-bold">
-          {replacedBy
-            ? 'Replaced by a corrected version'
-            : `Corrected summary, version ${version}`}
+          Replaced by a corrected version
         </p>
       )}
       <Facts
