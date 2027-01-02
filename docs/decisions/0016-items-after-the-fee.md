@@ -22,6 +22,7 @@ The fee of an OPD visit is normally collected at booking. A dressing, an injecti
 - **The round off** is worked out again for the whole bill, so it can go up or down by less than a rupee.
 - **GST:** on a bill with GST, a service that carries GST is refused, because it would change the tax of an invoice that may belong to an earlier month. Other items are added. A clinic without a GST number is not affected.
 - **The day-end report of an earlier day** can show a higher value of bills after items were added, and so can a doctor's share in the doctor-wise report, when the item is a service marked as a doctor's fee. The audit log says who added items to which bill, when and for how much.
+- **A bill link sent to the patient** shows the bill as it is now, so also the items added after it was sent. "Turn off links" ends it, as before.
 - **A form sent again** adds nothing. The message then says that the bill shows what was collected, and not how much.
 
 ## Rejected

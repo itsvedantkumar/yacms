@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { authedAction } from '@/auth/action';
 import {
   idSchema,
-  paymentSchema,
   paymentModeSchema,
+  paymentsSchema,
   reasonSchema,
   requestIdSchema,
   rupeesSchema,
@@ -27,7 +27,7 @@ export const takePayment = authedAction(
   z.object({
     requestId: requestIdSchema,
     target: targetSchema,
-    payments: z.array(paymentSchema).length(1, 'Enter the amount received.'),
+    payments: paymentsSchema.length(1, 'Enter the amount received.'),
   }),
   async ({ db, actor, input: { requestId, target, payments } }) => {
     const payment = { ...target, ...payments[0]!, requestId };

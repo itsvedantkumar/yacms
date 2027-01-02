@@ -52,6 +52,14 @@ export const paymentSchema = z
   })
   .transform(({ amount, ...rest }) => ({ ...rest, amountPaise: amount }));
 
+/** What `paymentsInput` sends: as many parts as there are ways to pay, like the form. */
+export const paymentsSchema = z
+  .array(paymentSchema)
+  .max(
+    paymentModeSchema.options.length,
+    `Split the payment into at most ${paymentModeSchema.options.length} parts.`
+  );
+
 /** A reason or note that must be filled in. */
 export const reasonSchema = z
   .string()

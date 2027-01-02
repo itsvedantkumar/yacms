@@ -8,7 +8,7 @@ import { takenForMessage } from '@/components/payments/taken';
 import {
   idSchema,
   optionalRupeesSchema,
-  paymentSchema,
+  paymentsSchema,
   reasonSchema,
   requestIdSchema,
   rupeesSchema,
@@ -49,10 +49,10 @@ const lineSchema = z.discriminatedUnion('kind', [
 
 const feeFields = {
   requestId: requestIdSchema,
-  lines: z.array(lineSchema),
+  lines: z.array(lineSchema).max(100, 'Add at most 100 items at once.'),
   discount: optionalRupeesSchema,
   discountReason: z.string().max(300),
-  payments: z.array(paymentSchema),
+  payments: paymentsSchema,
 };
 
 export const bookThisVisit = authedAction(
@@ -92,8 +92,8 @@ export const addVisitItems = authedAction(
   z.object({
     billId: idSchema,
     requestId: requestIdSchema,
-    lines: z.array(lineSchema).min(1, NO_LINES_ERROR),
-    payments: z.array(paymentSchema),
+    lines: feeFields.lines.min(1, NO_LINES_ERROR),
+    payments: feeFields.payments,
   }),
   async ({ db, actor, input }) => {
     const { billId, taken } = await addBillLines(db, actor, input);

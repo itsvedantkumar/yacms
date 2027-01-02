@@ -6,7 +6,7 @@ import { authedAction } from '@/auth/action';
 import {
   idSchema,
   optionalRupeesSchema,
-  paymentSchema,
+  paymentsSchema,
   requestIdSchema,
 } from '@/domain/form-schemas';
 import { dischargeAndBill } from '@/services/admissions';
@@ -18,7 +18,7 @@ export const discharge = authedAction(
     admissionId: idSchema,
     discount: optionalRupeesSchema,
     discountReason: z.string().max(300, 'Use at most 300 characters.'),
-    payments: z.array(paymentSchema),
+    payments: paymentsSchema,
   }),
   async ({ db, actor, input: { discount, ...input } }) => {
     const { billId } = await dischargeAndBill(db, actor, {

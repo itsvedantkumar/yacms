@@ -6,7 +6,7 @@ import { authedAction } from '@/auth/action';
 import {
   idSchema,
   optionalRupeesSchema,
-  paymentSchema,
+  paymentsSchema,
   requestIdSchema,
 } from '@/domain/form-schemas';
 import { getOpenAdmission } from '@/services/admissions';
@@ -37,7 +37,7 @@ export const makeSale = authedAction(
       .max(100, 'Use at most 100 medicines on one bill.'),
     discount: optionalRupeesSchema,
     discountReason: z.string().max(300, 'Use at most 300 characters.'),
-    payments: z.array(paymentSchema),
+    payments: paymentsSchema,
     expectedTotalPaise: z.number().int(),
   }),
   async ({ db, actor, input: { discount, ...sale } }) => {
