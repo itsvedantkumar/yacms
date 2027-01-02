@@ -217,7 +217,8 @@ test('a signed summary is corrected in a new version, which has to be signed', a
   await doctor.reload();
   await expect(doctor.getByLabel('Diagnosis')).toHaveValue('Dengue fever');
   await sign(doctor);
-  await expect(paper(doctor)).toContainText('Corrected summary, version 2');
+  await expect(paper(doctor)).toContainText('Dengue fever');
+  await expect(paper(doctor)).not.toContainText('Corrected summary');
   await expect(paper(doctor)).toContainText('Discharge typeReferred to higher centre');
   await main(doctor).getByRole('link', { name: 'Version 1' }).click();
   await expect(paper(doctor)).toContainText('Replaced by a corrected version');

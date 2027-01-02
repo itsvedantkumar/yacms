@@ -1928,8 +1928,8 @@ test('doctor', async ({ clinic }) => {
     await diagnosis.fill(`Smoke cough ${clinic.tag}`);
     await signSummary(pen, doctorName, asksPassword);
     const paper = pen.main.getByRole('article');
-    await expect(paper).toContainText('Corrected summary, version 2');
     await expect(paper).toContainText(`Smoke cough ${clinic.tag}`);
+    await expect(paper).not.toContainText('Corrected summary');
     await pen.follow(pen.main.getByRole('link', { name: 'Version 1' }), SUMMARY_TITLE);
     await expect(paper).toContainText('Replaced by a corrected version');
     await expect(paper).toContainText(`Smoke fever ${clinic.tag}`);

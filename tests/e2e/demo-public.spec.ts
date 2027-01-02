@@ -169,8 +169,8 @@ test('a visitor signs the summary that waits, prints it and corrects it', async 
   await question.getByRole('button', { name: 'Correct summary' }).click();
   await page.getByLabel('Diagnosis').fill('Corrected by a visitor');
   await sign();
-  await expect(paper).toContainText('Corrected summary, version 2');
   await expect(paper).toContainText('Corrected by a visitor');
+  await expect(paper).not.toContainText('Corrected summary');
   await page.goto('/');
   await expect(main(page).getByText('No summary is waiting for you.')).toBeVisible();
   const signed = cardOf(page, 'Signed');
