@@ -344,6 +344,21 @@ describe('OPD bills', () => {
     await expect(opd(line(fee.id))).rejects.toThrow('Choose the doctor');
   });
 
+  test('gives a doctor a share of a service only when it is a doctor fee', async () => {
+    const { id: doctorId } = await makeDoctor(db);
+    const plain = await makeService(db);
+    const fee = await makeService(db, { isDoctorFee: true });
+    const { billId } = await opd({
+      lines: [plain, fee].map(({ id }) => ({
+        ...{ kind: 'service' as const, serviceId: id, qty: 1, doctorId },
+      })),
+    });
+    const { items } = await getBill(db, front, billId);
+    expect(items.map((item) => item.doctorId)).toEqual([null, doctorId]);
+    expect(items[0]!.shareBp).toBeNull();
+    expect(items[1]!.shareBp).not.toBeNull();
+  });
+
   test('saves the discount with its reason and takes several payments', async () => {
     const { billId } = await opd({
       discountPaise: 5_000,

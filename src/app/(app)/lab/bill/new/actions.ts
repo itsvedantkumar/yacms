@@ -6,7 +6,7 @@ import { authedAction } from '@/auth/action';
 import {
   idSchema,
   optionalRupeesSchema,
-  paymentSchema,
+  paymentsSchema,
   requestIdSchema,
 } from '@/domain/form-schemas';
 import { getOpenAdmission } from '@/services/admissions';
@@ -33,7 +33,7 @@ export const saveLabBill = authedAction(
     onIpdAccount: z.boolean(),
     discount: optionalRupeesSchema,
     discountReason: z.string().trim().max(300, 'Use at most 300 characters.'),
-    payments: z.array(paymentSchema),
+    payments: paymentsSchema,
   }),
   async ({ db, actor, input: { testIds, discount, ...input } }) => {
     const { billId } = await createBill(db, actor, {

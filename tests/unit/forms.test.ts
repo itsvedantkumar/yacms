@@ -10,7 +10,12 @@ import {
   paymentsInput,
 } from '@/components/payment-fields';
 import { PaymentLine } from '@/components/payment-line';
-import { optionalRupeesSchema, paymentSchema, rupeesSchema } from '@/domain/form-schemas';
+import {
+  optionalRupeesSchema,
+  paymentSchema,
+  paymentsSchema,
+  rupeesSchema,
+} from '@/domain/form-schemas';
 
 test('typed rupees become paise, and a wrong amount says how to type it', () => {
   expect(rupeesSchema.parse('1,250.50')).toBe(125_050);
@@ -51,6 +56,15 @@ test('a payment that was not typed over follows the amount due', () => {
     { mode: 'cash', amountPaise: 40_000, reference: '' },
     { mode: 'upi', amountPaise: 60_000, reference: 'U1' },
   ]);
+});
+
+test('a payment has at most as many parts as the form offers', () => {
+  const parts = (count: number) =>
+    Array.from({ length: count }, () => ({ mode: 'upi', amount: '0.01', reference: '' }));
+  expect(paymentsSchema.safeParse(parts(4)).success).toBe(true);
+  expect(paymentsSchema.safeParse(parts(5)).error!.issues[0]!.message).toBe(
+    'Split the payment into at most 4 parts.'
+  );
 });
 
 test('nothing received sends no payment, and a wrong amount still reaches the server', () => {

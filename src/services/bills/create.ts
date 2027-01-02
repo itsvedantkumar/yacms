@@ -215,7 +215,8 @@ export async function priceLines(tx: Db, lines: LineInput[]): Promise<PreparedLi
       case 'lab_test': {
         const isTest = line.kind === 'lab_test';
         const service = serviceOf(line.serviceId, isTest ? 'lab' : 'opd');
-        const doctorId = isTest ? undefined : line.doctorId;
+        // Only a doctor's fee has a share for a doctor.
+        const doctorId = !isTest && service.isDoctorFee ? line.doctorId : undefined;
         if (service.isDoctorFee && doctorId === undefined) {
           throw new ValidationError(`Choose the doctor for ${service.name}.`, 'lines');
         }

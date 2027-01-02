@@ -127,7 +127,7 @@ const sayChange = (paise: number) =>
     </strong>
   );
 
-/** The `payments` of the action's input, read by `z.array(paymentSchema)`. */
+/** The `payments` of the action's input, read by `paymentsSchema`. */
 export function paymentsInput(value: PaymentDraft[], duePaise: number): PaymentInput[] {
   const amounts = shownAmounts(value, duePaise);
   return value

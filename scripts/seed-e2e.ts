@@ -175,7 +175,9 @@ async function seedCatalog(tx: Db, owner: Actor) {
   for (let weekday = 0; weekday < 7; weekday++) {
     const hours = { weekday, startTime: '10:00', endTime: '13:00' };
     await makeSitting(tx, { ...hours, doctorId: doctorOne.id, maxPatients: 3 });
-    sittings.push(await makeSitting(tx, { ...hours, doctorId: doctorTwo.id }));
+    sittings.push(
+      await makeSitting(tx, { ...hours, doctorId: doctorTwo.id, maxPatients: 40 })
+    );
   }
 
   const PRICES = {

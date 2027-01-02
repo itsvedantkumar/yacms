@@ -65,11 +65,11 @@ async function collect(page: Page, name: string, rupees: number, isPart = false)
 const QUIET_DAY = inDays(3);
 
 /** Books without the fee; ends on "Visit booked". Returns the id of the visit. */
-async function bookOnly(page: Page, name: string, day = QUIET_DAY): Promise<string> {
+async function bookOnly(page: Page, name: string): Promise<string> {
   await page.goto('/opd/new');
   await registerPatient(page, name);
   await chooseDoctor(page, 'Dr Test Two');
-  await page.getByLabel('Date').selectOption(day);
+  await page.getByLabel('Date').selectOption(QUIET_DAY);
   await page.getByRole('button', { name: 'Book only' }).click();
   await expect(booked(page)).toBeVisible();
   await expect(main(page)).toBeFocused();
@@ -619,8 +619,7 @@ test('the fee is collected beside the list, which shows it at once', async ({
 
 test('an item is added to the bill of a paid visit', async ({ page, unique }) => {
   const name = unique('Dressed');
-  // The other tests take all 20 places of the quiet day but two.
-  await bookOnly(page, name, inDays(4));
+  await bookOnly(page, name);
   await page.getByRole('link', { name: 'See the OPD list' }).click();
   const pane = await openVisit(page, name);
   await pane.getByRole('button', { name: 'Collect ₹500' }).click();
