@@ -29,9 +29,11 @@ export function PayoutRows({
         />
       ))}
       {clinicPaise < 0 ? (
-        <Notice>
-          {tooMuchText(-clinicPaise, isFinal)} The owner must correct the split.
-        </Notice>
+        <div className="py-2">
+          <Notice>
+            {tooMuchText(-clinicPaise, isFinal)} The owner must correct the split.
+          </Notice>
+        </div>
       ) : (
         <AmountLine label={clinicName} paise={clinicPaise} isResult />
       )}

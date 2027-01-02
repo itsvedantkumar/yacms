@@ -104,8 +104,7 @@ function PayoutForm({
   const rowsPaise = rows.reduce((sum, { amount }) => sum + typedPaise(amount), 0);
   const clinicPaise = total.paise - rowsPaise;
   return (
-    // Not on paper either, when the page is printed with this window open.
-    <form onSubmit={form.onSubmit} className="space-y-5 print:hidden">
+    <form onSubmit={form.onSubmit} className="space-y-5">
       <div>
         {rows.map((row, i) => {
           const asksDoctor = picksDoctor(row);

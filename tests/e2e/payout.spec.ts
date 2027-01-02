@@ -99,6 +99,9 @@ test('the desk shares out the bill of a stay, and no more than the bill', async 
   await expectNoSidewaysScroll(page);
   expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
   await expectOnScale(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('dialog')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
 
   // What was typed and given up is gone, and nothing of it was saved.
   await dialog.getByRole('button', { name: 'Go back' }).click();

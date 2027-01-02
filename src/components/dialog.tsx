@@ -19,6 +19,7 @@ type Props = {
  * A window over the page, open for as long as it is rendered:
  * `{isOpen && <Dialog title="…" onClose={() => setIsOpen(false)}>…</Dialog>}`.
  * The browser keeps the focus inside, closes it on Escape and gives the focus back.
+ * Left out when the page is printed.
  */
 export function Dialog({
   title,
@@ -51,7 +52,7 @@ export function Dialog({
       onClose={() => {
         if (ref.current?.open === false) ref.current.showModal();
       }}
-      className={`${dialogClass} ${isNarrow ? 'max-w-dialog' : 'max-w-lg'} backdrop:bg-ink/45`}
+      className={`${dialogClass} ${isNarrow ? 'max-w-dialog' : 'max-w-lg'} backdrop:bg-ink/45 print:hidden`}
     >
       <h2
         id={titleId}
