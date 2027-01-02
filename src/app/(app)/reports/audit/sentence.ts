@@ -83,6 +83,13 @@ export const SENTENCES: Record<string, (entry: Said) => string> = {
     ]
       .filter(Boolean)
       .join(''),
+  'bill.add_items': ({ subject, detail: { addedPaise, totalPaise, paidPaise } }) =>
+    [
+      `Added items of ${amount(addedPaise)} to bill ${subject}, now ${amount(totalPaise)}`,
+      paidPaise && `, ${amount(paidPaise)} paid`,
+    ]
+      .filter(Boolean)
+      .join(''),
   'bill.cancel': ({ subject, detail }) =>
     `Cancelled bill ${subject} of ${amount(detail.totalPaise)}`,
   'payment.take': ({ subject, detail: { amountPaise, mode, admissionId } }) =>
@@ -217,6 +224,7 @@ export function auditHref(entry: AuditEntry): string | null {
 /** About records whose reason was written later, for being cancelled. */
 const WITHOUT_REASON = [
   'bill.create',
+  'bill.add_items',
   'share_link.create',
   'share_link.revoke',
   'charge.add',

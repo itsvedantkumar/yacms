@@ -11,7 +11,7 @@ import {
   doctorSittings,
   patients,
 } from '@/db/schema';
-import { istDate } from '@/domain/dates';
+import { addDays, istDate } from '@/domain/dates';
 import { ConflictError, NotFoundError, ValidationError } from '@/domain/errors';
 import { fillMessage, whatsAppUrl } from '@/domain/messages';
 import { logAudit } from './audit';
@@ -711,12 +711,6 @@ async function selectVisits(db: Db, which: SQL): Promise<Visit[]> {
     feePaise: visit.visitType === 'new' ? doctor.newFeePaise : doctor.followUpFeePaise,
     bill: bill && { ...bill, balancePaise: bill.totalPaise - bill.paidPaise },
   }));
-}
-
-function addDays(isoDate: string, days: number): string {
-  const date = new Date(isoDate);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 /** 0 is Sunday, as in `doctor_sittings`. */

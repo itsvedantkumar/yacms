@@ -53,7 +53,8 @@ export async function createBill(
   input: CreateBillInput
 ): Promise<CreatedBill> {
   assertCan(actor, `bill.create.${input.type}`);
-  assertLines(input);
+  assertLines(input.lines, LINE_KINDS[input.type]);
+  assertPlace(input);
   return db.transaction(async (tx) => {
     await lockPatient(tx, input.patientId);
     const earlier = await findBillByRequest(tx, input);
@@ -95,12 +96,15 @@ export async function createBill(
   });
 }
 
-function assertLines({ type, lines, onIpdAccount, appointmentId }: CreateBillInput) {
+export function assertLines(
+  lines: LineInput[],
+  kinds: readonly LineInput['kind'][]
+): void {
   if (lines.length === 0) {
     throw new ValidationError('Add at least one item to the bill.', 'lines');
   }
   for (const line of lines) {
-    if (!LINE_KINDS[type].includes(line.kind)) {
+    if (!kinds.includes(line.kind)) {
       throw new ValidationError('This item cannot be put on this kind of bill.', 'lines');
     }
     if ('qty' in line && !isWholeBetween(line.qty, 1, MAX_QTY)) {
@@ -118,6 +122,9 @@ function assertLines({ type, lines, onIpdAccount, appointmentId }: CreateBillInp
       }
     }
   }
+}
+
+function assertPlace({ type, onIpdAccount, appointmentId }: CreateBillInput): void {
   if (onIpdAccount && type === 'opd') {
     throw new ValidationError('Only pharmacy and lab bills can go on an IPD account.');
   }
@@ -164,7 +171,8 @@ async function lockUnbilledVisit(tx: Db, input: CreateBillInput): Promise<void> 
   }
 }
 
-async function priceLines(tx: Db, lines: LineInput[]): Promise<PreparedLine[]> {
+/** Prices, tax rates and doctors' shares as they are now in the database. */
+export async function priceLines(tx: Db, lines: LineInput[]): Promise<PreparedLine[]> {
   const doctorIds = lines.flatMap((l) => ('doctorId' in l && l.doctorId) || []);
   const serviceIds = lines.flatMap((l) => ('serviceId' in l ? l.serviceId : []));
   const doctorRows = await tx
